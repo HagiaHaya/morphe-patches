@@ -28,6 +28,7 @@ import app.morphe.patcher.util.findInstructionIndicesReversed
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.registersUsed
 import app.morphe.patcher.util.returnEarly
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
@@ -58,6 +59,8 @@ private const val RECEIVE_BOOT_COMPLETED_PERMISSION = "android.permission.RECEIV
  * ConnectionResult.SUCCESS of the Google Play services library.
  */
 private const val CONNECTION_RESULT_SUCCESS = 0
+
+private const val ANDROID_13_SDK_INT = 33
 
 /**
  * Header in which Firebase sends the SHA-1 of the certificate of the app to Google.
@@ -163,6 +166,18 @@ val gmsCoreSupportPatch = patch(
             "invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->" +
                     "resetPushRegistration(Landroid/content/ContentProvider;)V"
         )
+
+        // Report the provider of the Android framework as unavailable, so Credential Manager
+        // signs in with Google through its Google Play services provider, which GmsCore handles.
+        FrameworkCredentialProviderAvailabilityFingerprint.method.returnEarly(false)
+
+        // Read the response of GmsCore in the format of Android 13, which it answers with.
+        HandleGetCredentialResponseFingerprint.let {
+            val sdkInt = it.instructionMatches.first()
+            val register = sdkInt.getInstruction<OneRegisterInstruction>().registerA
+
+            it.method.replaceInstruction(sdkInt.index, "const/16 v$register, $ANDROID_13_SDK_INT")
+        }
 
         // Ask to install GmsCore if it is missing. The launcher activity is a plain Activity
         // that overrides onCreate(), so the check is injected there directly.

@@ -2,7 +2,7 @@ package app.hagiahaya.patches.pepper.link
 
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
@@ -18,7 +18,7 @@ val sanitizeDealLinksPatch = patch(
         "redirects that track the click and add affiliate links.",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     dependsOn(settingsPatch)
 

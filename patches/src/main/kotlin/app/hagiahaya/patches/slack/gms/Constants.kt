@@ -150,6 +150,8 @@ internal object Constants {
         "com.google.android.gms.icing.INDEX_SERVICE",
         "com.google.android.gms.icing.LIGHTWEIGHT_INDEX_SERVICE",
         "com.google.android.gms.identity.service.BIND",
+        // Credential Manager signs in with Google through it first, when Google Play services is new enough.
+        "com.google.android.gms.identitycredentials.service.START",
         "com.google.android.gms.inappreach.service.START",
         "com.google.android.gms.instantapps.START",
         "com.google.android.gms.kids.service.START",

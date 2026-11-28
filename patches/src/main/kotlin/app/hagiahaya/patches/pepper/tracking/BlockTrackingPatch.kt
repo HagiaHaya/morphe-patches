@@ -4,7 +4,7 @@ import app.hagiahaya.patches.pepper.api.RealCallConstructorFingerprint
 import app.hagiahaya.patches.pepper.api.RealCallExecuteFingerprint
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
@@ -66,7 +66,7 @@ val blockTrackingPatch = patch(
         "of ads. Adds a setting to send a random device ID instead of one derived from the Android ID.",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     dependsOn(settingsPatch, blockTrackingResourcePatch)
 

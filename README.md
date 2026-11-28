@@ -6,6 +6,8 @@ Patches for use with [Morphe](https://morphe.software).
 
 Patches for the [Wykop.pl](https://wykop.pl), [Pepper.pl](https://www.pepper.pl), [Slack](https://slack.com) and [Happy Color](https://play.google.com/store/apps/details?id=com.pixel.art.coloring.color.number) apps, such as removing ads, sanitizing sharing and deal links, keeping Slack messages older than the free plan shows, and unlimited hints in Happy Color.
 
+The Pepper patches also have experimental support for the other apps built from the code of Pepper.pl: Pepper.com (nl.pepper.com), Dealabs, mydealz, hotukdeals, Chollometro, Preisjäger, PromoDescuentos and Pepper of pepperdeals.com and pepperdeals.se. They apply to these apps, but were only tried on a device with Pepper.pl.
+
 ### How to use these patches
 
 Click here to add these patches to Morphe: https://morphe.software/add-source?github=HagiaHaya/morphe-patches
