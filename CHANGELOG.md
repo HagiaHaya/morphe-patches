@@ -1,3 +1,12 @@
+## [1.5.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.14...v1.5.0-dev.15) (2026-11-28)
+
+### 🐛 Bug Fixes
+
+* **GmsCore support:** Keep notifications coming after updating the patches ([a72f4e4](https://github.com/HagiaHaya/morphe-patches/commit/a72f4e4440691d72376f5c52e6cd7ed099212b71))
+* **Pepper:** Do not check for price errors while the alerts are off ([f789334](https://github.com/HagiaHaya/morphe-patches/commit/f7893348b953367d3044d11dc3e1f4a63b861905))
+* **Pepper:** Do not poll for Flamedeers while the hunt is off ([e0fd3f2](https://github.com/HagiaHaya/morphe-patches/commit/e0fd3f2d3a99f6418a3e4d8e19fe7a572d12ab76))
+* **Slack:** Do nothing in Message logger and Keep message history while they are off ([d2a03ea](https://github.com/HagiaHaya/morphe-patches/commit/d2a03eacf1e4f3cd065febfa688a955ced0527c0))
+
 ## [1.5.0-dev.14](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.13...v1.5.0-dev.14) (2026-11-26)
 
 ### 🐛 Bug Fixes
