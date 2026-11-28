@@ -10,6 +10,7 @@ import app.hagiahaya.patches.slack.shared.SINGLE_CLASS
 import app.hagiahaya.patches.slack.shared.singleMethod
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.patch
 
@@ -62,25 +63,17 @@ val messageLoggerPatch = patch(
             )
         }
 
-        // Record edits and decorate every message Slack replaces in its cache.
-        UpdateMessageFingerprint.let { fingerprint ->
-            val method = fingerprint.method
-            val withoutLog = "updateMessageWithoutLog"
-
-            // Registers: v0, p0 (this), p1 (conversation), p2 (message), p3 (state), p4 (notify the screens).
-            fingerprint.classDef.wrapMethod(
-                method,
-                withoutLog,
-                registerCount = 6,
-                """
-                    invoke-static { p0, p1, p2 }, $EXTENSION_CLASS->onMessageUpdate($MESSAGE_PERSISTENCE_HELPER_CLASS${"Ljava/lang/String;"}Lslack/model/Message;)Lslack/model/Message;
-                    move-result-object v0
-                    invoke-virtual { p0, p1, v0, p3, p4 }, $MESSAGE_PERSISTENCE_HELPER_CLASS->$withoutLog(Ljava/lang/String;Lslack/model/Message;Lslack/model/MessageState;Z)Ljava/util/Optional;
-                    move-result-object v0
-                    return-object v0
-                """
-            )
-        }
+        // Decorate a message with its earlier versions and its deletion before it replaces the
+        // cached copy, so the rest of updateMessage() writes and shows the decorated message.
+        // This also runs when keepDeletedMessage() below calls updateMessage() to show a message
+        // as deleted.
+        UpdateMessageFingerprint.method.addInstructions(
+            0,
+            """
+                invoke-static/range { p0 .. p2 }, $EXTENSION_CLASS->onMessageUpdate($MESSAGE_PERSISTENCE_HELPER_CLASS${"Ljava/lang/String;"}Lslack/model/Message;)Lslack/model/Message;
+                move-result-object p2
+            """
+        )
 
         // Keep deleted messages instead of removing them.
         RemoveMessageFingerprint.let { fingerprint ->
