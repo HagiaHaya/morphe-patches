@@ -8,6 +8,7 @@
 package app.hagiahaya.patches.jakdojade.gms
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
+import app.hagiahaya.patches.shared.gms.GooglePlayServicesAvailabilityFingerprint
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
@@ -39,7 +40,7 @@ val gmsCoreSupportPatch = patch(
     execute {
         requireExtensionMethods(EXTENSION_CLASS, "checkGmsCore", "resetPushRegistration")
 
-        useGmsCore()
+        useGmsCore(GooglePlayServicesAvailabilityFingerprint)
 
         // The API key of Jakdojade only accepts the certificate of the original app.
         spoofFirebaseCertificate(ORIGINAL_SIGNATURE)

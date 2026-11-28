@@ -9,21 +9,17 @@ package app.hagiahaya.patches.slack.gms
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.gms.FrameworkCredentialProviderAvailabilityFingerprint
+import app.hagiahaya.patches.shared.gms.GooglePlayServicesAvailabilityFingerprint
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
 import app.hagiahaya.patches.shared.gms.useGmsCore
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
+import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 /**
  * SHA-1 of the certificate the original app is signed with, the app signing key of Google Play.
@@ -50,32 +46,18 @@ val gmsCoreSupportPatch = patch(
     execute {
         requireExtensionMethods(EXTENSION_CLASS, "checkGmsCore", "resetPushRegistration")
 
-        useGmsCore()
+        useGmsCore(GooglePlayServicesAvailabilityFingerprint)
 
         // Report the provider of the Android framework as unavailable, so Credential Manager
         // signs in with Google through its Google Play services provider, which GmsCore handles.
-        FrameworkCredentialProviderAvailabilityFingerprint.method.addInstructions(
-            0,
-            """
-                const/4 v0, 0x0
-                return v0
-            """
-        )
+        FrameworkCredentialProviderAvailabilityFingerprint.method.returnEarly(false)
 
         // Read the response of GmsCore in the format of Android 13, which it answers with.
-        // The Android version read right before the response is extracted decides the format,
-        // and also the format of the errors.
         HandleGetCredentialResponseFingerprint.let {
-            val extractIndex = it.instructionMatches.first().index
-            val sdkIntIndex = it.method.instructions.subList(0, extractIndex).indexOfLast { instruction ->
-                val field = (instruction as? ReferenceInstruction)?.reference as? FieldReference
-                instruction.opcode == Opcode.SGET && field?.definingClass == "Landroid/os/Build\$VERSION;" &&
-                    field.name == "SDK_INT"
-            }
-            check(sdkIntIndex >= 0) { "Could not find the read of the Android version" }
-            val register = it.method.getInstruction<OneRegisterInstruction>(sdkIntIndex).registerA
+            val sdkInt = it.instructionMatches[1]
+            val register = sdkInt.getInstruction<OneRegisterInstruction>().registerA
 
-            it.method.replaceInstruction(sdkIntIndex, "const/16 v$register, $ANDROID_13_SDK_INT")
+            it.method.replaceInstruction(sdkInt.index, "const/16 v$register, $ANDROID_13_SDK_INT")
         }
 
         spoofFirebaseCertificate(ORIGINAL_SIGNATURE)

@@ -2,20 +2,25 @@ package app.hagiahaya.patches.shared.gms
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.string
 
 /**
- * isGooglePlayServicesAvailable(Context, int) of the Google Play services library,
- * which also verifies that Google Play services is signed by Google.
+ * isGooglePlayServicesAvailable(Context, int) of the Google Play services library, which also
+ * verifies that Google Play services is signed by Google, in apps that obfuscate the library,
+ * such as Slack, Wykop.pl and Jakdojade.
  */
 internal object GooglePlayServicesAvailabilityFingerprint : Fingerprint(
     returnType = "I",
     parameters = listOf("Landroid/content/Context;", "I"),
-    strings = listOf("MetadataValueReader", "This should never happen."),
+    filters = listOf(
+        string("MetadataValueReader"),
+        string("This should never happen."),
+    ),
 )
 
 /**
- * The same method in versions of the library without these strings, in apps
- * that keep the names of the library classes.
+ * The same method in apps that keep the class names of the library, such as Pepper and Happy Color,
+ * whose version of the library has none of the strings above in it.
  */
 internal object GooglePlayServicesUtilLightAvailabilityFingerprint : Fingerprint(
     definingClass = "Lcom/google/android/gms/common/GooglePlayServicesUtilLight;",
@@ -31,6 +36,27 @@ internal object FirebaseInitProviderOnCreateFingerprint : Fingerprint(
     definingClass = "Lcom/google/firebase/provider/FirebaseInitProvider;",
     name = "onCreate",
     returnType = "Z",
+    parameters = listOf(),
+)
+
+/**
+ * The methods of the Firebase libraries that name the header in which Firebase sends the SHA-1 of
+ * the certificate of the app to Google. Used with matchAll(), as several libraries send it.
+ */
+internal object AndroidCertHeaderFingerprint : Fingerprint(
+    filters = listOf(
+        string(ANDROID_CERT_HEADER),
+    ),
+)
+
+/**
+ * getOriginalCertificateHash() of the extension, which the patch makes return the SHA-1 of the
+ * certificate of the original app.
+ */
+internal object GetOriginalCertificateHashFingerprint : Fingerprint(
+    definingClass = EXTENSION_CLASS,
+    name = "getOriginalCertificateHash",
+    returnType = "Ljava/lang/String;",
     parameters = listOf(),
 )
 

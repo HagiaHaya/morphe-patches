@@ -1,6 +1,8 @@
 package app.hagiahaya.patches.slack.gms
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 
 /**
@@ -22,6 +24,12 @@ internal object HandleGetCredentialResponseFingerprint : Fingerprint(
             name = "extractGetCredentialResponse",
             parameters = listOf("Landroid/content/Intent;"),
             returnType = "Landroidx/credentials/GetCredentialResponse;",
+        ),
+        // The Android version read right before the response is extracted decides the format,
+        // and also the format of the errors.
+        fieldAccess(
+            smali = "Landroid/os/Build\$VERSION;->SDK_INT:I",
+            location = InstructionLocation.MatchBeforeAnywhere(),
         ),
     )
 )

@@ -8,6 +8,7 @@
 package app.hagiahaya.patches.happycolor.gms
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_HAPPY_COLOR
+import app.hagiahaya.patches.shared.gms.GooglePlayServicesUtilLightAvailabilityFingerprint
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
@@ -39,7 +40,7 @@ val gmsCoreSupportPatch = patch(
     execute {
         requireExtensionMethods(EXTENSION_CLASS, "checkGmsCore", "resetPushRegistration")
 
-        useGmsCore()
+        useGmsCore(GooglePlayServicesUtilLightAvailabilityFingerprint)
 
         // Firebase Auth, which the Google sign-in of Happy Color ends in, sends the certificate to Google.
         spoofFirebaseCertificate(ORIGINAL_SIGNATURE)

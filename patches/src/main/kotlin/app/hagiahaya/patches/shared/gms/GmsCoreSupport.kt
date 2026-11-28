@@ -11,24 +11,24 @@ import app.hagiahaya.patches.shared.gms.Constants.ACTIONS
 import app.hagiahaya.patches.shared.gms.Constants.AUTHORITIES
 import app.hagiahaya.patches.shared.gms.Constants.CREDENTIAL_TYPES
 import app.hagiahaya.patches.shared.gms.Constants.PERMISSIONS
+import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.StringComparisonType
-import app.morphe.patcher.string
+import app.morphe.patcher.anyInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.classDefByStrings
-import app.morphe.patcher.patch.replaceStrings
-import app.morphe.patcher.patch.document
-import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.Instruction
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import app.morphe.patcher.patch.replaceStrings
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.string
+import app.morphe.patcher.util.findInstructionIndicesReversed
+import app.morphe.patcher.util.getReference
+import app.morphe.patcher.util.registersUsed
+import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 /**
  * Vendor group of MicroG-RE, the GmsCore that Morphe patched apps use.
@@ -38,11 +38,26 @@ private const val GMS_CORE_VENDOR_GROUP_ID = "app.revanced"
 private const val GMS_CORE_PACKAGE_NAME = "$GMS_CORE_VENDOR_GROUP_ID.android.gms"
 
 /**
+ * Extension class of the GmsCore support patches of all apps.
+ */
+internal const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/shared/GmsCoreSupport;"
+
+/**
  * Job of the extension that keeps GmsCore connected for the push notifications of the app.
  */
 private const val CONNECTION_JOB_CLASS = "app.hagiahaya.extension.shared.GmsCoreConnectionJob"
 
 private const val RECEIVE_BOOT_COMPLETED_PERMISSION = "android.permission.RECEIVE_BOOT_COMPLETED"
+
+/**
+ * ConnectionResult.SUCCESS of the Google Play services library.
+ */
+private const val CONNECTION_RESULT_SUCCESS = 0
+
+/**
+ * Header in which Firebase sends the SHA-1 of the certificate of the app to Google.
+ */
+internal const val ANDROID_CERT_HEADER = "X-Android-Cert"
 
 /**
  * Makes GmsCore present the original package name and signature of the app to Google,
@@ -56,61 +71,48 @@ private const val RECEIVE_BOOT_COMPLETED_PERMISSION = "android.permission.RECEIV
  */
 internal fun gmsCoreSupportResourcePatch(packageName: String, originalSignature: String) = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            val application = document.getElementsByTagName("application").item(0)
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            val application = manifest.elements("application").first()
 
             // GmsCore presents the original package name and signature to Google.
             mapOf(
                 "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_NAME" to packageName,
                 "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_SIGNATURE" to originalSignature,
             ).forEach { (name, value) ->
-                application.appendChild(
-                    document.createElement("meta-data").apply {
-                        setAttribute("android:name", name)
-                        setAttribute("android:value", value)
-                    }
-                )
+                application.appendChild("meta-data") {
+                    setAttribute("android:name", name)
+                    setAttribute("android:value", value)
+                }
             }
 
             // Unlike Google Play services, GmsCore is not visible to other apps by default.
-            val queries = document.getElementsByTagName("queries").item(0)
-                ?: document.documentElement.appendChild(document.createElement("queries"))
-            queries.appendChild(
-                document.createElement("package").apply {
-                    setAttribute("android:name", GMS_CORE_PACKAGE_NAME)
-                }
-            )
+            val queries = manifest.elements("queries").firstOrNull() ?: manifest.root.appendChild("queries")
+            queries.appendChild("package") {
+                setAttribute("android:name", GMS_CORE_PACKAGE_NAME)
+            }
 
-            application.appendChild(
-                document.createElement("service").apply {
-                    setAttribute("android:name", CONNECTION_JOB_CLASS)
-                    setAttribute("android:permission", "android.permission.BIND_JOB_SERVICE")
-                    setAttribute("android:exported", "false")
-                }
-            )
+            application.appendChild("service") {
+                setAttribute("android:name", CONNECTION_JOB_CLASS)
+                setAttribute("android:permission", "android.permission.BIND_JOB_SERVICE")
+                setAttribute("android:exported", "false")
+            }
 
             // The job is kept when the phone restarts, which needs the permission.
-            val usesPermissions = document.getElementsByTagName("uses-permission")
-            val hasBootPermission = (0 until usesPermissions.length).any {
-                usesPermissions.item(it).attributes.getNamedItem("android:name")?.nodeValue ==
-                    RECEIVE_BOOT_COMPLETED_PERMISSION
-            }
-            if (!hasBootPermission) {
-                document.documentElement.appendChild(
-                    document.createElement("uses-permission").apply {
-                        setAttribute("android:name", RECEIVE_BOOT_COMPLETED_PERMISSION)
-                    }
-                )
+            if (manifest.root.children("uses-permission").none {
+                    it.attribute("android:name") == RECEIVE_BOOT_COMPLETED_PERMISSION
+                }
+            ) {
+                manifest.root.appendChild("uses-permission") {
+                    setAttribute("android:name", RECEIVE_BOOT_COMPLETED_PERMISSION)
+                }
             }
 
             // Receive push notifications from GmsCore.
-            val elements = document.getElementsByTagName("*")
-            for (elementIndex in 0 until elements.length) {
-                val attributes = elements.item(elementIndex).attributes
-                for (attributeIndex in 0 until attributes.length) {
-                    val attribute = attributes.item(attributeIndex)
-                    if (attribute.nodeValue.startsWith("com.google.android.c2dm.")) {
-                        attribute.nodeValue = attribute.nodeValue.toGmsCore()
+            manifest.elements().forEach { element ->
+                element.attributeNames.forEach { name ->
+                    val value = element.attribute(name)
+                    if (value != null && value.startsWith("com.google.android.c2dm.")) {
+                        element.setAttribute(name, value.toGmsCore())
                     }
                 }
             }
@@ -120,23 +122,15 @@ internal fun gmsCoreSupportResourcePatch(packageName: String, originalSignature:
 
 /**
  * Makes the Google Play services library of the app use GmsCore instead of Google Play services.
+ *
+ * @param googlePlayServicesAvailabilityFingerprint The fingerprint of the availability check of
+ * the version of the library the app has, [GooglePlayServicesAvailabilityFingerprint] or
+ * [GooglePlayServicesUtilLightAvailabilityFingerprint].
  */
-internal fun useGmsCore() {
+internal fun useGmsCore(googlePlayServicesAvailabilityFingerprint: Fingerprint) {
     // GmsCore is not signed by Google, so report it as available. Matched before
     // replacing the package name of Google Play services, which the method uses.
-    val googlePlayServicesAvailabilityMethod = listOf(
-        GooglePlayServicesAvailabilityFingerprint,
-        GooglePlayServicesUtilLightAvailabilityFingerprint,
-    ).firstNotNullOfOrNull { it.methodOrNull }
-        ?: throw PatchException("Could not find the Google Play services availability check")
-
-    googlePlayServicesAvailabilityMethod.addInstructions(
-        0,
-        """
-            const/4 v0, 0x0
-            return v0
-        """
-    )
+    googlePlayServicesAvailabilityFingerprint.method.returnEarly(CONNECTION_RESULT_SUCCESS)
 
     // Use GmsCore instead of Google Play services.
     val exactStrings = setOf("com.google", "com.google.android.gms") +
@@ -157,9 +151,19 @@ internal fun useGmsCore() {
 private fun String.toGmsCore() = replaceFirst("com.google", GMS_CORE_VENDOR_GROUP_ID)
 
 /**
- * Header in which Firebase sends the SHA-1 of the certificate of the app to Google.
+ * setRequestProperty(String, String) and addRequestProperty(String, String) of a URL connection.
  */
-private const val ANDROID_CERT_HEADER = "X-Android-Cert"
+private val setRequestPropertyFilter = anyInstruction(
+    *arrayOf("setRequestProperty", "addRequestProperty").map { name ->
+        methodCall(
+            // Also HttpURLConnection and HttpsURLConnection.
+            definingClass = "URLConnection;",
+            name = name,
+            parameters = listOf("Ljava/lang/String;", "Ljava/lang/String;"),
+            returnType = "V",
+        )
+    }.toTypedArray()
+)
 
 /**
  * Makes Firebase send the certificate of the original app to Google, instead of the one
@@ -167,68 +171,43 @@ private const val ANDROID_CERT_HEADER = "X-Android-Cert"
  * and Google then rejects the requests of the patched app, so it gets no Firebase installation
  * and no push token, and no notifications.
  *
+ * Every request header the methods that name the header set goes through the extension, which
+ * replaces the value of this header only. Firebase also names the header to build an io.grpc
+ * Metadata.Key for its gRPC services, such as In-App Messaging, which sets no header of a connection.
+ *
  * @param originalSignature SHA-1 of the certificate the original app is signed with.
  */
 internal fun spoofFirebaseCertificate(originalSignature: String) {
     // Firebase sends the hash in uppercase hexadecimal digits.
-    val certificateHash = originalSignature.uppercase()
+    GetOriginalCertificateHashFingerprint.method.returnEarly(originalSignature.uppercase())
 
-    var headerFound = false
-    var certificateSpoofed = false
-
-    classDefByStrings(ANDROID_CERT_HEADER).distinctBy { it.type }.forEach { classDef ->
-        mutableClassDefBy(classDef.type).methods.forEach { method ->
-            val instructions = method.implementation?.instructions?.toList() ?: return@forEach
-
-            // The header is set right after its name is loaded, such as with
-            // setRequestProperty("X-Android-Cert", hash) of the connection.
-            val valueLoads = instructions.mapIndexedNotNull { index, instruction ->
-                if (instruction.opcode != Opcode.CONST_STRING && instruction.opcode != Opcode.CONST_STRING_JUMBO) {
-                    return@mapIndexedNotNull null
+    var replacedCalls = 0
+    AndroidCertHeaderFingerprint.matchAll().forEach { match ->
+        match.method.apply {
+            findInstructionIndicesReversed(setRequestPropertyFilter).forEach { index ->
+                val call = getInstruction(index)
+                val name = call.getReference<MethodReference>()!!.name
+                // The connection and the arguments, in the same registers.
+                val registers = call.registersUsed
+                val invoke = if (call is RegisterRangeInstruction) {
+                    "invoke-static/range { v${registers.first()} .. v${registers.last()} }"
+                } else {
+                    "invoke-static { ${registers.joinToString { "v$it" }} }"
                 }
-                val string = ((instruction as ReferenceInstruction).reference as StringReference).string
-                if (string != ANDROID_CERT_HEADER) return@mapIndexedNotNull null
-                headerFound = true
-
-                val nameRegister = (instruction as OneRegisterInstruction).registerA
-                val callIndex = (index + 1 until instructions.size).firstOrNull {
-                    nameRegister in instructions[it].argumentRegisters()
-                }
-                val call = callIndex?.let { instructions[it] }
-                val arguments = call?.argumentRegisters().orEmpty()
-                val parameterTypes = ((call as? ReferenceInstruction)?.reference as? MethodReference)?.parameterTypes
-                // Firebase also names the header to build an io.grpc Metadata.Key for its gRPC
-                // services, such as In-App Messaging, where the hash is put on the metadata rather
-                // than set as an HTTP header. Only a setRequestProperty/addRequestProperty(String,
-                // String) call holds the hash in a register that can be replaced, so skip the rest.
-                if (parameterTypes?.map { it.toString() } != listOf("Ljava/lang/String;", "Ljava/lang/String;") ||
-                    arguments.indexOf(nameRegister) != arguments.size - 2
-                ) {
-                    return@mapIndexedNotNull null
-                }
-
-                // The register only holds the hash of the header, so it can be replaced before the call.
-                callIndex to arguments.last()
-            }
-
-            valueLoads.asReversed().forEach { (callIndex, valueRegister) ->
-                method.addInstruction(callIndex, "const-string v$valueRegister, \"$certificateHash\"")
-                certificateSpoofed = true
+                replaceInstruction(
+                    index,
+                    "$invoke, $EXTENSION_CLASS->$name(Ljava/net/URLConnection;Ljava/lang/String;Ljava/lang/String;)V"
+                )
+                replacedCalls++
             }
         }
     }
 
-    // When the app sends the header but in a shape none of the calls above matched, it would keep
-    // sending the certificate of the patched app, so fail loudly instead of silently breaking push.
-    if (headerFound && !certificateSpoofed) {
+    // If the app names the header but sets it in a way none of the calls above matched, it would keep
+    // sending the certificate of the patched app, so fail instead of silently breaking push.
+    if (replacedCalls == 0) {
         throw PatchException("Could not find where Firebase sets $ANDROID_CERT_HEADER")
     }
-}
-
-private fun Instruction.argumentRegisters(): List<Int> = when (this) {
-    is FiveRegisterInstruction -> listOf(registerC, registerD, registerE, registerF, registerG).take(registerCount)
-    is RegisterRangeInstruction -> (startRegister until startRegister + registerCount).toList()
-    else -> emptyList()
 }
 
 /**

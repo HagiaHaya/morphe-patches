@@ -3,14 +3,12 @@ package app.hagiahaya.extension.slack;
 import android.app.Activity;
 import android.content.ContentProvider;
 import android.content.Context;
-import android.util.Log;
 
 import app.hagiahaya.extension.shared.GmsCoreSupport;
+import app.hagiahaya.extension.shared.Logger;
 
 @SuppressWarnings("unused")
 public final class GmsCoreSupportPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     /**
      * Preferences in which Slack keeps the push token it registers with its servers.
@@ -37,7 +35,7 @@ public final class GmsCoreSupportPatch {
             context.getSharedPreferences(SLACK_PUSH_PREFERENCES_NAME, Context.MODE_PRIVATE)
                     .edit().remove(SLACK_PUSH_TOKEN_KEY).commit();
         } catch (Exception ex) {
-            Log.e(TAG, "resetPushRegistration failure", ex);
+            Logger.printException(() -> "resetPushRegistration failure", ex);
         }
     }
 }

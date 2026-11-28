@@ -9,16 +9,16 @@ package app.hagiahaya.patches.pepper.gms
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.gms.FrameworkCredentialProviderAvailabilityFingerprint
+import app.hagiahaya.patches.shared.gms.GooglePlayServicesUtilLightAvailabilityFingerprint
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
 import app.hagiahaya.patches.shared.gms.useGmsCore
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 /**
@@ -46,7 +46,7 @@ val gmsCoreSupportPatch = patch(
     execute {
         requireExtensionMethods(EXTENSION_CLASS, "checkGmsCore", "resetPushRegistration")
 
-        useGmsCore()
+        useGmsCore(GooglePlayServicesUtilLightAvailabilityFingerprint)
 
         spoofFirebaseCertificate(ORIGINAL_SIGNATURE)
 
@@ -55,20 +55,14 @@ val gmsCoreSupportPatch = patch(
 
         // Report the provider of the Android framework as unavailable, so Credential Manager
         // signs in with Google through its Google Play services provider, which GmsCore handles.
-        FrameworkCredentialProviderAvailabilityFingerprint.method.addInstructions(
-            0,
-            """
-                const/4 v0, 0x0
-                return v0
-            """
-        )
+        FrameworkCredentialProviderAvailabilityFingerprint.method.returnEarly(false)
 
         // Read the response of GmsCore in the format of Android 13, which it answers with.
         HandleGetCredentialResponseFingerprint.let {
-            val sdkIntIndex = it.instructionMatches.first().index
-            val register = it.method.getInstruction<OneRegisterInstruction>(sdkIntIndex).registerA
+            val sdkInt = it.instructionMatches.first()
+            val register = sdkInt.getInstruction<OneRegisterInstruction>().registerA
 
-            it.method.replaceInstruction(sdkIntIndex, "const/16 v$register, $ANDROID_13_SDK_INT")
+            it.method.replaceInstruction(sdkInt.index, "const/16 v$register, $ANDROID_13_SDK_INT")
         }
 
         // Ask to install GmsCore if it is missing.

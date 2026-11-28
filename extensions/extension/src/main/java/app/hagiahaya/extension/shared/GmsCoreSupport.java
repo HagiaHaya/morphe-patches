@@ -17,9 +17,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.util.Log;
+import androidx.annotation.Nullable;
 
 import java.io.File;
+import java.net.URLConnection;
 import java.util.Locale;
 
 /**
@@ -28,8 +29,6 @@ import java.util.Locale;
  * and keeps it connected for the push notifications of the app.
  */
 public final class GmsCoreSupport {
-
-    private static final String TAG = "MorpheGmsCore";
 
     private static final String GMS_CORE_PACKAGE_NAME = "app.revanced.android.gms";
 
@@ -90,6 +89,18 @@ public final class GmsCoreSupport {
     private static final String FIREBASE_MESSAGING_PREFERENCES_NAME = "com.google.android.gms.appid";
 
     /**
+     * Header in which Firebase sends the SHA-1 of the certificate of the app to Google.
+     */
+    private static final String ANDROID_CERT_HEADER = "X-Android-Cert";
+
+    /**
+     * How long to wait for GmsCore to be exempt from battery optimization, after asking for it.
+     */
+    private static final int BATTERY_OPTIMIZATION_EXEMPTION_WAIT_SECONDS = 120;
+
+    private static final long ONE_SECOND_MS = 1000;
+
+    /**
      * If GmsCore was already checked for, so a dialog is shown once per app launch.
      */
     private static boolean checked;
@@ -134,9 +145,46 @@ public final class GmsCoreSupport {
                     activity.runOnUiThread(() -> showDialog(activity, problem, appName, appNamePolish));
                 }
             } catch (Exception ex) {
-                Log.e(TAG, "checkGmsCore failure", ex);
+                Logger.printException(() -> "checkGmsCore failure", ex);
             }
         }).start();
+    }
+
+    /**
+     * Injection point. Replaces setRequestProperty(String, String) of a URL connection in the methods
+     * of Firebase that send the certificate of the app.
+     */
+    public static void setRequestProperty(URLConnection connection, String name, @Nullable String value) {
+        connection.setRequestProperty(name, spoofCertificate(name, value));
+    }
+
+    /**
+     * Injection point. Replaces addRequestProperty(String, String) of a URL connection in the methods
+     * of Firebase that send the certificate of the app.
+     */
+    public static void addRequestProperty(URLConnection connection, String name, @Nullable String value) {
+        connection.addRequestProperty(name, spoofCertificate(name, value));
+    }
+
+    /**
+     * @return The SHA-1 of the certificate of the original app as the value of the certificate header,
+     * so Google accepts the requests of the patched app, and the value as it is for any other header.
+     */
+    @Nullable
+    private static String spoofCertificate(String name, @Nullable String value) {
+        if (!ANDROID_CERT_HEADER.equals(name)) return value;
+
+        String originalCertificateHash = getOriginalCertificateHash();
+        return originalCertificateHash != null ? originalCertificateHash : value;
+    }
+
+    /**
+     * The GmsCore support patch makes this return the SHA-1 of the certificate of the original app,
+     * in uppercase hexadecimal digits as Firebase sends it.
+     */
+    @Nullable
+    private static String getOriginalCertificateHash() {
+        return null;
     }
 
     /**
@@ -151,7 +199,7 @@ public final class GmsCoreSupport {
                     .setClassName(GMS_CORE_PACKAGE_NAME, GMS_CORE_PUSH_TRIGGER_RECEIVER)
                     .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES));
         } catch (Exception ex) {
-            Log.e(TAG, "connectGmsCore failure", ex);
+            Logger.printException(() -> "connectGmsCore failure", ex);
         }
     }
 
@@ -172,7 +220,7 @@ public final class GmsCoreSupport {
                     .setPersisted(true)
                     .build());
         } catch (Exception ex) {
-            Log.e(TAG, "scheduleConnectionJob failure", ex);
+            Logger.printException(() -> "scheduleConnectionJob failure", ex);
         }
     }
 
@@ -187,15 +235,15 @@ public final class GmsCoreSupport {
         new Thread(() -> {
             try {
                 PowerManager powerManager = context.getSystemService(PowerManager.class);
-                for (int second = 0; second < 120; second++) {
+                for (int second = 0; second < BATTERY_OPTIMIZATION_EXEMPTION_WAIT_SECONDS; second++) {
                     if (powerManager.isIgnoringBatteryOptimizations(GMS_CORE_PACKAGE_NAME)) {
                         connectGmsCore(context);
                         return;
                     }
-                    Thread.sleep(1000);
+                    Thread.sleep(ONE_SECOND_MS);
                 }
             } catch (Exception ex) {
-                Log.e(TAG, "requestBatteryOptimizationExemption failure", ex);
+                Logger.printException(() -> "requestBatteryOptimizationExemption failure", ex);
             }
         }).start();
     }
@@ -207,11 +255,12 @@ public final class GmsCoreSupport {
         NOT_RUNNING,
     }
 
+    @Nullable
     private static Problem findProblem(Context context, boolean usesLocation) {
         try {
             context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
         } catch (PackageManager.NameNotFoundException ex) {
-            Log.i(TAG, "GmsCore is not installed");
+            Logger.printInfo(() -> "GmsCore is not installed");
             return Problem.NOT_INSTALLED;
         }
 
@@ -221,7 +270,7 @@ public final class GmsCoreSupport {
         // ones itself from the background, where Android may not show the request, and waits for the answer.
         if (usesLocation && !preferences.getBoolean(LOCATION_CHECK_DISABLED_KEY, false)
                 && !hasLocationAccess(context)) {
-            Log.i(TAG, "GmsCore can not access the location");
+            Logger.printInfo(() -> "GmsCore can not access the location");
             return Problem.NO_LOCATION_ACCESS;
         }
 
@@ -233,7 +282,7 @@ public final class GmsCoreSupport {
         // so Android does not let it stay connected for push notifications in the background.
         PowerManager powerManager = context.getSystemService(PowerManager.class);
         if (!powerManager.isIgnoringBatteryOptimizations(GMS_CORE_PACKAGE_NAME)) {
-            Log.i(TAG, "GmsCore is not exempt from battery optimization");
+            Logger.printInfo(() -> "GmsCore is not exempt from battery optimization");
             return Problem.BATTERY_OPTIMIZED;
         }
 
@@ -241,7 +290,7 @@ public final class GmsCoreSupport {
         ContentProviderClient client = context.getContentResolver()
                 .acquireContentProviderClient(GMS_CORE_PROVIDER_AUTHORITY);
         if (client == null) {
-            Log.i(TAG, "GmsCore is not running");
+            Logger.printInfo(() -> "GmsCore is not running");
             return Problem.NOT_RUNNING;
         }
         client.close();
@@ -349,7 +398,7 @@ public final class GmsCoreSupport {
         try {
             activity.startActivity(intent);
         } catch (Exception ex) {
-            Log.e(TAG, "Could not open " + intent, ex);
+            Logger.printException(() -> "Could not open " + intent, ex);
         }
     }
 
@@ -373,7 +422,7 @@ public final class GmsCoreSupport {
 
                 for (File installation : installations) {
                     if (!installation.delete()) {
-                        Log.w(TAG, "Could not delete " + installation);
+                        Logger.printWarning(() -> "Could not delete " + installation);
                     }
                 }
             }
@@ -382,10 +431,10 @@ public final class GmsCoreSupport {
                     .edit().clear().commit();
 
             preferences.edit().putBoolean(PUSH_REGISTRATION_RESET_KEY, true).apply();
-            Log.i(TAG, "Reset the push registration");
+            Logger.printInfo(() -> "Reset the push registration");
             return true;
         } catch (Exception ex) {
-            Log.e(TAG, "resetPushRegistration failure", ex);
+            Logger.printException(() -> "resetPushRegistration failure", ex);
             return false;
         }
     }
