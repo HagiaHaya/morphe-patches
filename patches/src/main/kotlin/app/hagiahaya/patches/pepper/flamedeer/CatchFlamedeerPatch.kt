@@ -10,8 +10,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.findFreeRegister
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -24,13 +25,11 @@ private const val ALARM_RECEIVER = "app.hagiahaya.extension.pepper.FlamedeerAlar
  */
 private val catchFlamedeerResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            document.getElementsByTagName("application").item(0).appendChild(
-                document.createElement("receiver").apply {
-                    setAttribute("android:name", ALARM_RECEIVER)
-                    setAttribute("android:exported", "false")
-                }
-            )
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            manifest.root.children("application").single().appendChild("receiver") {
+                setAttribute("android:name", ALARM_RECEIVER)
+                setAttribute("android:exported", "false")
+            }
         }
     }
 }
@@ -85,17 +84,20 @@ val catchFlamedeerPatch = patch(
         }
 
         // Do not show the Flamedeer of a prize the patch caught already, which could not be claimed again.
-        ShowFlamedeerFingerprint.method.addInstructionsWithLabels(
-            0,
-            """
-                invoke-static/range { p0 .. p2 }, $EXTENSION_CLASS->hideFlamedeer(Landroid/app/Activity;J)Z
-                move-result v0
-                if-eqz v0, :show
-                return-void
-                :show
-                nop
-            """
-        )
+        ShowFlamedeerFingerprint.method.let {
+            val register = it.findFreeRegister(0)
+            it.addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static/range { p0 .. p2 }, $EXTENSION_CLASS->hideFlamedeer(Landroid/app/Activity;J)Z
+                    move-result v$register
+                    if-eqz v$register, :show
+                    return-void
+                    :show
+                    nop
+                """
+            )
+        }
 
         // Remove the notification and the Flamedeer of the prize, once its prize screen opens.
         PrizeScreenOnCreateFingerprint.method.addInstruction(

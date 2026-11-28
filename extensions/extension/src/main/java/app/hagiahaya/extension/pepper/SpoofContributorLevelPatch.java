@@ -15,7 +15,7 @@ public final class SpoofContributorLevelPatch {
      * @param tierLevel Contributor level earned, or null if the user is not part of the loyalty program.
      */
     public static Integer getCurrentTierLevel(Integer tierLevel) {
-        int spoofedTierLevel = Settings.getContributorLevel();
+        final int spoofedTierLevel = Settings.getContributorLevel();
         return tierLevel == null || spoofedTierLevel == 0 ? tierLevel : Integer.valueOf(spoofedTierLevel);
     }
 

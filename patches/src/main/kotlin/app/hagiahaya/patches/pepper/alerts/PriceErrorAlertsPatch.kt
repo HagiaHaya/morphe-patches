@@ -7,8 +7,8 @@ import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/PriceErrorAlertsPatch;"
 
@@ -19,13 +19,11 @@ private const val ALARM_RECEIVER = "app.hagiahaya.extension.pepper.PriceErrorAla
  */
 private val priceErrorAlertsResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            document.getElementsByTagName("application").item(0).appendChild(
-                document.createElement("receiver").apply {
-                    setAttribute("android:name", ALARM_RECEIVER)
-                    setAttribute("android:exported", "false")
-                }
-            )
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            manifest.root.children("application").single().appendChild("receiver") {
+                setAttribute("android:name", ALARM_RECEIVER)
+                setAttribute("android:exported", "false")
+            }
         }
     }
 }

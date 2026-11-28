@@ -4,17 +4,23 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 import app.hagiahaya.extension.pepper.settings.Settings;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
 
+import app.hagiahaya.extension.shared.Logger;
+
 @SuppressWarnings("unused")
 public final class SanitizeDealLinksPatch {
 
-    private static final String TAG = "MorphePepper";
+    /**
+     * Responses from 300 up to this are redirects.
+     */
+    private static final int HTTP_FIRST_CLIENT_ERROR = 400;
 
     private static final String VISIT_PATH_PREFIX = "/visit/";
 
@@ -84,7 +90,7 @@ public final class SanitizeDealLinksPatch {
                 try {
                     storeLink = getStoreLink(visitLink);
                 } catch (Exception ex) {
-                    Log.e(TAG, "Failed to get the store link of: " + visitLink, ex);
+                    Logger.printException(() -> "Failed to get the store link of: " + visitLink, ex);
                 }
 
                 String linkToOpen = storeLink != null ? storeLink : visitLink;
@@ -93,7 +99,7 @@ public final class SanitizeDealLinksPatch {
 
             return true;
         } catch (Exception ex) {
-            Log.e(TAG, "openStoreLink failure", ex);
+            Logger.printException(() -> "openStoreLink failure", ex);
         }
 
         return false;
@@ -103,6 +109,7 @@ public final class SanitizeDealLinksPatch {
      * @return The link to the store Pepper's visit link redirects to,
      *         or null if it does not redirect to one.
      */
+    @Nullable
     private static String getStoreLink(String visitLink) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(visitLink).openConnection();
         try {
@@ -113,9 +120,9 @@ public final class SanitizeDealLinksPatch {
             // Pepper refuses requests without a user agent.
             connection.setRequestProperty("User-Agent", System.getProperty("http.agent"));
 
-            int responseCode = connection.getResponseCode();
+            final int responseCode = connection.getResponseCode();
             String location = connection.getHeaderField("Location");
-            if (responseCode < 300 || responseCode >= 400 || location == null) {
+            if (responseCode < HttpURLConnection.HTTP_MULT_CHOICE || responseCode >= HTTP_FIRST_CLIENT_ERROR || location == null) {
                 return null;
             }
 
@@ -142,7 +149,7 @@ public final class SanitizeDealLinksPatch {
                 openInCustomTab(context, link);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to open: " + link, ex);
+            Logger.printException(() -> "Failed to open: " + link, ex);
         } finally {
             linkBeingOpened = null;
         }

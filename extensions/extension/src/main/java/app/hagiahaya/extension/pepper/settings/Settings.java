@@ -2,18 +2,17 @@ package app.hagiahaya.extension.pepper.settings;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Settings of the patches, changed on the screen added to the settings of Pepper.
  */
 @SuppressWarnings("unused")
 public final class Settings {
-
-    private static final String TAG = "MorphePepper";
 
     private static final String PREFERENCES_NAME = "hagiahaya_patches";
 
@@ -82,7 +81,7 @@ public final class Settings {
         try {
             preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to load the settings", ex);
+            Logger.printException(() -> "Failed to load the settings", ex);
         }
     }
 

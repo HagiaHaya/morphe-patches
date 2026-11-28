@@ -15,7 +15,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
-import android.util.Log;
 
 import app.hagiahaya.extension.pepper.api.PepperApi;
 import app.hagiahaya.extension.pepper.settings.Settings;
@@ -30,6 +29,8 @@ import java.util.concurrent.TimeUnit;
 
 import static app.hagiahaya.extension.pepper.DealMenu.text;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Notifies of new deals with a discount of at least the percentage chosen in the settings,
  * such as price errors. Checks the newest deals every few minutes while the app runs, also in the
@@ -39,9 +40,19 @@ import static app.hagiahaya.extension.pepper.DealMenu.text;
 @SuppressWarnings("unused")
 public final class PriceErrorAlertsPatch {
 
-    private static final String TAG = "MorphePepper";
-
     private static final long CHECK_INTERVAL_MINUTES = 10;
+
+    /**
+     * The first check waits for the app to make its first request, which the patch needs.
+     */
+    private static final long FIRST_CHECK_DELAY_MINUTES = 1;
+
+    /**
+     * How many of the newest deals are checked.
+     */
+    private static final int NEW_DEALS_LIMIT = 50;
+
+    private static final int PERCENT = 100;
 
     private static final String NEW_DEALS = "thread?criteria=";
 
@@ -66,16 +77,45 @@ public final class PriceErrorAlertsPatch {
      * Injection point. Called when the app is created.
      */
     public static synchronized void initialize(Application application) {
+        try {
+            applicationContext = application;
+            updateSchedule();
+        } catch (Exception ex) {
+            Logger.printException(() -> "initialize failure", ex);
+        }
+    }
+
+    /**
+     * Starts the checks while a minimum discount is chosen, and stops them and their alarm otherwise.
+     * Called when the app is created and when the minimum discount changes.
+     */
+    public static synchronized void updateSchedule() {
+        if (applicationContext == null) {
+            // The patch is not included.
+            return;
+        }
+
+        final int minDiscount = Settings.getInt(Settings.PRICE_ERROR_DISCOUNT);
+        if (minDiscount <= 0) {
+            if (executor != null) {
+                executor.shutdownNow();
+                executor = null;
+            }
+            // Cancels the alarm a check set before the alerts were turned off.
+            scheduleAlarm(minDiscount);
+            return;
+        }
+
         if (executor != null) {
             return;
         }
-        applicationContext = application;
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "PriceErrorAlerts");
             thread.setDaemon(true);
             return thread;
         });
-        executor.scheduleWithFixedDelay(PriceErrorAlertsPatch::check, 1, CHECK_INTERVAL_MINUTES, TimeUnit.MINUTES);
+        executor.scheduleWithFixedDelay(PriceErrorAlertsPatch::check, FIRST_CHECK_DELAY_MINUTES,
+                CHECK_INTERVAL_MINUTES, TimeUnit.MINUTES);
     }
 
     /**
@@ -96,37 +136,37 @@ public final class PriceErrorAlertsPatch {
     }
 
     private static void check() {
-        int minDiscount = Settings.getInt(Settings.PRICE_ERROR_DISCOUNT);
+        final int minDiscount = Settings.getInt(Settings.PRICE_ERROR_DISCOUNT);
         try {
             if (minDiscount <= 0 || !PepperApi.isReady()) {
                 return;
             }
 
             JSONArray deals = new JSONObject(PepperApi.get(NEW_DEALS + URLEncoder.encode(NEW_DEALS_CRITERIA, "UTF-8")
-                    + "&limit=50")).optJSONArray("data");
+                    + "&limit=" + NEW_DEALS_LIMIT)).optJSONArray("data");
             if (deals == null) {
                 return;
             }
 
             SharedPreferences state = applicationContext.getSharedPreferences(STATE_PREFERENCES, Context.MODE_PRIVATE);
-            long lastSubmitted = state.getLong(LAST_SUBMITTED, 0);
+            final long lastSubmitted = state.getLong(LAST_SUBMITTED, 0);
             long newestSubmitted = lastSubmitted;
             for (int i = 0; i < deals.length(); i++) {
                 JSONObject deal = deals.getJSONObject(i);
-                long submitted = deal.optLong("submitted");
+                final long submitted = deal.optLong("submitted");
                 newestSubmitted = Math.max(newestSubmitted, submitted);
                 // The first check only notes where to start.
                 if (lastSubmitted == 0 || submitted <= lastSubmitted || deal.optBoolean("expired")) {
                     continue;
                 }
-                int discount = discount(deal);
+                final int discount = discount(deal);
                 if (discount >= minDiscount) {
                     showNotification(deal, discount);
                 }
             }
             state.edit().putLong(LAST_SUBMITTED, newestSubmitted).apply();
         } catch (Exception ex) {
-            Log.w(TAG, "Failed to check for price errors: " + ex);
+            Logger.printWarning(() -> "Failed to check for price errors", ex);
         } finally {
             scheduleAlarm(minDiscount);
         }
@@ -147,7 +187,7 @@ public final class PriceErrorAlertsPatch {
         if (Double.isNaN(price) || Double.isNaN(nextBestPrice) || nextBestPrice <= 0 || price >= nextBestPrice) {
             return 0;
         }
-        return (int) Math.round((nextBestPrice - price) * 100 / nextBestPrice);
+        return (int) Math.round((nextBestPrice - price) * PERCENT / nextBestPrice);
     }
 
     private static void showNotification(JSONObject deal, int discount) {
@@ -168,10 +208,10 @@ public final class PriceErrorAlertsPatch {
         }
         JSONObject merchant = deal.optJSONObject("merchant");
         if (merchant != null && !TextUtils.isEmpty(merchant.optString("name"))) {
-            message.append(" · ").append(merchant.optString("name"));
+            message.append(" \u00B7 ").append(merchant.optString("name"));
         }
 
-        int id = Long.hashCode(deal.optLong("thread_id"));
+        final int id = Long.hashCode(deal.optLong("thread_id"));
         Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_ID)
                 .setContentTitle("-" + discount + "% " + deal.optString("title"))
                 .setContentText(message)
@@ -188,10 +228,10 @@ public final class PriceErrorAlertsPatch {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         }
 
-        int iconId = context.getResources().getIdentifier("ic_android_notification_small_new_deal", "drawable",
+        final int iconId = context.getResources().getIdentifier("ic_android_notification_small_new_deal", "drawable",
                 context.getPackageName());
         builder.setSmallIcon(iconId != 0 ? iconId : context.getApplicationInfo().icon);
-        int colorId = context.getResources().getIdentifier("static_graphic_accent_brand", "color", context.getPackageName());
+        final int colorId = context.getResources().getIdentifier("static_graphic_accent_brand", "color", context.getPackageName());
         if (colorId != 0) {
             builder.setColor(context.getColor(colorId));
         }
@@ -216,7 +256,7 @@ public final class PriceErrorAlertsPatch {
             alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(CHECK_INTERVAL_MINUTES), alarm);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to set the alarm to check for price errors", ex);
+            Logger.printException(() -> "Failed to set the alarm to check for price errors", ex);
         }
     }
 }

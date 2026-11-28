@@ -3,10 +3,10 @@ package app.hagiahaya.patches.pepper.price
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
-import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
-import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.addFreeRegisters
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/PriceWithShippingPatch;"
 
@@ -38,18 +38,23 @@ val showPriceWithShippingPatch = patch(
         addPatchedFeature("showPriceWithShipping")
 
         THREAD_CLASSES.forEach { threadClass ->
-            mutableClassDefBy(threadClass).apply {
-                replaceMethod(
-                    methods.single { it.name == "getShippingCostsDisplay" && it.parameterTypes.isEmpty() },
-                    registerCount = 5,
+            GetShippingCostsDisplayFingerprint(threadClass).let {
+                // The getter only returns one field, so add free registers to read the fields
+                // the extension needs and pass them to it.
+                val firstFreeRegister = it.method.implementation!!.registerCount
+                val lastFreeRegister = firstFreeRegister + 3
+                val (clonedMethod, addedInstructions) = it.method.addFreeRegisters(4)
+
+                clonedMethod.addInstructions(
+                    addedInstructions,
                     """
-                        iget-object v0, p0, $threadClass->shippingCostsDisplay:Ljava/lang/String;
-                        iget-object v1, p0, $threadClass->price:Ljava/lang/Double;
-                        iget-object v2, p0, $threadClass->shippingCosts:Ljava/lang/Double;
-                        iget-object v3, p0, $threadClass->priceDisplay:Ljava/lang/String;
-                        invoke-static { v0, v1, v2, v3 }, $EXTENSION_CLASS->getShippingCostsDisplay(Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;)Ljava/lang/String;
-                        move-result-object v0
-                        return-object v0
+                        iget-object v$firstFreeRegister, p0, $threadClass->shippingCostsDisplay:Ljava/lang/String;
+                        iget-object v${firstFreeRegister + 1}, p0, $threadClass->price:Ljava/lang/Double;
+                        iget-object v${firstFreeRegister + 2}, p0, $threadClass->shippingCosts:Ljava/lang/Double;
+                        iget-object v$lastFreeRegister, p0, $threadClass->priceDisplay:Ljava/lang/String;
+                        invoke-static/range { v$firstFreeRegister .. v$lastFreeRegister }, $EXTENSION_CLASS->getShippingCostsDisplay(Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;)Ljava/lang/String;
+                        move-result-object v$firstFreeRegister
+                        return-object v$firstFreeRegister
                     """
                 )
             }

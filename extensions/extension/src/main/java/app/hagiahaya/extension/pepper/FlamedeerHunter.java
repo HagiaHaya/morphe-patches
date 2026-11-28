@@ -6,10 +6,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
-import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 import app.hagiahaya.extension.pepper.api.PepperApi;
 import app.hagiahaya.extension.pepper.settings.Settings;
+import app.hagiahaya.extension.shared.Logger;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -26,7 +28,10 @@ import java.util.concurrent.TimeUnit;
  */
 final class FlamedeerHunter {
 
-    private static final String TAG = "MorphePepper";
+    /**
+     * An alarm can go off up to this part of the interval early.
+     */
+    private static final int EARLY_ALARM_DIVISOR = 2;
 
     private static final String APP_PREFERENCES = "pepper_preferences";
 
@@ -41,23 +46,36 @@ final class FlamedeerHunter {
 
     private static final long CHECK_PERIOD_SECONDS = 30;
 
+    @Nullable
     private static Context applicationContext;
 
+    @Nullable
     private static SharedPreferences appPreferences;
 
+    @Nullable
     private static ScheduledExecutorService executor;
 
     private FlamedeerHunter() {
     }
 
+    /**
+     * Starts the background checks, unless the hunt is turned off or background searching is,
+     * in which case this does nothing: no thread, no alarm. A later change of the settings needs
+     * the app to restart to take effect here, the same as most other settings of the patches.
+     */
     static synchronized void start(Context context) {
         if (executor != null) {
             return;
         }
+        if (Settings.getFlamedeerMode() == Settings.FLAMEDEER_MODE_OFF
+                || Settings.getFlamedeerSearchInterval() <= 0) {
+            return;
+        }
+
         applicationContext = context.getApplicationContext();
         appPreferences = context.getSharedPreferences(APP_PREFERENCES, Context.MODE_PRIVATE);
         executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "FlamedeerHunter");
+            final Thread thread = new Thread(runnable, "FlamedeerHunter");
             thread.setDaemon(true);
             return thread;
         });
@@ -69,11 +87,12 @@ final class FlamedeerHunter {
      * Called by {@link FlamedeerAlarmReceiver} when the alarm goes off.
      */
     static void onAlarm(Runnable onDone) {
-        if (executor == null) {
+        final ScheduledExecutorService currentExecutor = executor;
+        if (currentExecutor == null) {
             onDone.run();
             return;
         }
-        executor.execute(() -> {
+        currentExecutor.execute(() -> {
             try {
                 check(true);
             } finally {
@@ -83,7 +102,7 @@ final class FlamedeerHunter {
     }
 
     private static void check(boolean fromAlarm) {
-        long intervalMillis = TimeUnit.MINUTES.toMillis(Settings.getFlamedeerSearchInterval());
+        final long intervalMillis = TimeUnit.MINUTES.toMillis(Settings.getFlamedeerSearchInterval());
         try {
             if (intervalMillis <= 0
                     || Settings.getFlamedeerMode() == Settings.FLAMEDEER_MODE_OFF
@@ -93,13 +112,13 @@ final class FlamedeerHunter {
             }
 
             // An alarm can go off a little early.
-            long idleMillis = SystemClock.elapsedRealtime() - PepperApi.getLastCallTime();
-            if (idleMillis >= (fromAlarm ? intervalMillis / 2 : intervalMillis)) {
-                Log.i(TAG, "Looking for a Flamedeer");
+            final long idleMillis = SystemClock.elapsedRealtime() - PepperApi.getLastCallTime();
+            if (idleMillis >= (fromAlarm ? intervalMillis / EARLY_ALARM_DIVISOR : intervalMillis)) {
+                Logger.printInfo(() -> "Looking for a Flamedeer");
                 PepperApi.get(REQUEST_PATH);
             }
         } catch (Exception ex) {
-            Log.w(TAG, "Failed to look for a Flamedeer: " + ex);
+            Logger.printWarning(() -> "Failed to look for a Flamedeer", ex);
         } finally {
             scheduleAlarm(intervalMillis);
         }
@@ -111,9 +130,13 @@ final class FlamedeerHunter {
      */
     private static void scheduleAlarm(long intervalMillis) {
         try {
-            AlarmManager alarmManager = applicationContext.getSystemService(AlarmManager.class);
-            PendingIntent alarm = PendingIntent.getBroadcast(applicationContext, 0,
-                    new Intent(applicationContext, FlamedeerAlarmReceiver.class),
+            final Context context = applicationContext;
+            if (context == null) {
+                return;
+            }
+            final AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
+            final PendingIntent alarm = PendingIntent.getBroadcast(context, 0,
+                    new Intent(context, FlamedeerAlarmReceiver.class),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             if (intervalMillis <= 0
                     || Settings.getFlamedeerMode() == Settings.FLAMEDEER_MODE_OFF
@@ -125,7 +148,7 @@ final class FlamedeerHunter {
             alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     SystemClock.elapsedRealtime() + intervalMillis, alarm);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to set the alarm to look for a Flamedeer", ex);
+            Logger.printException(() -> "Failed to set the alarm to look for a Flamedeer", ex);
         }
     }
 
@@ -133,7 +156,11 @@ final class FlamedeerHunter {
      * @return If a hunt runs, as the app only saves the token of the hunt then.
      */
     private static boolean isHuntRunning() {
-        String token = appPreferences.getString(HUNT_TOKEN, null);
+        final SharedPreferences preferences = appPreferences;
+        if (preferences == null) {
+            return false;
+        }
+        final String token = preferences.getString(HUNT_TOKEN, null);
         return token != null && !token.isEmpty() && !token.equals(NO_HUNT_TOKEN);
     }
 }

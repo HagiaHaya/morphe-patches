@@ -6,8 +6,9 @@ import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.findInstructionIndicesReversed
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -44,11 +45,14 @@ val spoofContributorLevelPatch = patch(
             // The warning is about the level earned.
             IsTierLevelAboutToBeLostFingerprint to "isTierLevelAboutToBeLost(Ljava/lang/Boolean;)Ljava/lang/Boolean;",
         ).forEach { (fingerprint, extensionMethod) ->
-            fingerprint.method.apply {
-                val returnIndex = instructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
-                val register = getInstruction<OneRegisterInstruction>(returnIndex).registerA
+            val method = fingerprint.method
 
-                addInstructions(
+            // Insert before every return of the getter, from last to first, so the earlier
+            // indexes stay valid.
+            method.findInstructionIndicesReversed(opcode(Opcode.RETURN_OBJECT)).forEach { returnIndex ->
+                val register = method.getInstruction<OneRegisterInstruction>(returnIndex).registerA
+
+                method.addInstructions(
                     returnIndex,
                     """
                         invoke-static/range { v$register .. v$register }, $EXTENSION_CLASS->$extensionMethod

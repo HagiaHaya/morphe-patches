@@ -2,19 +2,18 @@ package app.hagiahaya.extension.pepper;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 
 import static app.hagiahaya.extension.pepper.DealMenu.text;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Adds "Search comments" to the menu of a deal, which opens {@link CommentSearchActivity}.
  */
 @SuppressWarnings("unused")
 public final class CommentSearchPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Injection point. Called when the screen of a deal creates its menu.
@@ -33,13 +32,13 @@ public final class CommentSearchPatch {
             return false;
         }
         try {
-            long threadId = DealMenu.getThreadId(activity);
+            final long threadId = DealMenu.getThreadId(activity);
             if (threadId >= 0) {
                 activity.startActivity(new Intent(activity, CommentSearchActivity.class)
                         .putExtra(CommentSearchActivity.EXTRA_THREAD_ID, threadId));
             }
         } catch (Exception ex) {
-            Log.e(TAG, "onMenuItemSelected failure", ex);
+            Logger.printException(() -> "onMenuItemSelected failure", ex);
         }
         return true;
     }

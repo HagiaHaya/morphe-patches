@@ -15,7 +15,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
 import android.text.InputType;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -35,6 +34,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntConsumer;
 
+import app.hagiahaya.extension.pepper.PriceErrorAlertsPatch;
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Settings of the patches, opened from the settings of Pepper.
  * Built from framework views, because the AndroidX classes of the app are obfuscated.
@@ -42,7 +44,17 @@ import java.util.function.IntConsumer;
 @SuppressWarnings("unused")
 public final class SettingsActivity extends Activity {
 
-    private static final String TAG = "MorphePepper";
+    /**
+     * The minimum discounts of price error alerts to choose from, in percent. 0 turns them off.
+     */
+    private static final int[] PRICE_ERROR_DISCOUNTS = {0, 70, 80, 90, 95};
+
+    /**
+     * The intervals of the background search for Flamedeers to choose from, in minutes. 0 turns it off.
+     */
+    private static final int[] FLAMEDEER_SEARCH_INTERVALS = {0, 2, 5, 10, 15};
+
+    private static final int MULTI_LINE_INPUT_MIN_LINES = 3;
 
     private static final String TITLE = "HagiaHaya Patches";
 
@@ -98,9 +110,9 @@ public final class SettingsActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Dark system bar icons on the light theme.
-            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
@@ -267,7 +279,7 @@ public final class SettingsActivity extends Activity {
 
         addHeader(text("Powiadomienia", "Notifications"));
 
-        int[] discounts = {0, 70, 80, 90, 95};
+        int[] discounts = PRICE_ERROR_DISCOUNTS;
         String[] discountNames = new String[discounts.length];
         int selected = 0;
         for (int i = 0; i < discounts.length; i++) {
@@ -281,7 +293,10 @@ public final class SettingsActivity extends Activity {
                                 + "także w tle, dopóki Android nie zamknie aplikacji.",
                         "Notifies of new deals with at least this discount. Checks every 10 minutes, "
                                 + "also in the background, until Android closes the app."),
-                discountNames, selected, which -> Settings.setInt(Settings.PRICE_ERROR_DISCOUNT, discounts[which]));
+                discountNames, selected, which -> {
+                    Settings.setInt(Settings.PRICE_ERROR_DISCOUNT, discounts[which]);
+                    PriceErrorAlertsPatch.updateSchedule();
+                });
     }
 
     /**
@@ -294,7 +309,7 @@ public final class SettingsActivity extends Activity {
             input.setInputType(inputType);
             input.setText(Settings.getString(key));
             if ((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) {
-                input.setMinLines(3);
+                input.setMinLines(MULTI_LINE_INPUT_MIN_LINES);
                 input.setGravity(Gravity.TOP | Gravity.START);
             }
             FrameLayout container = new FrameLayout(this);
@@ -352,7 +367,7 @@ public final class SettingsActivity extends Activity {
                                 + "gets a notification."),
                 modes, Settings.getFlamedeerMode(), Settings::setFlamedeerMode);
 
-        int[] intervals = {0, 2, 5, 10, 15};
+        int[] intervals = FLAMEDEER_SEARCH_INTERVALS;
         String[] intervalNames = {
                 text("Wyłączone", "Off"),
                 text("Co 2 minuty", "Every 2 minutes"),
@@ -383,7 +398,7 @@ public final class SettingsActivity extends Activity {
      * Opens the collection of the user in the app, which shows pages of the website it has no screen for.
      */
     private void openFlamedeerCollection() {
-        int domainId = getResources().getIdentifier("domain_full_name", "string", getPackageName());
+        final int domainId = getResources().getIdentifier("domain_full_name", "string", getPackageName());
         String domain = domainId != 0 ? getString(domainId) : "www.pepper.pl";
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + domain + "/flamedeer"));
         try {
@@ -461,7 +476,7 @@ public final class SettingsActivity extends Activity {
      */
     private boolean hasPolishTranslation() {
         try {
-            int stringId = getResources().getIdentifier("custom_app_icon", "string", getPackageName());
+            final int stringId = getResources().getIdentifier("custom_app_icon", "string", getPackageName());
             if (stringId == 0) {
                 return true;
             }
@@ -475,7 +490,7 @@ public final class SettingsActivity extends Activity {
 
             return !polishText.equals(defaultText);
         } catch (Exception ex) {
-            Log.e(TAG, "hasPolishTranslation failure", ex);
+            Logger.printException(() -> "hasPolishTranslation failure", ex);
             return true;
         }
     }
@@ -509,7 +524,7 @@ public final class SettingsActivity extends Activity {
                 startActivity(Intent.makeRestartActivityTask(launchIntent.getComponent()));
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to restart", ex);
+            Logger.printException(() -> "Failed to restart", ex);
         }
         System.exit(0);
     }
@@ -520,7 +535,7 @@ public final class SettingsActivity extends Activity {
 
     private void addSwitch(String key, boolean defaultValue, String title, String summary) {
         Switch toggle = new Switch(this);
-        boolean enabled = Settings.getBoolean(key, defaultValue);
+        final boolean enabled = Settings.getBoolean(key, defaultValue);
         // Settings only change here, so the first value seen is the one the app runs with.
         runningValues.putIfAbsent(key, enabled);
         toggle.setChecked(enabled);

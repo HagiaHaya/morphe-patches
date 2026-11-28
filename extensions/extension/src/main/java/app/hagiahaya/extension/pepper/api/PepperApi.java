@@ -2,7 +2,10 @@ package app.hagiahaya.extension.pepper.api;
 
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Log;
+
+import androidx.annotation.Nullable;
+
+import app.hagiahaya.extension.shared.Logger;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -14,18 +17,24 @@ import java.io.IOException;
 @SuppressWarnings("unused")
 public final class PepperApi {
 
-    private static final String TAG = "MorphePepper";
-
     private static final String REST_API_PATH = "/rest_api/v2/";
+
+    private static final String JSON_FORMAT_HEADER = "Pepper-JSON-Format";
+
+    private static final int HTTP_OK_RANGE_START = 200;
+
+    private static final int HTTP_OK_RANGE_END = 300;
 
     /**
      * HTTP client of the app that made the last request to the REST API.
      */
+    @Nullable
     private static volatile Object client;
 
     /**
      * Address of the REST API, such as https://www.pepper.pl/rest_api/v2/.
      */
+    @Nullable
     private static volatile String restApiUrl;
 
     /**
@@ -40,8 +49,8 @@ public final class PepperApi {
         try {
             // Request{method=GET, url=https://www.pepper.pl/rest_api/v2/thread?..., ...}
             String description = String.valueOf(request);
-            int urlStart = description.indexOf("url=");
-            int pathStart = urlStart < 0 ? -1 : description.indexOf(REST_API_PATH, urlStart);
+            final int urlStart = description.indexOf("url=");
+            final int pathStart = urlStart < 0 ? -1 : description.indexOf(REST_API_PATH, urlStart);
             if (pathStart < 0) {
                 return;
             }
@@ -49,7 +58,7 @@ public final class PepperApi {
             PepperApi.client = client;
             lastCallTime = SystemClock.elapsedRealtime();
         } catch (Exception ex) {
-            Log.e(TAG, "onCallCreated failure", ex);
+            Logger.printException(() -> "onCallCreated failure", ex);
         }
     }
 
@@ -70,8 +79,9 @@ public final class PepperApi {
     /**
      * @return The address of the website, such as https://www.pepper.pl, or null if not known yet.
      */
+    @Nullable
     public static String getWebsiteUrl() {
-        String url = restApiUrl;
+        final String url = restApiUrl;
         return url == null ? null : url.substring(0, url.length() - REST_API_PATH.length());
     }
 
@@ -93,23 +103,25 @@ public final class PepperApi {
      *                     in the response, such as {@code formatted_text=html}, or null.
      * @return The body of the response.
      */
-    public static String get(String pathAndQuery, String jsonFormat) throws IOException {
+    public static String get(String pathAndQuery, @Nullable String jsonFormat) throws IOException {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw new IllegalStateException("Network request on the main thread");
         }
-        Object httpClient = client;
+        final Object httpClient = client;
         if (httpClient == null) {
             throw new IOException("The app has not used the API yet");
         }
 
-        Object request = jsonFormat == null
-                ? newRequest(restApiUrl + pathAndQuery, null, null)
-                : newRequest(restApiUrl + pathAndQuery, "Pepper-JSON-Format", jsonFormat);
-        Object response = execute(httpClient, request);
+        final PepperApiInterface clientInterface = (PepperApiInterface) httpClient;
+        final Object request = jsonFormat == null
+                ? clientInterface.patch_newRequest(restApiUrl + pathAndQuery, null, null)
+                : clientInterface.patch_newRequest(restApiUrl + pathAndQuery, JSON_FORMAT_HEADER, jsonFormat);
+        final Object response = clientInterface.patch_execute(request);
         try {
-            int code = responseCode(response);
-            String body = responseBody(response);
-            if (code < 200 || code >= 300) {
+            final PepperApiInterface responseInterface = (PepperApiInterface) response;
+            final int code = responseInterface.patch_getResponseCode();
+            final String body = responseInterface.patch_getResponseBody();
+            if (code < HTTP_OK_RANGE_START || code >= HTTP_OK_RANGE_END) {
                 throw new IOException("HTTP " + code + " for " + pathAndQuery);
             }
             return body == null ? "" : body;
@@ -117,25 +129,5 @@ public final class PepperApi {
             ((Closeable) response).close();
         }
     }
-
-    // The methods below are generated during patching, as they use the obfuscated classes of OkHttp.
-
-    /**
-     * @param headerName The name of a header to add, or null.
-     */
-    private static Object newRequest(String url, String headerName, String headerValue) {
-        throw new UnsupportedOperationException();
-    }
-
-    private static Object execute(Object client, Object request) throws IOException {
-        throw new UnsupportedOperationException();
-    }
-
-    private static int responseCode(Object response) {
-        throw new UnsupportedOperationException();
-    }
-
-    private static String responseBody(Object response) throws IOException {
-        throw new UnsupportedOperationException();
-    }
 }
+

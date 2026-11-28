@@ -1,13 +1,11 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
-
 import app.hagiahaya.extension.pepper.settings.Settings;
+
+import app.hagiahaya.extension.shared.Logger;
 
 @SuppressWarnings("unused")
 public final class SanitizeSharingLinksPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Injection point. Called when the link to share a thread is read from the API response.
@@ -28,7 +26,7 @@ public final class SanitizeSharingLinksPatch {
                 return sanitizedThreadUrl;
             }
         } catch (Exception ex) {
-            Log.e(TAG, "getThreadShareUrl failure", ex);
+            Logger.printException(() -> "getThreadShareUrl failure", ex);
         }
 
         return shareableLink;

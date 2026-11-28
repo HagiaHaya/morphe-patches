@@ -4,15 +4,13 @@ import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.FieldReference
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/UnlockCustomAppIconsPatch;"
 
@@ -34,49 +32,49 @@ val unlockCustomAppIconsPatch = patch(
 
         addPatchedFeature("unlockCustomAppIcons")
 
+        // The class and the type of the minTierLevel field of CustomAppIcon, from the constructor
+        // call the fingerprint matched.
+        val constructorReference = CustomAppIconListFingerprint.instructionMatches.first().methodReference
+        val customAppIconClass = constructorReference.definingClass.toString()
+        val tierLevelClass = constructorReference.parameterTypes[3].toString()
+
+        // Find where the method reads isEventThemingAppIcon and minTierLevel of each icon, in that
+        // order, restricted to the method the fingerprint above already matched.
+        val fieldReadsFingerprint = Fingerprint(
+            filters = listOf(
+                fieldAccess(definingClass = customAppIconClass, type = "Z", opcode = Opcode.IGET_BOOLEAN),
+                fieldAccess(definingClass = customAppIconClass, type = tierLevelClass, opcode = Opcode.IGET_OBJECT),
+            ),
+        )
+        val fieldReadsMatch = fieldReadsFingerprint.match(CustomAppIconListFingerprint.method)
+        val isEventThemingAppIconMatch = fieldReadsMatch.instructionMatches[0]
+        val minTierLevelMatch = fieldReadsMatch.instructionMatches[1]
+
         CustomAppIconListFingerprint.method.apply {
-            // CustomAppIcon(resIcon, name, manifestAliasId, minTierLevel, analyticsName, isEventThemingAppIcon)
-            val customAppIconConstructor = instructions.firstNotNullOf { instruction ->
-                ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
-                    it.name == "<init>" && it.parameterTypes.getOrNull(2) == MANIFEST_ALIAS_ID_CLASS
-                }
-            }
-            val customAppIconClass = customAppIconConstructor.definingClass
-            val tierLevelClass = customAppIconConstructor.parameterTypes[3].toString()
+            // Add the later instruction first, so the earlier index stays valid.
 
-            fun indexOfCustomAppIconFieldRead(opcode: Opcode, fieldType: String) = instructions.indexOfFirst {
-                val field = (it as? ReferenceInstruction)?.reference as? FieldReference
-                it.opcode == opcode && field?.definingClass == customAppIconClass && field.type == fieldType
-            }.also { index ->
-                check(index >= 0) { "Could not find the read of the $fieldType field of $customAppIconClass" }
-            }
+            // Read the level an icon needs as DEFAULT, so all icons are listed and unlocked,
+            // also when signed out.
+            val minTierLevelRegister = minTierLevelMatch.getInstruction<OneRegisterInstruction>().registerA
+            addInstructions(
+                minTierLevelMatch.index + 1,
+                """
+                    invoke-static/range { v$minTierLevelRegister .. v$minTierLevelRegister }, $EXTENSION_CLASS->getMinTierLevel(Ljava/lang/Object;)Ljava/lang/Object;
+                    move-result-object v$minTierLevelRegister
+                    check-cast v$minTierLevelRegister, $tierLevelClass
+                """
+            )
 
-            val minTierLevelIndex = indexOfCustomAppIconFieldRead(Opcode.IGET_OBJECT, tierLevelClass)
-            val isEventThemingAppIconIndex = indexOfCustomAppIconFieldRead(Opcode.IGET_BOOLEAN, "Z")
-
-            // Add the later instructions first, so the earlier index stays valid.
-            mapOf(
-                // Read the level an icon needs as DEFAULT, so all icons are listed and unlocked,
-                // also when signed out.
-                minTierLevelIndex to { register: Int ->
-                    """
-                        invoke-static/range { v$register .. v$register }, $EXTENSION_CLASS->getMinTierLevel(Ljava/lang/Object;)Ljava/lang/Object;
-                        move-result-object v$register
-                        check-cast v$register, $tierLevelClass
-                    """
-                },
-                // Read isEventThemingAppIcon as false, so the seasonal icons are listed like the others.
-                isEventThemingAppIconIndex to { register: Int ->
-                    """
-                        invoke-static/range { v$register .. v$register }, $EXTENSION_CLASS->isEventThemingAppIcon(Z)Z
-                        move-result v$register
-                    """
-                },
-            ).toSortedMap(reverseOrder()).forEach { (index, smali) ->
-                val register = getInstruction<OneRegisterInstruction>(index).registerA
-
-                addInstructions(index + 1, smali(register))
-            }
+            // Read isEventThemingAppIcon as false, so the seasonal icons are listed like the others.
+            val isEventThemingAppIconRegister =
+                isEventThemingAppIconMatch.getInstruction<OneRegisterInstruction>().registerA
+            addInstructions(
+                isEventThemingAppIconMatch.index + 1,
+                """
+                    invoke-static/range { v$isEventThemingAppIconRegister .. v$isEventThemingAppIconRegister }, $EXTENSION_CLASS->isEventThemingAppIcon(Z)Z
+                    move-result v$isEventThemingAppIconRegister
+                """
+            )
         }
     }
 }

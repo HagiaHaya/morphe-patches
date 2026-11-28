@@ -5,13 +5,12 @@ import app.morphe.patcher.methodCall
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
-import com.android.tools.smali.dexlib2.AccessFlags
 
 /**
  * Opens a link, such as the one of the "Get deal" button, in a Custom Tab.
  */
 internal object OpenLinkInCustomTabFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
+    isStatic = true,
     returnType = "V",
     parameters = listOf("Landroid/content/Context;", "Ljava/lang/String;"),
     filters = listOf(
@@ -24,7 +23,7 @@ internal object OpenLinkInCustomTabFingerprint : Fingerprint(
  * Opens a link, such as the one of the "Get deal" button, in a browser the user chooses.
  */
 internal object OpenLinkInBrowserFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
+    isStatic = true,
     returnType = "Z",
     parameters = listOf("Landroid/content/Context;", "Ljava/lang/String;"),
     filters = listOf(
