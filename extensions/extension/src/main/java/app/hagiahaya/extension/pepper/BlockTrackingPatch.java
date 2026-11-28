@@ -1,10 +1,12 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
+import androidx.annotation.Nullable;
 
 import app.hagiahaya.extension.pepper.settings.Settings;
 
 import java.util.UUID;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Stops the analytics of Pepper itself, and can send a random device ID instead of one derived
@@ -12,8 +14,6 @@ import java.util.UUID;
  */
 @SuppressWarnings("unused")
 public final class BlockTrackingPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Parts of the addresses of the analytics of Pepper: reports of visited, shared and opened deals,
@@ -34,11 +34,11 @@ public final class BlockTrackingPatch {
         try {
             // Request{method=POST, url=https://www.pepper.pl/rest_api/v2/analytics-event-report?..., ...}
             String description = String.valueOf(request);
-            int urlStart = description.indexOf("url=");
+            final int urlStart = description.indexOf("url=");
             if (urlStart < 0) {
                 return;
             }
-            int urlEnd = description.indexOf(", ", urlStart);
+            final int urlEnd = description.indexOf(", ", urlStart);
             String url = description.substring(urlStart, urlEnd < 0 ? description.length() : urlEnd);
             for (String blocked : BLOCKED_URLS) {
                 if (url.contains(blocked)) {
@@ -47,7 +47,7 @@ public final class BlockTrackingPatch {
                 }
             }
         } catch (Exception ex) {
-            Log.e(TAG, "onCallStarted failure", ex);
+            Logger.printException(() -> "onCallStarted failure", ex);
         }
     }
 
@@ -57,6 +57,7 @@ public final class BlockTrackingPatch {
      *
      * @return A random device ID, kept until the app data is cleared, or null for the original one.
      */
+    @Nullable
     public static synchronized String getDeviceId() {
         try {
             if (!Settings.getBoolean(Settings.RANDOM_DEVICE_ID, false)) {
@@ -70,7 +71,7 @@ public final class BlockTrackingPatch {
             }
             return deviceId;
         } catch (Exception ex) {
-            Log.e(TAG, "getDeviceId failure", ex);
+            Logger.printException(() -> "getDeviceId failure", ex);
             return null;
         }
     }

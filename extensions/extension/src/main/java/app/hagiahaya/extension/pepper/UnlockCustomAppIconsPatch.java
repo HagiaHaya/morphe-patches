@@ -1,13 +1,11 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
-
 import app.hagiahaya.extension.pepper.settings.Settings;
+
+import app.hagiahaya.extension.shared.Logger;
 
 @SuppressWarnings("unused")
 public final class UnlockCustomAppIconsPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Injection point. Called for each icon the "App icon" screen lists.
@@ -22,7 +20,7 @@ public final class UnlockCustomAppIconsPatch {
                 return ((Enum<?>) minTierLevel).getDeclaringClass().getEnumConstants()[0];
             }
         } catch (Exception ex) {
-            Log.e(TAG, "getMinTierLevel failure", ex);
+            Logger.printException(() -> "getMinTierLevel failure", ex);
         }
 
         return minTierLevel;

@@ -1,10 +1,11 @@
 package app.hagiahaya.extension.pepper;
 
 import android.app.Activity;
-import android.util.Log;
 import android.view.Menu;
 
 import app.hagiahaya.extension.pepper.settings.Settings;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Shows the debug menu of the developers of Pepper on the home screen. Its items and their
@@ -12,8 +13,6 @@ import app.hagiahaya.extension.pepper.settings.Settings;
  */
 @SuppressWarnings("unused")
 public final class EnableDebugMenuPatch {
-
-    private static final String TAG = "MorphePepper";
 
     private static final String DEBUG_MENU = "activity_main_debug";
 
@@ -25,12 +24,12 @@ public final class EnableDebugMenuPatch {
             if (!Settings.isEnabled(Settings.DEBUG_MENU)) {
                 return;
             }
-            int menuId = activity.getResources().getIdentifier(DEBUG_MENU, "menu", activity.getPackageName());
+            final int menuId = activity.getResources().getIdentifier(DEBUG_MENU, "menu", activity.getPackageName());
             if (menuId != 0) {
                 activity.getMenuInflater().inflate(menuId, menu);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "addDebugMenu failure", ex);
+            Logger.printException(() -> "addDebugMenu failure", ex);
         }
     }
 }

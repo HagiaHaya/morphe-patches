@@ -2,6 +2,8 @@ package app.hagiahaya.extension.pepper;
 
 import android.net.Uri;
 
+import androidx.annotation.Nullable;
+
 import java.util.Locale;
 
 /**
@@ -23,6 +25,7 @@ final class Links {
      * @return The link without utm tracking parameters,
      *         or null if it is not an absolute http or https link.
      */
+    @Nullable
     static String sanitizeWebLink(String link) {
         if (link == null) {
             return null;

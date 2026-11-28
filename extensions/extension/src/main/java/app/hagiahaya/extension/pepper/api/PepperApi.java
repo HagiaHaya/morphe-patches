@@ -49,8 +49,8 @@ public final class PepperApi {
         try {
             // Request{method=GET, url=https://www.pepper.pl/rest_api/v2/thread?..., ...}
             String description = String.valueOf(request);
-            int urlStart = description.indexOf("url=");
-            int pathStart = urlStart < 0 ? -1 : description.indexOf(REST_API_PATH, urlStart);
+            final int urlStart = description.indexOf("url=");
+            final int pathStart = urlStart < 0 ? -1 : description.indexOf(REST_API_PATH, urlStart);
             if (pathStart < 0) {
                 return;
             }

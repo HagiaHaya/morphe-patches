@@ -1,6 +1,6 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
+import androidx.annotation.Nullable;
 
 import app.hagiahaya.extension.pepper.settings.Settings;
 
@@ -13,6 +13,8 @@ import com.pepper.network.apirepresentation.UserLightApiRepresentation;
 
 import java.util.List;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Hides deals and discussions from the lists of the app by keyword, store, user, category,
  * price or temperature, as set in the settings. The last deal of each page stays, as the app
@@ -20,8 +22,6 @@ import java.util.List;
  */
 @SuppressWarnings("unused")
 public final class DealFilterPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Injection point. Called with the data of each response of the REST API.
@@ -55,7 +55,7 @@ public final class DealFilterPatch {
                     ThreadApiRepresentation::getId,
                     ThreadListingContextApiRepresentation.ContextItemApiRepresentation::getThreadId);
         } catch (Exception ex) {
-            Log.e(TAG, "filterThreads failure", ex);
+            Logger.printException(() -> "filterThreads failure", ex);
         }
         return data;
     }
@@ -102,6 +102,7 @@ public final class DealFilterPatch {
             return minTemperature != null && temperature != null && temperature < minTemperature;
         }
 
+        @Nullable
         private static Double parseNumber(String text) {
             try {
                 return text.trim().isEmpty() ? null : Double.valueOf(text.trim().replace(',', '.'));

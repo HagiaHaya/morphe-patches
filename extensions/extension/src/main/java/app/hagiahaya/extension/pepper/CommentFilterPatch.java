@@ -1,7 +1,5 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
-
 import app.hagiahaya.extension.pepper.settings.Settings;
 
 import com.pepper.network.apirepresentation.CommentAdditionalDataApiRepresentation;
@@ -11,14 +9,14 @@ import com.pepper.network.apirepresentation.CommentListingContextApiRepresentati
 import java.lang.reflect.Field;
 import java.util.List;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Hides comments, and their replies, that contain words set in the settings.
  * The last comment of each page stays, as the app loads the next page after it, but without its text.
  */
 @SuppressWarnings("unused")
 public final class CommentFilterPatch {
-
-    private static final String TAG = "MorphePepper";
 
     /**
      * Injection point. Called with the data of each response of the REST API.
@@ -63,7 +61,7 @@ public final class CommentFilterPatch {
                         "Komentarz ukryty przez filtr", "Comment hidden by the filter") + "</i>");
             }
         } catch (Exception ex) {
-            Log.e(TAG, "filterComments failure", ex);
+            Logger.printException(() -> "filterComments failure", ex);
         }
         return data;
     }

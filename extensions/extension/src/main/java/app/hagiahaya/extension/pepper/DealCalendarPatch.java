@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.provider.CalendarContract;
 import android.text.TextUtils;
-import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.widget.Toast;
@@ -18,14 +17,14 @@ import java.util.concurrent.TimeUnit;
 
 import static app.hagiahaya.extension.pepper.DealMenu.text;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Adds "Add to calendar" to the menu of a deal. The event starts when the deal starts, or ends
  * when the deal expires, if the deal has these dates.
  */
 @SuppressWarnings("unused")
 public final class DealCalendarPatch {
-
-    private static final String TAG = "MorphePepper";
 
     private static final int REMEMBERED_DEALS = 20;
 
@@ -54,7 +53,7 @@ public final class DealCalendarPatch {
                 }
             }
         } catch (Exception ex) {
-            Log.e(TAG, "rememberDeal failure", ex);
+            Logger.printException(() -> "rememberDeal failure", ex);
         }
         return data;
     }
@@ -89,16 +88,16 @@ public final class DealCalendarPatch {
         } catch (ActivityNotFoundException ex) {
             Toast.makeText(activity, text("Brak aplikacji kalendarza.", "No calendar app."), Toast.LENGTH_SHORT).show();
         } catch (Exception ex) {
-            Log.e(TAG, "onMenuItemSelected failure", ex);
+            Logger.printException(() -> "onMenuItemSelected failure", ex);
         }
         return true;
     }
 
     private static Intent calendarIntent(ThreadFullApiRepresentation deal) {
         String title = deal.getTitle();
-        long now = System.currentTimeMillis();
-        long start = toMillis(deal.getStartDateInSeconds());
-        long expiry = toMillis(deal.getExpiryDateInSeconds());
+        final long now = System.currentTimeMillis();
+        final long start = toMillis(deal.getStartDateInSeconds());
+        final long expiry = toMillis(deal.getExpiryDateInSeconds());
         long begin = 0;
         if (start > now) {
             begin = start;

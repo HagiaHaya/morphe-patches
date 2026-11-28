@@ -28,6 +28,11 @@ import java.util.concurrent.TimeUnit;
  */
 final class FlamedeerHunter {
 
+    /**
+     * An alarm can go off up to this part of the interval early.
+     */
+    private static final int EARLY_ALARM_DIVISOR = 2;
+
     private static final String APP_PREFERENCES = "pepper_preferences";
 
     private static final String HUNT_TOKEN = "pepper_mascotcard_configuration_token";
@@ -108,7 +113,7 @@ final class FlamedeerHunter {
 
             // An alarm can go off a little early.
             final long idleMillis = SystemClock.elapsedRealtime() - PepperApi.getLastCallTime();
-            if (idleMillis >= (fromAlarm ? intervalMillis / 2 : intervalMillis)) {
+            if (idleMillis >= (fromAlarm ? intervalMillis / EARLY_ALARM_DIVISOR : intervalMillis)) {
                 Logger.printInfo(() -> "Looking for a Flamedeer");
                 PepperApi.get(REQUEST_PATH);
             }

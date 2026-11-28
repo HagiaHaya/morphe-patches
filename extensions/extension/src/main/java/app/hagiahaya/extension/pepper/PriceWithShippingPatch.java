@@ -1,6 +1,6 @@
 package app.hagiahaya.extension.pepper;
 
-import android.util.Log;
+import androidx.annotation.Nullable;
 
 import app.hagiahaya.extension.pepper.settings.Settings;
 
@@ -10,16 +10,18 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
- * Adds the price with shipping to the shipping costs of a deal, such as "+ 9,99zł = 59,98zł".
+ * Adds the price with shipping to the shipping costs of a deal, such as "+ 9,99 PLN = 59,98 PLN", with the currency the server formats.
  */
 @SuppressWarnings("unused")
 public final class PriceWithShippingPatch {
 
-    private static final String TAG = "MorphePepper";
+    private static final int CENTS_PER_UNIT = 100;
 
     /**
-     * The number in a price the server formatted, such as "2 465" in "2 465zł" or "1,299.99" in "£1,299.99".
+     * The number in a price the server formatted, such as "2 465" in "2 465 PLN" or "1,299.99" in "GBP 1,299.99".
      */
     private static final Pattern NUMBER = Pattern.compile("\\d(?:[\\d\\s\\u00a0\\u202f.,']*\\d)?");
 
@@ -35,10 +37,10 @@ public final class PriceWithShippingPatch {
                     || price == null || shippingCosts == null || shippingCosts <= 0 || priceDisplay == null) {
                 return shippingCostsDisplay;
             }
-            String total = formatLike(priceDisplay, Math.round((price + shippingCosts) * 100) / 100.0);
+            String total = formatLike(priceDisplay, Math.round((price + shippingCosts) * CENTS_PER_UNIT) / (double) CENTS_PER_UNIT);
             return total == null ? shippingCostsDisplay : shippingCostsDisplay + " = " + total;
         } catch (Exception ex) {
-            Log.e(TAG, "getShippingCostsDisplay failure", ex);
+            Logger.printException(() -> "getShippingCostsDisplay failure", ex);
             return shippingCostsDisplay;
         }
     }
@@ -48,6 +50,7 @@ public final class PriceWithShippingPatch {
      *
      * @return The amount, or null if the format is not a number, such as "FREE".
      */
+    @Nullable
     static String formatLike(String formatted, double amount) {
         Matcher number = NUMBER.matcher(formatted);
         if (!number.find()) {
@@ -78,7 +81,7 @@ public final class PriceWithShippingPatch {
         symbols.setDecimalSeparator(decimalSeparator);
         symbols.setGroupingSeparator(groupingSeparator);
         DecimalFormat format = new DecimalFormat("#,##0.00", symbols);
-        if (Math.round(amount * 100) % 100 == 0) {
+        if (Math.round(amount * CENTS_PER_UNIT) % CENTS_PER_UNIT == 0) {
             format.setMinimumFractionDigits(0);
             format.setMaximumFractionDigits(0);
         }

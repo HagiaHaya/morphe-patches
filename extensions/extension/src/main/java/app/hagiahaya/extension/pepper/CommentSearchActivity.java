@@ -20,7 +20,6 @@ import android.text.TextWatcher;
 import android.text.format.DateUtils;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.StyleSpan;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.WindowInsets;
@@ -46,6 +45,8 @@ import java.util.concurrent.TimeUnit;
 
 import static app.hagiahaya.extension.pepper.DealMenu.text;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Loads all comments of a deal, including the replies, and searches them as the user types.
  * Built from framework views, because the AndroidX classes of the app are obfuscated.
@@ -53,9 +54,9 @@ import static app.hagiahaya.extension.pepper.DealMenu.text;
 @SuppressWarnings("unused")
 public final class CommentSearchActivity extends Activity {
 
-    static final String EXTRA_THREAD_ID = "hagiahaya:thread_id";
+    private static final char LAST_ASCII_CHARACTER = 127;
 
-    private static final String TAG = "MorphePepper";
+    static final String EXTRA_THREAD_ID = "hagiahaya:thread_id";
 
     private static final int PAGE_SIZE = 25;
 
@@ -158,14 +159,14 @@ public final class CommentSearchActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Dark system bar icons on the light theme.
-            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
 
-        long threadId = getIntent().getLongExtra(EXTRA_THREAD_ID, -1);
+        final long threadId = getIntent().getLongExtra(EXTRA_THREAD_ID, -1);
         showResults();
         new Thread(() -> load(threadId), "CommentSearch").start();
     }
@@ -193,7 +194,7 @@ public final class CommentSearchActivity extends Activity {
                 loadPages("comment/" + parents.get(i) + "/children?", null);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to load the comments", ex);
+            Logger.printException(() -> "Failed to load the comments", ex);
             error = ex.getMessage();
         }
         runOnUiThread(() -> {
@@ -248,7 +249,7 @@ public final class CommentSearchActivity extends Activity {
         results.removeAllViews();
 
         String[] words = searchable(query.getText().toString()).trim().split("\\s+");
-        boolean searching = words.length > 0 && !words[0].isEmpty();
+        final boolean searching = words.length > 0 && !words[0].isEmpty();
 
         List<Comment> found = new ArrayList<>();
         if (searching) {
@@ -288,12 +289,12 @@ public final class CommentSearchActivity extends Activity {
                 DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_YEAR));
         text.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         text.append('\n');
-        int textStart = text.length();
+        final int textStart = text.length();
         text.append(comment.text);
 
         // Searchable text keeps the length of each character, so the positions match.
         String searchableText = searchable(comment.text);
-        int highlight = (accentColor() & 0x00FFFFFF) | 0x55000000;
+        final int highlight = (accentColor() & 0x00FFFFFF) | 0x55000000;
         for (String word : words) {
             for (int index = searchableText.indexOf(word); index >= 0 && !word.isEmpty();
                  index = searchableText.indexOf(word, index + word.length())) {
@@ -326,7 +327,7 @@ public final class CommentSearchActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(comment.permalink)).setPackage(getPackageName()));
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to open the comment", ex);
+            Logger.printException(() -> "Failed to open the comment", ex);
         }
     }
 
@@ -339,7 +340,7 @@ public final class CommentSearchActivity extends Activity {
             char character = Character.toLowerCase(text.charAt(i));
             if (character == 'ł') {
                 character = 'l';
-            } else if (character > 127) {
+            } else if (character > LAST_ASCII_CHARACTER) {
                 String decomposed = Normalizer.normalize(String.valueOf(character), Normalizer.Form.NFD);
                 character = decomposed.isEmpty() ? character : decomposed.charAt(0);
             }
