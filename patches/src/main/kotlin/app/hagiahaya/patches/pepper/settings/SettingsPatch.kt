@@ -4,10 +4,10 @@ import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceXml
 
 private const val SETTINGS_CLASS = "Lapp/hagiahaya/extension/pepper/settings/Settings;"
 
@@ -19,37 +19,31 @@ private const val SETTINGS_ICON = "hagiahaya_ic_settings"
 
 private val settingsResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            document.getElementsByTagName("application").item(0).appendChild(
-                document.createElement("activity").apply {
-                    setAttribute("android:name", SETTINGS_ACTIVITY)
-                    setAttribute("android:exported", "false")
-                }
-            )
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            manifest.root.children("application").single().appendChild("activity") {
+                setAttribute("android:name", SETTINGS_ACTIVITY)
+                setAttribute("android:exported", "false")
+            }
         }
 
         // The settings tint the icons of their own entries only, so tint a copy of the icon alike.
         resourceFile("res/drawable/ic_settings.xml").copyTo(resourceFile("res/drawable/$SETTINGS_ICON.xml"), overwrite = true)
-        document("res/drawable/$SETTINGS_ICON.xml").use { document ->
-            document.documentElement.setAttribute("android:tint", "@color/graphic_translucent_secondary")
+        resourceXml("res/drawable/$SETTINGS_ICON.xml").use { icon ->
+            icon.root.setAttribute("android:tint", "@color/graphic_translucent_secondary")
         }
 
         // The settings list the screen of each preferences file, so this adds an entry
         // below "Customize experience", which opens the settings of the patches.
-        document("res/xml/preferences_application.xml").use { document ->
-            document.documentElement.appendChild(
-                document.createElement("androidx.preference.Preference").apply {
-                    setAttribute("android:key", "hagiahaya_patches")
-                    setAttribute("android:title", "HagiaHaya Patches")
-                    setAttribute("android:icon", "@drawable/$SETTINGS_ICON")
-                    appendChild(
-                        document.createElement("intent").apply {
-                            setAttribute("android:targetPackage", packageMetadata.packageName)
-                            setAttribute("android:targetClass", SETTINGS_ACTIVITY)
-                        }
-                    )
+        resourceXml("res/xml/preferences_application.xml").use { preferences ->
+            preferences.root.appendChild("androidx.preference.Preference") {
+                setAttribute("android:key", "hagiahaya_patches")
+                setAttribute("android:title", "HagiaHaya Patches")
+                setAttribute("android:icon", "@drawable/$SETTINGS_ICON")
+                appendChild("intent") {
+                    setAttribute("android:targetPackage", packageMetadata.packageName)
+                    setAttribute("android:targetClass", SETTINGS_ACTIVITY)
                 }
-            )
+            }
         }
     }
 }

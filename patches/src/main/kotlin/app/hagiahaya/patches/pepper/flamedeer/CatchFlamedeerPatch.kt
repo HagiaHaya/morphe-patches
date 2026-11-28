@@ -10,8 +10,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -24,13 +24,11 @@ private const val ALARM_RECEIVER = "app.hagiahaya.extension.pepper.FlamedeerAlar
  */
 private val catchFlamedeerResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            document.getElementsByTagName("application").item(0).appendChild(
-                document.createElement("receiver").apply {
-                    setAttribute("android:name", ALARM_RECEIVER)
-                    setAttribute("android:exported", "false")
-                }
-            )
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            manifest.root.children("application").single().appendChild("receiver") {
+                setAttribute("android:name", ALARM_RECEIVER)
+                setAttribute("android:exported", "false")
+            }
         }
     }
 }

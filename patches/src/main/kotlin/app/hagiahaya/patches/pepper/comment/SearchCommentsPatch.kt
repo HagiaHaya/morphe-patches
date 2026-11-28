@@ -4,8 +4,8 @@ import app.hagiahaya.patches.pepper.api.pepperApiPatch
 import app.hagiahaya.patches.pepper.deal.addDealMenuItem
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/CommentSearchPatch;"
 
@@ -13,13 +13,11 @@ private const val SEARCH_ACTIVITY = "app.hagiahaya.extension.pepper.CommentSearc
 
 private val searchCommentsResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            document.getElementsByTagName("application").item(0).appendChild(
-                document.createElement("activity").apply {
-                    setAttribute("android:name", SEARCH_ACTIVITY)
-                    setAttribute("android:exported", "false")
-                }
-            )
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            manifest.root.children("application").single().appendChild("activity") {
+                setAttribute("android:name", SEARCH_ACTIVITY)
+                setAttribute("android:exported", "false")
+            }
         }
     }
 }
