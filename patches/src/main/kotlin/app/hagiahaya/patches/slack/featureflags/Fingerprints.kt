@@ -2,7 +2,6 @@ package app.hagiahaya.patches.slack.featureflags
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
-import com.android.tools.smali.dexlib2.AccessFlags
 
 internal const val FEATURE_FLAG_STORE_CLASS = "Lslack/services/featureflag/store/FeatureFlagStoreImpl;"
 
@@ -33,7 +32,7 @@ internal object FeatureFlagStoreConstructorFingerprint : Fingerprint(
  * ```
  */
 internal object ResolveFeatureFlagFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
+    isStatic = true,
     returnType = "Z",
     parameters = listOf(FEATURE_FLAG_LAYER_CLASS, "Lslack/featureflag/FeatureFlagEnum;", "Z", "Z"),
     filters = listOf(

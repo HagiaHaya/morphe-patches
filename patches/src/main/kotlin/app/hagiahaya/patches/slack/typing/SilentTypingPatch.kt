@@ -6,6 +6,7 @@ import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.findFreeRegister
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/SilentTypingPatch;"
 
@@ -23,16 +24,19 @@ val silentTypingPatch = patch(
         requireExtensionMethods(EXTENSION_CLASS, "hideTyping")
         addPatchedFeature("silentTyping")
 
-        SendTypingMessageFingerprint.method.addInstructionsWithLabels(
-            0,
-            """
-                invoke-static { }, $EXTENSION_CLASS->hideTyping()Z
-                move-result v0
-                if-eqz v0, :send
-                return-void
-                :send
-                nop
-            """
-        )
+        SendTypingMessageFingerprint.method.apply {
+            val register = findFreeRegister(0)
+            addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static { }, $EXTENSION_CLASS->hideTyping()Z
+                    move-result v$register
+                    if-eqz v$register, :send
+                    return-void
+                    :send
+                    nop
+                """
+            )
+        }
     }
 }

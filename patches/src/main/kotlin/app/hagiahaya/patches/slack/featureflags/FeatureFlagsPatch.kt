@@ -7,6 +7,7 @@ import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.findFreeRegister
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/FeatureFlagsPatch;"
 
@@ -36,16 +37,19 @@ val featureFlagsPatch = patch(
         }
 
         // An overridden flag skips the check of its dependencies, as a flag forced on in Slack does.
-        ResolveFeatureFlagFingerprint.method.addInstructionsWithLabels(
-            0,
-            """
-                invoke-static { p1 }, $EXTENSION_CLASS->override(Lslack/featureflag/FeatureFlagEnum;)I
-                move-result v0
-                if-ltz v0, :check
-                return v0
-                :check
-                nop
-            """
-        )
+        ResolveFeatureFlagFingerprint.method.apply {
+            val register = findFreeRegister(0)
+            addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->override(Lslack/featureflag/FeatureFlagEnum;)I
+                    move-result v$register
+                    if-ltz v$register, :check
+                    return v$register
+                    :check
+                    nop
+                """
+            )
+        }
     }
 }
