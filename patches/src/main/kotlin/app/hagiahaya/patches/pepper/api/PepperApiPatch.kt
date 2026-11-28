@@ -5,7 +5,6 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.classDefBy
-import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addPatchInterface
@@ -27,13 +26,13 @@ internal val pepperApiPatch = patch {
 
         val realCallClass = RealCallExecuteFingerprint.classDef
         val responseType = RealCallExecuteFingerprint.method.returnType
-        val realCallConstructor = RealCallConstructorFingerprint.match(realCallClass).method
+        val realCallConstructorMatch = RealCallConstructorFingerprint.match(realCallClass)
+        val realCallConstructor = realCallConstructorMatch.method
         val (clientType, requestType) = realCallConstructor.parameterTypes.take(2).map { it.toString() }
 
-        // Request(builder)
-        val builderType = classDefBy(requestType).methods.single {
-            it.name == "<init>" && it.parameterTypes.size == 1
-        }.parameterTypes.single().toString()
+        // Request(Builder builder)
+        val requestConstructor = RequestFromBuilderConstructorFingerprint.match(classDefBy(requestType)).method
+        val builderType = requestConstructor.parameterTypes.single().toString()
 
         // Request.Builder.url(String), which turns "ws:" and "wss:" into "http:" and "https:".
         val urlMethod = Fingerprint(
@@ -53,13 +52,9 @@ internal val pepperApiPatch = patch {
             ),
         ).method
 
-        val responseFields = classDefBy(responseType).fields
-        val codeField = responseFields.single { it.type == "I" }
-        val bodyField = responseFields.single { field ->
-            classDefByOrNull(field.type)?.methods?.any {
-                it.name == "string" && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;"
-            } == true
-        }
+        val responseConstructorMatch = ResponseConstructorFingerprint.match(classDefBy(responseType))
+        val codeField = responseConstructorMatch.instructionMatches[0].fieldReference
+        val bodyField = responseConstructorMatch.instructionMatches[3].fieldReference
 
         // Keep the client of the requests to the REST API.
         realCallConstructor.addInstruction(
