@@ -1,6 +1,7 @@
 package app.hagiahaya.patches.slack.logger
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.fieldAccess
 
 internal const val MESSAGE_PERSISTENCE_HELPER_CLASS = "Lslack/messages/impl/MessagePersistenceHelperImpl;"
 
@@ -36,13 +37,26 @@ internal object UpdateMessageFingerprint : Fingerprint(
 )
 
 /**
- * Removes a message deleted by someone, from the message_deleted event of the web socket.
+ * Removes a message deleted by someone, from the message_deleted event of the web socket:
+ *
+ * ```
+ * val event = jsonInflater.inflate(wrapper.jsonData, MessageDeletedEvent::class.java)
+ * ...
+ * messagePersistenceHelper.getMessage(event.getChannel(), event.getEventTs())...
+ * ```
+ *
+ * The fields of the handler are found from where it reads them, instead of by name.
  */
 internal object RemoveMessageFingerprint : Fingerprint(
     definingClass = MESSAGE_EVENT_HANDLER_CLASS,
     name = "removeMessage",
     returnType = "V",
     parameters = listOf(SOCKET_EVENT_WRAPPER_CLASS),
+    filters = listOf(
+        fieldAccess(definingClass = SOCKET_EVENT_WRAPPER_CLASS, name = "jsonData"),
+        fieldAccess(definingClass = "this", type = "Lslack/commons/json/JsonInflater;"),
+        fieldAccess(definingClass = "this", type = MESSAGE_PERSISTENCE_HELPER_CLASS),
+    ),
 )
 
 /**

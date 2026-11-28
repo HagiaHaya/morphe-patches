@@ -11,7 +11,6 @@ import app.hagiahaya.patches.slack.shared.singleMethod
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/MessageLoggerPatch;"
@@ -79,16 +78,20 @@ val messageLoggerPatch = patch(
         RemoveMessageFingerprint.let { fingerprint ->
             val method = fingerprint.method
             val withoutLog = "removeMessageWithoutLog"
-            val jsonData = classDefBy(SOCKET_EVENT_WRAPPER_CLASS).fields.singleOrNull { it.name == "jsonData" }
-                ?: throw IllegalStateException("Could not find the JSON of $SOCKET_EVENT_WRAPPER_CLASS")
-            fun field(name: String) = fingerprint.classDef.fields.singleOrNull { it.name == name }
-                ?: throw IllegalStateException("Could not find the $name field of $MESSAGE_EVENT_HANDLER_CLASS")
-            val jsonInflater = field("jsonInflater")
-            val persistenceHelper = field("messagePersistenceHelper")
+            val (jsonDataMatch, jsonInflaterMatch, persistenceHelperMatch) = fingerprint.instructionMatches
+            val jsonData = jsonDataMatch.fieldReference
+            val jsonInflater = jsonInflaterMatch.fieldReference
+            val persistenceHelper = persistenceHelperMatch.fieldReference
 
             // Registers: v0 to v3, p0 (this), p1 (event). The event is parsed like Slack does,
             // and the getters keep their names for the patch keeping the message history,
             // which may hook this wrapper after them.
+            //
+            // A whole wrapper method, instead of a hook at this method's existing instructions,
+            // is used here on purpose: keepDeletedMessage() must run and decide before the
+            // existing removal code (and the other patch's hook in it, if present) runs at all,
+            // so it can save the deletion before onMessageDeleted() of the other patch checks it,
+            // and skip the removal entirely when the message is kept.
             fingerprint.classDef.wrapMethod(
                 method,
                 withoutLog,
@@ -116,6 +119,11 @@ val messageLoggerPatch = patch(
         }
 
         // Add the logged messages to the pages of history, as Slack replaces its cache with them.
+        // A whole wrapper method is used here on purpose: history() returns a Single, built by
+        // the method called or by one of its own early returns, and the patch keeping the
+        // message history may already have wrapped it too, so calling through to whatever
+        // "history" currently resolves to and mapping its single Single result composes both
+        // patches correctly, however many return paths either wrapper's own code has.
         HistoryFingerprint.let { fingerprint ->
             val method = fingerprint.method
             val withoutLog = "historyWithoutLog"
@@ -140,12 +148,20 @@ val messageLoggerPatch = patch(
         GetThreadFingerprint.let { fingerprint ->
             val method = fingerprint.method
             val withoutLog = "invokeSuspendWithoutLog"
+            // Captured fields of a coroutine are found by name: the order they are read in can
+            // differ if the patch keeping the message history already wrapped this method, since
+            // its own generated body reads them in a different order than the original method.
             fun capturedField(name: String) = fingerprint.classDef.fields.singleOrNull { it.name == name }
                 ?: throw IllegalStateException("Could not find the $name field of $GET_THREAD_COROUTINE_CLASS")
             val fields = listOf("\$channelId", "\$threadTs", "\$oldestTs", "\$latestTs").map(::capturedField)
             val inclusive = capturedField("\$inclusive")
 
-            // Registers: v0 to v5, p0 (this), p1 (result of the previous step).
+            // Registers: v0 to v5, p0 (this), p1 (result of the previous step). A whole wrapper
+            // method is used for the same reason as for HistoryFingerprint above: invokeSuspend()
+            // is a coroutine state machine with several return points, and the patch keeping the
+            // message history may have wrapped it too, so this calls through to whatever
+            // "invokeSuspend" currently resolves to and maps its single result, composing with
+            // the other patch.
             fingerprint.classDef.wrapMethod(
                 method,
                 withoutLog,
