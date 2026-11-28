@@ -3,11 +3,11 @@ package app.hagiahaya.patches.pepper.settings
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.returnEarly
 
 private const val SETTINGS_CLASS = "Lapp/hagiahaya/extension/pepper/settings/Settings;"
 
@@ -78,11 +78,5 @@ internal fun addPatchedFeature(name: String) {
     Fingerprint(
         definingClass = PATCHED_FEATURES_CLASS,
         name = name,
-    ).method.addInstructions(
-        0,
-        """
-            const/4 v0, 0x1
-            return v0
-        """
-    )
+    ).method.returnEarly(true)
 }

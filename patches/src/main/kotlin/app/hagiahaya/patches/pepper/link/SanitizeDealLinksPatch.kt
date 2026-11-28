@@ -7,6 +7,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.findFreeRegister
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SanitizeDealLinksPatch;"
 
@@ -37,14 +38,15 @@ val sanitizeDealLinksPatch = patch(
             val opener = fingerprint.method
             val openerReference = "${opener.definingClass}->${opener.name}(" +
                 "${opener.parameterTypes.joinToString("")})${opener.returnType}"
-            val returnHandled = if (opener.returnType == "V") "return-void" else "return v0"
+            val register = opener.findFreeRegister(0)
+            val returnHandled = if (opener.returnType == "V") "return-void" else "return v$register"
 
             opener.addInstructionsWithLabels(
                 0,
                 """
-                    invoke-static { p0, p1 }, $EXTENSION_CLASS->openLink$target(Landroid/content/Context;Ljava/lang/String;)Z
-                    move-result v0
-                    if-eqz v0, :open
+                    invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS->openLink$target(Landroid/content/Context;Ljava/lang/String;)Z
+                    move-result v$register
+                    if-eqz v$register, :open
                     $returnHandled
                     :open
                     nop
