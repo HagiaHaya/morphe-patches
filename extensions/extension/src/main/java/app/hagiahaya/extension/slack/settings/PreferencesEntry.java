@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -72,7 +74,7 @@ public final class PreferencesEntry {
                 return items;
             }
 
-            int icon = context.getResources().getIdentifier("settings", "drawable", context.getPackageName());
+            final int icon = context.getResources().getIdentifier("settings", "drawable", context.getPackageName());
 
             List<Object> result = new ArrayList<>(items);
             result.addAll(aboutIndex, Arrays.asList(
@@ -98,6 +100,7 @@ public final class PreferencesEntry {
      *
      * @return A handler that opens the settings of the patches when their entry is tapped.
      */
+    @Nullable
     public static Function1 wrapEventSink(Function1 eventSink) {
         return event -> {
             if (event instanceof PreferenceSettings$Event.ClickItem

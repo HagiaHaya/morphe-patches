@@ -55,6 +55,16 @@ import app.hagiahaya.extension.shared.Logger;
 @SuppressWarnings("unused")
 public final class MessageArchiveSearchActivity extends Activity {
 
+    /**
+     * Slack timestamps are in seconds.
+     */
+    private static final int MILLIS_PER_SECOND = 1000;
+
+    /**
+     * Lines of text shown of each found message.
+     */
+    private static final int RESULT_MAX_LINES = 4;
+
     private static final int RESULT_LIMIT = 200;
 
     private static final long SEARCH_DELAY_MILLIS = 250;
@@ -147,9 +157,9 @@ public final class MessageArchiveSearchActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Dark system bar icons on the light theme.
-            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
@@ -183,7 +193,7 @@ public final class MessageArchiveSearchActivity extends Activity {
         executor.execute(() -> {
             String text;
             try {
-                long messages = archive.stats().messages;
+                final long messages = archive.stats().messages;
                 text = messages == 0
                         ? "The archive is empty. Slack archives the messages it loads from now on."
                         : "Searches the " + messages + (messages == 1 ? " archived message." : " archived messages.");
@@ -198,7 +208,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
     private void search() {
         String text = query.getText().toString().trim();
-        int id = ++searchId;
+        final int id = ++searchId;
         if (text.isEmpty()) {
             adapter.setResults(new ArrayList<>(), new String[0]);
             showCount();
@@ -344,7 +354,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
     private static String formatTs(String ts) {
         try {
-            long millis = (long) (Double.parseDouble(ts) * 1000);
+            final long millis = (long) (Double.parseDouble(ts) * MILLIS_PER_SECOND);
             return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(millis));
         } catch (Exception ex) {
             return ts;
@@ -414,7 +424,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
                 TextView text = new TextView(MessageArchiveSearchActivity.this);
                 text.setTextAppearance(attribute(android.R.attr.textAppearanceListItem));
-                text.setMaxLines(4);
+                text.setMaxLines(RESULT_MAX_LINES);
                 text.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(text);
             }

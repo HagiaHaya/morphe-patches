@@ -77,9 +77,9 @@ abstract class SettingsScreen extends Activity {
         setContentView(scrollView);
 
         // Dark system bar icons on the light theme.
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
     }
@@ -95,7 +95,7 @@ abstract class SettingsScreen extends Activity {
 
     Switch addSwitch(String key, String title, String summary) {
         Switch toggle = new Switch(this);
-        boolean enabled = Settings.isEnabled(key);
+        final boolean enabled = Settings.isEnabled(key);
         // Settings only change here, so the first value seen is the one the app runs with.
         runningValues.putIfAbsent(key, enabled);
         toggle.setChecked(enabled);
