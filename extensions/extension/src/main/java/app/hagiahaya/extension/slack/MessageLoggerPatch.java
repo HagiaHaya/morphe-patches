@@ -6,6 +6,8 @@ import android.os.Build;
 
 import com.slack.eithernet.ApiResult;
 
+import androidx.annotation.Nullable;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -112,6 +114,13 @@ public final class MessageLoggerPatch {
     }
 
     /**
+     * @return If any setting of the patch is on. While none is, the log is not opened at all.
+     */
+    private static boolean isActive() {
+        return keepDeleted() || keepEdits();
+    }
+
+    /**
      * @return If the message was kept after it was deleted, so the message archive keeps it too.
      */
     static boolean isLoggedAsDeleted(String channelId, String ts) {
@@ -213,8 +222,12 @@ public final class MessageLoggerPatch {
      * @return The message, decorated with its earlier versions if it was edited,
      * and as deleted if it was deleted.
      */
-    public static Message onMessageUpdate(MessagePersistenceHelperImpl helper, String channelId, Message message) {
+    public static Message onMessageUpdate(MessagePersistenceHelperImpl helper, String channelId, @Nullable Message message) {
         try {
+            if (!isActive()) {
+                return message;
+            }
+
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
             if (inflater == null || log == null || message == null || channelId == null || message.ts == null) {
@@ -286,6 +299,7 @@ public final class MessageLoggerPatch {
      *
      * @return The decorated JSON, or null if the log has nothing to add.
      */
+    @Nullable
     private static JSONObject decorate(MessageLog log, String channelId, JSONObject message) throws JSONException {
         String ts = message.optString("ts", null);
         if (ts == null || !log.isLogged(channelId, ts)) {
@@ -366,7 +380,7 @@ public final class MessageLoggerPatch {
                 Collections.sort(result, (a, b) -> {
                     String aTs = tsOf(a);
                     String bTs = tsOf(b);
-                    int order = aTs == null || bTs == null ? 0 : aTs.compareTo(bTs);
+                    final int order = aTs == null || bTs == null ? 0 : aTs.compareTo(bTs);
                     return ascending ? order : -order;
                 });
             }
@@ -391,7 +405,11 @@ public final class MessageLoggerPatch {
      *
      * @return A mapping of the response of conversations.history, which adds the messages from the log.
      */
+    @Nullable
     public static Function getHistoryMapper(ConversationRequest request) {
+        if (!isActive()) {
+            return null;
+        }
         return response -> {
             try {
                 return addToHistory(request, (MsgHistory) response);
@@ -462,6 +480,10 @@ public final class MessageLoggerPatch {
     public static Object addLoggedReplies(Object result, String channelId, String threadTs, String oldestTs,
                                           String latestTs, boolean inclusive) {
         try {
+            if (!isActive()) {
+                return result;
+            }
+
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
             if (inflater == null || log == null || !log.hasEntries() || !(result instanceof ApiResult.Success)

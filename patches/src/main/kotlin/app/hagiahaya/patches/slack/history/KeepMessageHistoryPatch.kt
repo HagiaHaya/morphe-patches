@@ -246,6 +246,8 @@ val keepMessageHistoryPatch = patch(
                     check-cast p2, $CONVERSATION_REQUEST_CLASS
                     invoke-static { v0, p2 }, $EXTENSION_CLASS->getHistoryMapper($JSON_INFLATER_CLASS$CONVERSATION_REQUEST_CLASS)Lio/reactivex/rxjava3/functions/Function;
                     move-result-object v0
+                    # Null while the settings of the patch are off.
+                    if-eqz v0, :none
                     check-cast p1, $SINGLE_CLASS
                     invoke-virtual { p1, v0 }, ${singleMethod("map", "Lio/reactivex/rxjava3/functions/Function;")}
                     move-result-object p1

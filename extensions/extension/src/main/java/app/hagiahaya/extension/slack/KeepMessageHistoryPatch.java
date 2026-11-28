@@ -40,6 +40,18 @@ import slack.services.api.conversations.RepliesApiResponse;
 public final class KeepMessageHistoryPatch {
 
     /**
+     * How many channels of local message IDs are remembered.
+     */
+    private static final int LOCAL_ID_CACHE_SIZE = 2000;
+    private static final int LOCAL_ID_CACHE_INITIAL_CAPACITY = 256;
+    private static final float LOCAL_ID_CACHE_LOAD_FACTOR = 0.75f;
+
+    /**
+     * How many messages Slack asks for when a request has no limit.
+     */
+    private static final int DEFAULT_HISTORY_LIMIT = 100;
+
+    /**
      * Added to the history API of Slack by the patch.
      */
     public interface ArchivedHistory {
@@ -96,10 +108,10 @@ public final class KeepMessageHistoryPatch {
      * messages only name the local ID, and messages sent from the app only get their
      * timestamp from the server with an update.
      */
-    private static final Map<String, String> channelIdsByLocalId = new LinkedHashMap<String, String>(256, 0.75f, true) {
+    private static final Map<String, String> channelIdsByLocalId = new LinkedHashMap<String, String>(LOCAL_ID_CACHE_INITIAL_CAPACITY, LOCAL_ID_CACHE_LOAD_FACTOR, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > 2000;
+            return size() > LOCAL_ID_CACHE_SIZE;
         }
     };
 
@@ -326,6 +338,7 @@ public final class KeepMessageHistoryPatch {
      * @return The timestamp of the first message of the page a cursor of conversations.history
      * points to, or null if the cursor has another format.
      */
+    @Nullable
     private static String decodeServerCursor(String cursor) {
         try {
             String decoded = new String(Base64.decode(cursor, Base64.DEFAULT), StandardCharsets.UTF_8);
@@ -343,8 +356,7 @@ public final class KeepMessageHistoryPatch {
     }
 
     private static int limitOf(ConversationRequest request) {
-        // Slack asks for 100 messages if it has no limit.
-        return request.limit < 1 ? 100 : request.limit;
+        return request.limit < 1 ? DEFAULT_HISTORY_LIMIT : request.limit;
     }
 
     /**
@@ -463,7 +475,11 @@ public final class KeepMessageHistoryPatch {
      * @return A mapping of the response of conversations.history,
      * which adds the archived messages the server hid.
      */
+    @Nullable
     public static Function getHistoryMapper(JsonInflater inflater, ConversationRequest request) {
+        if (!isEnabled()) {
+            return null;
+        }
         return response -> {
             try {
                 return addArchivedMessages(inflater, request, (MsgHistory) response);
