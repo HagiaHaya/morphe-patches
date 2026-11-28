@@ -1,7 +1,6 @@
 package app.hagiahaya.patches.slack.logger
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
-import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.shared.wrapMethod
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
@@ -50,17 +49,14 @@ val messageLoggerPatch = patch(
         Fingerprint(
             definingClass = EXTENSION_CLASS,
             name = "newSyncedState",
-        ).let { fingerprint ->
-            fingerprint.classDef.replaceMethod(
-                fingerprint.method,
-                registerCount = 1,
-                """
-                    new-instance v0, Lslack/model/Synced;
-                    invoke-direct { v0 }, Ljava/lang/Object;-><init>()V
-                    return-object v0
-                """
-            )
-        }
+        ).method.addInstructions(
+            0,
+            """
+                new-instance v0, Lslack/model/Synced;
+                invoke-direct { v0 }, Ljava/lang/Object;-><init>()V
+                return-object v0
+            """
+        )
 
         // Decorate a message with its earlier versions and its deletion before it replaces the
         // cached copy, so the rest of updateMessage() writes and shows the decorated message.

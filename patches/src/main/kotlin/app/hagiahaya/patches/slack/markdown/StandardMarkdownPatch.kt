@@ -1,7 +1,6 @@
 package app.hagiahaya.patches.slack.markdown
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
-import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
@@ -9,6 +8,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.addFreeRegisters
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/StandardMarkdownPatch;"
 
@@ -27,34 +27,43 @@ val standardMarkdownPatch = patch(
         requireExtensionMethods(EXTENSION_CLASS, "tagResult", "newBoldSpan", "newItalicSpan", "newStrikethroughSpan")
         addPatchedFeature("standardMarkdown")
 
-        // R8 removed the constructors of the bold, italic and strikethrough spans,
-        // so create them like Slack does, with the constructor of their superclass.
-        mapOf(
-            "newBoldSpan" to """
-                new-instance v0, Lslack/textformatting/spans/BoldStyleSpan;
-                const/4 v1, 0x1
-                invoke-direct { v0, v1 }, Landroid/text/style/StyleSpan;-><init>(I)V
-                return-object v0
-            """,
-            "newItalicSpan" to """
-                new-instance v0, Lslack/textformatting/spans/ItalicStyleSpan;
-                const/4 v1, 0x2
-                invoke-direct { v0, v1 }, Landroid/text/style/StyleSpan;-><init>(I)V
-                return-object v0
-            """,
-            "newStrikethroughSpan" to """
+        // R8 removed the constructors of the bold, italic and strikethrough spans, so create
+        // them like Slack does, with the constructor of their superclass. The placeholder
+        // bodies of the bold and italic spans need one more register for the style constant.
+        run {
+            val (method, addedInstructions) =
+                Fingerprint(definingClass = EXTENSION_CLASS, name = "newBoldSpan").method.addFreeRegisters(1)
+            method.addInstructions(
+                addedInstructions,
+                """
+                    new-instance v0, Lslack/textformatting/spans/BoldStyleSpan;
+                    const/4 v1, 0x1
+                    invoke-direct { v0, v1 }, Landroid/text/style/StyleSpan;-><init>(I)V
+                    return-object v0
+                """
+            )
+        }
+        run {
+            val (method, addedInstructions) =
+                Fingerprint(definingClass = EXTENSION_CLASS, name = "newItalicSpan").method.addFreeRegisters(1)
+            method.addInstructions(
+                addedInstructions,
+                """
+                    new-instance v0, Lslack/textformatting/spans/ItalicStyleSpan;
+                    const/4 v1, 0x2
+                    invoke-direct { v0, v1 }, Landroid/text/style/StyleSpan;-><init>(I)V
+                    return-object v0
+                """
+            )
+        }
+        Fingerprint(definingClass = EXTENSION_CLASS, name = "newStrikethroughSpan").method.addInstructions(
+            0,
+            """
                 new-instance v0, Lslack/textformatting/spans/StrikethroughStyleSpan;
                 invoke-direct { v0 }, Landroid/text/style/StrikethroughSpan;-><init>()V
                 return-object v0
-            """,
-        ).forEach { (name, smali) ->
-            Fingerprint(
-                definingClass = EXTENSION_CLASS,
-                name = name,
-            ).let { fingerprint ->
-                fingerprint.classDef.replaceMethod(fingerprint.method, registerCount = 2, smali)
-            }
-        }
+            """
+        )
 
         // Registers: p0 (this), p1 (text), p2 (cursor), p3 (text view), which are high ones.
         MarkdownTagResultFingerprint.method.addInstructionsWithLabels(
