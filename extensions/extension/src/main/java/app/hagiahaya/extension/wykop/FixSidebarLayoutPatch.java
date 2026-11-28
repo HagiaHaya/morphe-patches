@@ -22,7 +22,7 @@ public final class FixSidebarLayoutPatch {
      * The margin keeps it clear of a display cutout in landscape without
      * overriding left, which the website animates to slide the sidebar in.
      */
-    private static final String FIX_SIDEBAR_LAYOUT_SCRIPT = WebViewStyle.script("morphe-fix-sidebar-layout",
+    private static final String FIX_SIDEBAR_LAYOUT_SCRIPT = WebViewStyle.script("hagiahaya-fix-sidebar-layout",
             SIDEBAR_SELECTOR + " {"
                     + " top: calc(5px + env(safe-area-inset-top)) !important;"
                     + " bottom: calc(5px + env(safe-area-inset-bottom)) !important;"

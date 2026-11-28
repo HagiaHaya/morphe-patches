@@ -17,7 +17,7 @@ public final class HideNewsletterPromptPatch {
      */
     private static final String PROMPT_SELECTOR = "article:has(#switch-newsletter-cta)";
 
-    private static final String HIDE_NEWSLETTER_PROMPT_SCRIPT = WebViewStyle.script("morphe-hide-newsletter-prompt",
+    private static final String HIDE_NEWSLETTER_PROMPT_SCRIPT = WebViewStyle.script("hagiahaya-hide-newsletter-prompt",
             STREAM_SECTION_SELECTOR + " { display: none !important; } "
                     + PROMPT_SELECTOR + " { display: none !important; }");
 

@@ -30,7 +30,7 @@ val hideNewsletterPromptPatch = patch(
             ).forEach { methodName ->
                 LoadCustomJavaScriptFingerprint(webViewClientClass, methodName).method.addInstruction(
                     0,
-                    "invoke-static { p1 }, $EXTENSION_CLASS->hideNewsletterPrompt(Landroid/webkit/WebView;)V"
+                    "invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->hideNewsletterPrompt(Landroid/webkit/WebView;)V"
                 )
             }
         }
