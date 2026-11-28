@@ -166,6 +166,12 @@ private fun hookCacheStatement(statement: CacheStatement, hookName: String) {
     if (hooked == 0) throw PatchException("Could not find where \"${statement.sqlPrefix}\" is run")
 }
 
+/**
+ * @return The field of [fieldType] of [classType], for a field this patch reads or writes that
+ * the target method does not access itself, so there is no instruction to find it from. The
+ * class itself is already known, so this is a lookup of one of its own fields, not a search
+ * for code to patch.
+ */
 private fun fieldOfType(classType: String, fieldType: String) =
     classDefBy(classType).fields.singleOrNull { it.type == fieldType }
         ?: throw IllegalStateException("Could not find the $fieldType field of $classType")
@@ -243,6 +249,11 @@ val keepMessageHistoryPatch = patch(
             val historyWithoutArchive = "historyWithoutArchive"
 
             // Registers: v0, v1, p0 (this), p1 (request), p2 (trace context), p3 (background).
+            // A whole wrapper method, instead of a hook at this method's existing instructions,
+            // is used here on purpose: a page already in the archive must be answered without
+            // running the original request at all, and the message logger patch may already
+            // have wrapped "history" too, so calling through to whatever it currently resolves
+            // to and mapping its single Single result composes both patches correctly.
             fingerprint.classDef.wrapMethod(
                 method,
                 historyWithoutArchive,
@@ -282,7 +293,11 @@ val keepMessageHistoryPatch = patch(
             val inclusive = capturedField("\$inclusive")
             val invokeSuspendWithoutArchive = "invokeSuspendWithoutArchive"
 
-            // Registers: v0 to v6, p0 (this), p1 (result of the previous step).
+            // Registers: v0 to v6, p0 (this), p1 (result of the previous step). A whole wrapper
+            // method is used for the same reason as for ConversationHistoryFingerprint above:
+            // invokeSuspend() is a coroutine state machine with several return points, and the
+            // message logger patch may have wrapped it too, so this calls through to whatever
+            // "invokeSuspend" currently resolves to and maps its single result.
             fingerprint.classDef.wrapMethod(
                 method,
                 invokeSuspendWithoutArchive,

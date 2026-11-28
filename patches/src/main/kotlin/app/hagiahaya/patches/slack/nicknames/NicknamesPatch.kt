@@ -29,7 +29,10 @@ val nicknamesPatch = patch(
             val withoutNicknames = "getDisplayNamesIntWithoutNicknames"
 
             // Registers: v0 to v2, p0 (this), p1 (member), p2 and p3 (flags), p4 (hidden user model).
-            // R8 removed the getters of Pair, so its fields are read directly.
+            // R8 removed the getters of Pair, so its fields are read directly. A whole wrapper
+            // method is used because getDisplayNamesInt() returns a different Pair from several
+            // return points, one per kind of member, and this replaces the first element of
+            // whichever one runs, without repeating that per return point.
             fingerprint.classDef.wrapMethod(
                 method,
                 withoutNicknames,
