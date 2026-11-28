@@ -14,4 +14,6 @@ android {
 
 dependencies {
     compileOnly(project(":extensions:extension:stub"))
+    // @Nullable, which is not kept at runtime.
+    compileOnly(libs.annotation)
 }
