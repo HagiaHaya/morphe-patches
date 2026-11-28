@@ -1,16 +1,16 @@
 package app.hagiahaya.patches.pepper.debugmenu
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/EnableDebugMenuPatch;"
 
 @Suppress("unused")
-val enableDebugMenuPatch = bytecodePatch(
+val enableDebugMenuPatch = patch(
     name = "Enable debug menu",
     description = "Adds a setting to show the hidden debug menu of the developers of Pepper " +
         "at the top right of the home screen. Some of its actions can break the app.",

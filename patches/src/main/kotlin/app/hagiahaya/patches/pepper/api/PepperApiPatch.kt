@@ -1,10 +1,13 @@
 package app.hagiahaya.patches.pepper.api
 
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.classDefBy
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -16,7 +19,7 @@ private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/api/PepperA
  * The classes of OkHttp are obfuscated, so the methods of the extension that use them
  * are generated here.
  */
-internal val pepperApiPatch = bytecodePatch {
+internal val pepperApiPatch = patch {
     extendWith("extensions/extension.mpe")
 
     execute {

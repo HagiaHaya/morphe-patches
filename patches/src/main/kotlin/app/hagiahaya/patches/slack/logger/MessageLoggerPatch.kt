@@ -1,8 +1,5 @@
 package app.hagiahaya.patches.slack.logger
 
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
@@ -11,13 +8,17 @@ import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.hagiahaya.patches.slack.shared.SINGLE_CLASS
 import app.hagiahaya.patches.slack.shared.singleMethod
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.classDefBy
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/MessageLoggerPatch;"
 
 private const val JSON_INFLATER_CLASS = "Lslack/commons/json/JsonInflater;"
 
 @Suppress("unused")
-val messageLoggerPatch = bytecodePatch(
+val messageLoggerPatch = patch(
     name = "Message logger",
     description = "Adds options to keep the messages others delete, marked as deleted, and to show " +
         "the earlier versions of the messages others edit below them. Patch settings list them in a message log.",

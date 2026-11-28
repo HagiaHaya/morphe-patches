@@ -1,13 +1,13 @@
 package app.hagiahaya.patches.slack.links
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
@@ -32,7 +32,7 @@ private val LINK_CHUNK_PARAMETERS = listOf(
 )
 
 @Suppress("unused")
-val sanitizeLinksPatch = bytecodePatch(
+val sanitizeLinksPatch = patch(
     name = "Sanitize links",
     description = "Adds an option to remove tracking parameters, such as utm_source or fbclid, " +
         "from the links in the messages you send.",

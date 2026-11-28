@@ -1,13 +1,12 @@
 package app.hagiahaya.patches.slack.settings
 
+import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.hagiahaya.patches.slack.shared.SlackAppOnCreateFingerprint
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
-import app.hagiahaya.patches.shared.requireExtensionMethods
-import app.hagiahaya.patches.slack.shared.SlackAppOnCreateFingerprint
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
 
 private const val SETTINGS_CLASS = "Lapp/hagiahaya/extension/slack/settings/Settings;"
 
@@ -22,7 +21,7 @@ private const val EXTENSION_PACKAGE = "app.hagiahaya.extension.slack.settings"
  */
 private val SCREENS = listOf("SettingsActivity", "NicknamesActivity", "FeatureFlagsActivity", "MessageLogActivity")
 
-private val settingsResourcePatch = resourcePatch {
+private val settingsResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             val application = document.getElementsByTagName("application").item(0)
@@ -44,7 +43,7 @@ private val settingsResourcePatch = resourcePatch {
  * Adds the settings of the patches to the preferences of Slack.
  * Patches with settings depend on it and call [addPatchedFeature].
  */
-internal val settingsPatch = bytecodePatch {
+internal val settingsPatch = patch {
     dependsOn(settingsResourcePatch)
 
     extendWith("extensions/extension.mpe")
@@ -76,7 +75,7 @@ internal val settingsPatch = bytecodePatch {
  *
  * @param name The name of the method of PatchedFeatures for the patch.
  */
-internal fun BytecodePatchContext.addPatchedFeature(name: String) {
+internal fun addPatchedFeature(name: String) {
     requireExtensionMethods(PATCHED_FEATURES_CLASS, name)
 
     Fingerprint(

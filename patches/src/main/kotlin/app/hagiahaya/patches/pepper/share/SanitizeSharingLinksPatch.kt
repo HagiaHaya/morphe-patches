@@ -1,12 +1,12 @@
 package app.hagiahaya.patches.pepper.share
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -20,7 +20,7 @@ private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SanitizeSha
 private const val SANITIZED_SHAREABLE_LINK_METHOD = "getSanitizedShareableLink"
 
 @Suppress("unused")
-val sanitizeSharingLinksPatch = bytecodePatch(
+val sanitizeSharingLinksPatch = patch(
     name = "Sanitize sharing links",
     description = "Shares the direct link to deals and discussions, " +
         "instead of a link that redirects through a tracking service.",

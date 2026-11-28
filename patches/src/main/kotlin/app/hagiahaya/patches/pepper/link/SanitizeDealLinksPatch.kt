@@ -1,17 +1,17 @@
 package app.hagiahaya.patches.pepper.link
 
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SanitizeDealLinksPatch;"
 
 @Suppress("unused")
-val sanitizeDealLinksPatch = bytecodePatch(
+val sanitizeDealLinksPatch = patch(
     name = "Sanitize deal links",
     description = "Opens the store page of a deal directly, instead of through " +
         "redirects that track the click and add affiliate links.",

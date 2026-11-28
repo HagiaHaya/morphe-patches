@@ -1,7 +1,6 @@
 package app.hagiahaya.patches.pepper.api
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.BytecodePatchContext
 
 /**
  * Lets the extension read or change the data of each response of the REST API, such as a list
@@ -10,7 +9,7 @@ import app.morphe.patcher.patch.BytecodePatchContext
  * @param extensionMethod Static method of the extension that takes the data and the additional data,
  * such as the listing context of a list, and returns the data.
  */
-internal fun BytecodePatchContext.processApiResponseData(extensionMethod: String) {
+internal fun processApiResponseData(extensionMethod: String) {
     ApiSuccessDeserializationConstructorFingerprint.method.addInstructions(
         0,
         """

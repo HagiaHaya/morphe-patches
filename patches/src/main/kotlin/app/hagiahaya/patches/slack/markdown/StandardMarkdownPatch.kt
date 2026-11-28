@@ -1,19 +1,19 @@
 package app.hagiahaya.patches.slack.markdown
 
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/StandardMarkdownPatch;"
 
 @Suppress("unused")
-val standardMarkdownPatch = bytecodePatch(
+val standardMarkdownPatch = patch(
     name = "Standard Markdown",
     description = "Adds an option to format messages as you type standard Markdown, such as **bold**, " +
         "*italic*, ~~strikethrough~~ and [text](link), instead of Slack markup.",

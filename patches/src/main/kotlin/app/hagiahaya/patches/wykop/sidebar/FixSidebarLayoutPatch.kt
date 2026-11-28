@@ -1,16 +1,16 @@
 package app.hagiahaya.patches.wykop.sidebar
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_WYKOP
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.wykop.ad.LoadCustomJavaScriptFingerprint
 import app.hagiahaya.patches.wykop.ad.webViewClientClasses
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/wykop/FixSidebarLayoutPatch;"
 
 @Suppress("unused")
-val fixSidebarLayoutPatch = bytecodePatch(
+val fixSidebarLayoutPatch = patch(
     name = "Fix sidebar layout",
     description = "Keeps the sidebar of the website shown by the app clear of the status bar and the navigation bar.",
     default = true

@@ -1,17 +1,17 @@
 package app.hagiahaya.patches.pepper.flamedeer
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
 import app.hagiahaya.patches.pepper.api.pepperApiPatch
 import app.hagiahaya.patches.pepper.settings.PepperApplicationOnCreateFingerprint
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -22,7 +22,7 @@ private const val ALARM_RECEIVER = "app.hagiahaya.extension.pepper.FlamedeerAlar
 /**
  * Adds the receiver of the alarm that wakes the app up to look for a Flamedeer in the background.
  */
-private val catchFlamedeerResourcePatch = resourcePatch {
+private val catchFlamedeerResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             document.getElementsByTagName("application").item(0).appendChild(
@@ -36,7 +36,7 @@ private val catchFlamedeerResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val catchFlamedeerPatch = bytecodePatch(
+val catchFlamedeerPatch = patch(
     name = "Catch Flamedeer",
     description = "Adds a setting to get a notification when a Flamedeer (\"Ognisty Renifer\") " +
         "of the Flamedeer hunt shows up, or to catch it at once by opening its prize screen. " +

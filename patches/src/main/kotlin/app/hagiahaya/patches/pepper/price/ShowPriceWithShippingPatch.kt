@@ -1,11 +1,12 @@
 package app.hagiahaya.patches.pepper.price
 
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.replaceMethod
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/PriceWithShippingPatch;"
 
@@ -19,7 +20,7 @@ private val THREAD_CLASSES = listOf(
 )
 
 @Suppress("unused")
-val showPriceWithShippingPatch = bytecodePatch(
+val showPriceWithShippingPatch = patch(
     name = "Show price with shipping",
     description = "Adds a setting to show the price with shipping next to the shipping costs of deals, " +
         "such as \"+ 9,99zł = 59,98zł\".",

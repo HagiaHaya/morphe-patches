@@ -7,11 +7,6 @@
 
 package app.hagiahaya.patches.pepper.gms
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.gms.FrameworkCredentialProviderAvailabilityFingerprint
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
@@ -19,6 +14,11 @@ import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
 import app.hagiahaya.patches.shared.gms.useGmsCore
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 /**
@@ -31,7 +31,7 @@ private const val ANDROID_13_SDK_INT = 33
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/GmsCoreSupportPatch;"
 
 @Suppress("unused")
-val gmsCoreSupportPatch = bytecodePatch(
+val gmsCoreSupportPatch = patch(
     name = "GmsCore support",
     description = "Allows signing in with Google and receiving notifications " +
         "by using MicroG-RE instead of Google Play services.",

@@ -1,10 +1,10 @@
 package app.hagiahaya.patches.slack.signin
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -15,7 +15,7 @@ private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/FixGoogleSig
 private const val GET_STARTED_KEY_CLASS = "Lslack/navigation/key/AuthOptionsIntentKey\$GetStarted;"
 
 @Suppress("unused")
-val fixGoogleSignInPatch = bytecodePatch(
+val fixGoogleSignInPatch = patch(
     name = "Fix Google sign-in",
     description = "Fixes signing in with Google staying on a loading button after choosing the account.",
     default = true

@@ -1,20 +1,20 @@
 package app.hagiahaya.patches.pepper.loyalty
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SpoofContributorLevelPatch;"
 
 @Suppress("unused")
-val spoofContributorLevelPatch = bytecodePatch(
+val spoofContributorLevelPatch = patch(
     name = "Spoof contributor level",
     description = "Adds a setting to show Silver, Gold or Platinum in the app, such as on the profile, " +
         "instead of the contributor level earned. It unlocks the app icons of the level, " +

@@ -1,8 +1,8 @@
 package app.hagiahaya.patches.happycolor.ad
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_HAPPY_COLOR
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.patch
 
 /**
  * Happy Color — Remove ads.
@@ -35,7 +35,7 @@ import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_HAPPY_COLOR
  * separate paid "No Ads" product or its purchase state.
  */
 @Suppress("unused")
-val removeAdsPatch = bytecodePatch(
+val removeAdsPatch = patch(
     name = "Remove ads",
     description = "Stops banner, interstitial and app-open ads from loading (AppLovin MAX). Rewarded ads for hints are left working.",
     default = true

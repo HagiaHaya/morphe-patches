@@ -1,12 +1,5 @@
 package app.hagiahaya.patches.slack.history
 
-import app.morphe.patcher.StringComparisonType
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.shared.wrapMethod
@@ -15,6 +8,17 @@ import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.hagiahaya.patches.slack.shared.SINGLE_CLASS
 import app.hagiahaya.patches.slack.shared.SlackAppOnCreateFingerprint
 import app.hagiahaya.patches.slack.shared.singleMethod
+import app.morphe.patcher.StringComparisonType
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefBy
+import app.morphe.patcher.patch.classDefByStrings
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.packageMetadata
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -39,7 +43,7 @@ private const val SHORTCUT_BACKGROUND_COLOR = "hagiahaya_shortcut_background"
  */
 private const val BINDER_SEARCH_DISTANCE = 10
 
-private val messageArchiveShortcutPatch = resourcePatch {
+private val messageArchiveShortcutPatch = patch {
     execute {
         document("res/values/colors.xml").use { document ->
             document.documentElement.appendChild(
@@ -75,14 +79,14 @@ private val messageArchiveShortcutPatch = resourcePatch {
             }
 
             val icon = "${id}_shortcut"
-            get("res/drawable/$slackIcon.xml").copyTo(get("res/drawable/${icon}_foreground.xml"), overwrite = true)
+            resourceFile("res/drawable/$slackIcon.xml").copyTo(resourceFile("res/drawable/${icon}_foreground.xml"), overwrite = true)
             document("res/drawable/${icon}_foreground.xml").use { document ->
                 val paths = document.getElementsByTagName("path")
                 for (i in 0 until paths.length) {
                     (paths.item(i) as org.w3c.dom.Element).setAttribute("android:fillColor", "#FFFFFF")
                 }
             }
-            get("res/drawable/$icon.xml").writeText(
+            resourceFile("res/drawable/$icon.xml").writeText(
                 """
                 <?xml version="1.0" encoding="utf-8"?>
                 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -123,7 +127,7 @@ private val messageArchiveShortcutPatch = resourcePatch {
  * Calls the extension method [hookName] with the leading arguments of the lambda that binds
  * [statement], everywhere it is created.
  */
-private fun BytecodePatchContext.hookCacheStatement(statement: CacheStatement, hookName: String) {
+private fun hookCacheStatement(statement: CacheStatement, hookName: String) {
     val parameters = statement.binderParameters
     val registerCount = parameters.sumOf { if (it == "J" || it == "D") 2L else 1L }.toInt()
     // Classes of the app are passed as objects, which the extension cannot name.
@@ -175,12 +179,12 @@ private fun BytecodePatchContext.hookCacheStatement(statement: CacheStatement, h
     if (hooked == 0) throw PatchException("Could not find where \"${statement.sqlPrefix}\" is run")
 }
 
-private fun BytecodePatchContext.fieldOfType(classType: String, fieldType: String) =
+private fun fieldOfType(classType: String, fieldType: String) =
     classDefBy(classType).fields.singleOrNull { it.type == fieldType }
         ?: throw IllegalStateException("Could not find the $fieldType field of $classType")
 
 @Suppress("unused")
-val keepMessageHistoryPatch = bytecodePatch(
+val keepMessageHistoryPatch = patch(
     name = "Keep message history",
     description = "Keeps a copy of the messages Slack loads on the device, and shows the copies " +
         "where the server hides older messages, such as after 90 days on the free plan. " +

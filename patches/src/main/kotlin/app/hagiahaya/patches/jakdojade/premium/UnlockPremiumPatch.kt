@@ -1,11 +1,11 @@
 package app.hagiahaya.patches.jakdojade.premium
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.patch
 
 @Suppress("unused")
-val unlockPremiumPatch = bytecodePatch(
+val unlockPremiumPatch = patch(
     name = "Unlock premium",
     description = "Unlocks the premium features, such as hiding ads, offline timetables and " +
         "departure notifications, without a subscription. Also turns on the hidden test premium " +

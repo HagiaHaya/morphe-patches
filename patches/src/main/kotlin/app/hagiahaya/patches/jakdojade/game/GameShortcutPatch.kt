@@ -1,11 +1,11 @@
 package app.hagiahaya.patches.jakdojade.game
 
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
+import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
-import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -13,7 +13,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/jakdojade/GameShortcut;"
 
 @Suppress("unused")
-val gameShortcutPatch = bytecodePatch(
+val gameShortcutPatch = patch(
     name = "Add mini-game shortcut",
     description = "Adds the built-in mini-game to the menu shown when you long-press " +
         "the Jakdojade icon. Open Jakdojade once to add the shortcut.",

@@ -1,18 +1,19 @@
 package app.hagiahaya.patches.pepper.tracking
 
+import app.hagiahaya.patches.pepper.api.RealCallExecuteFingerprint
+import app.hagiahaya.patches.pepper.settings.addPatchedFeature
+import app.hagiahaya.patches.pepper.settings.settingsPatch
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
-import app.hagiahaya.patches.pepper.api.RealCallExecuteFingerprint
-import app.hagiahaya.patches.pepper.settings.addPatchedFeature
-import app.hagiahaya.patches.pepper.settings.settingsPatch
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
-import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -39,7 +40,7 @@ private val SDK_PROVIDERS = listOf(
     "Lcom/google/android/gms/ads/MobileAdsInitProvider;",
 )
 
-private val blockTrackingResourcePatch = resourcePatch {
+private val blockTrackingResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             val application = document.getElementsByTagName("application").item(0)
@@ -62,7 +63,7 @@ private val blockTrackingResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val blockTrackingPatch = bytecodePatch(
+val blockTrackingPatch = patch(
     name = "Block tracking",
     description = "Blocks the analytics of Pepper, such as reports of the deals visited and shared and " +
         "tracking pixels, Firebase Analytics, Facebook app events, Adjust, Iterable and the start of the SDKs " +

@@ -1,12 +1,13 @@
 package app.hagiahaya.patches.pepper.settings
 
+import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
-import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.packageMetadata
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 
 private const val SETTINGS_CLASS = "Lapp/hagiahaya/extension/pepper/settings/Settings;"
 
@@ -16,7 +17,7 @@ private const val SETTINGS_ACTIVITY = "app.hagiahaya.extension.pepper.settings.S
 
 private const val SETTINGS_ICON = "hagiahaya_ic_settings"
 
-private val settingsResourcePatch = resourcePatch {
+private val settingsResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             document.getElementsByTagName("application").item(0).appendChild(
@@ -28,7 +29,7 @@ private val settingsResourcePatch = resourcePatch {
         }
 
         // The settings tint the icons of their own entries only, so tint a copy of the icon alike.
-        get("res/drawable/ic_settings.xml").copyTo(get("res/drawable/$SETTINGS_ICON.xml"), overwrite = true)
+        resourceFile("res/drawable/ic_settings.xml").copyTo(resourceFile("res/drawable/$SETTINGS_ICON.xml"), overwrite = true)
         document("res/drawable/$SETTINGS_ICON.xml").use { document ->
             document.documentElement.setAttribute("android:tint", "@color/graphic_translucent_secondary")
         }
@@ -57,7 +58,7 @@ private val settingsResourcePatch = resourcePatch {
  * Adds the settings of the patches to the settings of Pepper.
  * Patches with settings depend on it and call [addPatchedFeature].
  */
-internal val settingsPatch = bytecodePatch {
+internal val settingsPatch = patch {
     dependsOn(settingsResourcePatch)
 
     extendWith("extensions/extension.mpe")
@@ -77,7 +78,7 @@ internal val settingsPatch = bytecodePatch {
  *
  * @param name The name of the method of PatchedFeatures for the patch.
  */
-internal fun BytecodePatchContext.addPatchedFeature(name: String) {
+internal fun addPatchedFeature(name: String) {
     requireExtensionMethods(PATCHED_FEATURES_CLASS, name)
 
     Fingerprint(

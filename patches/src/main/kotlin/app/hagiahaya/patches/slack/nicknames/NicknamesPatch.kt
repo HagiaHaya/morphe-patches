@@ -1,16 +1,16 @@
 package app.hagiahaya.patches.slack.nicknames
 
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.hagiahaya.patches.shared.wrapMethod
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/NicknamesPatch;"
 
 @Suppress("unused")
-val nicknamesPatch = bytecodePatch(
+val nicknamesPatch = patch(
     name = "Nicknames",
     description = "Adds a screen to the patch settings to give other members nicknames, " +
         "which Slack shows instead of their names, only on this device.",

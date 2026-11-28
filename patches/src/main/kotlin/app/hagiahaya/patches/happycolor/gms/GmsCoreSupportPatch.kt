@@ -7,14 +7,14 @@
 
 package app.hagiahaya.patches.happycolor.gms
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_HAPPY_COLOR
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
 import app.hagiahaya.patches.shared.gms.useGmsCore
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.patch
 
 /**
  * SHA-1 of the certificate the original app is signed with.
@@ -24,7 +24,7 @@ private const val ORIGINAL_SIGNATURE = "97ad836d29b9e1ddbef6df329bdcc171bfd5cf83
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/happycolor/GmsCoreSupportPatch;"
 
 @Suppress("unused")
-val gmsCoreSupportPatch = bytecodePatch(
+val gmsCoreSupportPatch = patch(
     name = "GmsCore support",
     description = "Allows signing in with Google and receiving notifications " +
         "by using MicroG-RE instead of Google Play services.",

@@ -1,8 +1,9 @@
 package app.hagiahaya.patches.happycolor.hints
 
-import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.rawResourcePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_HAPPY_COLOR
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 
 private const val LIBAPP_PATH = "lib/arm64-v8a/libapp.so"
 
@@ -49,7 +50,7 @@ private val NOP = intArrayOf(0x1f, 0x20, 0x03, 0xd5).map { it.toByte() }.toByteA
  * is untouched, so other features keyed off the purchase (such as ad removal) are unchanged.
  */
 @Suppress("unused")
-val unlimitedHintsPatch = rawResourcePatch(
+val unlimitedHintsPatch = patch(
     name = "Unlimited hints",
     description = "Enables the game's built-in unlimited hints mode, so using a hint never lowers the hint balance. arm64-v8a devices only.",
     default = true
@@ -57,7 +58,7 @@ val unlimitedHintsPatch = rawResourcePatch(
     compatibleWith(COMPATIBILITY_HAPPY_COLOR)
 
     execute {
-        val libapp = get(LIBAPP_PATH)
+        val libapp = resourceFile(LIBAPP_PATH)
         if (!libapp.exists()) {
             throw PatchException("$LIBAPP_PATH not found. This patch supports arm64-v8a builds only.")
         }

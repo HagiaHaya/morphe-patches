@@ -1,14 +1,14 @@
 package app.hagiahaya.patches.pepper.alerts
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
 import app.hagiahaya.patches.pepper.api.pepperApiPatch
 import app.hagiahaya.patches.pepper.settings.PepperApplicationOnCreateFingerprint
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/PriceErrorAlertsPatch;"
 
@@ -17,7 +17,7 @@ private const val ALARM_RECEIVER = "app.hagiahaya.extension.pepper.PriceErrorAla
 /**
  * Adds the receiver of the alarm that wakes the app up to check for price errors in the background.
  */
-private val priceErrorAlertsResourcePatch = resourcePatch {
+private val priceErrorAlertsResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             document.getElementsByTagName("application").item(0).appendChild(
@@ -31,7 +31,7 @@ private val priceErrorAlertsResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val priceErrorAlertsPatch = bytecodePatch(
+val priceErrorAlertsPatch = patch(
     name = "Price error alerts",
     description = "Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, " +
         "such as price errors. Checks every 10 minutes, also in the background.",

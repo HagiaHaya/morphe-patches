@@ -7,14 +7,14 @@
 
 package app.hagiahaya.patches.jakdojade.gms
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.bytecodePatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
 import app.hagiahaya.patches.shared.gms.gmsCoreSupportResourcePatch
 import app.hagiahaya.patches.shared.gms.resetPushRegistration
 import app.hagiahaya.patches.shared.gms.spoofFirebaseCertificate
 import app.hagiahaya.patches.shared.gms.useGmsCore
 import app.hagiahaya.patches.shared.requireExtensionMethods
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.patch.patch
 
 /**
  * SHA-1 of the certificate the original app is signed with.
@@ -24,7 +24,7 @@ private const val ORIGINAL_SIGNATURE = "b1265d6f4874f6b847a45b6691efdfe6d62bdd55
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/jakdojade/GmsCoreSupportPatch;"
 
 @Suppress("unused")
-val gmsCoreSupportPatch = bytecodePatch(
+val gmsCoreSupportPatch = patch(
     name = "GmsCore support",
     description = "Allows signing in with Google, finding the location and receiving notifications " +
         "by using MicroG-RE instead of Google Play services.",

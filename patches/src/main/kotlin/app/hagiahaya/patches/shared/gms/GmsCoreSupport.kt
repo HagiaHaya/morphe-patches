@@ -7,20 +7,21 @@
 
 package app.hagiahaya.patches.shared.gms
 
-import app.morphe.patcher.StringComparisonType
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.resourcePatch
 import app.hagiahaya.patches.shared.gms.Constants.ACTIONS
 import app.hagiahaya.patches.shared.gms.Constants.AUTHORITIES
 import app.hagiahaya.patches.shared.gms.Constants.CREDENTIAL_TYPES
 import app.hagiahaya.patches.shared.gms.Constants.PERMISSIONS
+import app.morphe.patcher.StringComparisonType
+import app.morphe.patcher.string
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByStrings
+import app.morphe.patcher.patch.replaceStrings
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -28,7 +29,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
 /**
  * Vendor group of MicroG-RE, the GmsCore that Morphe patched apps use.
@@ -54,7 +54,7 @@ private const val RECEIVE_BOOT_COMPLETED_PERMISSION = "android.permission.RECEIV
  * Google sign-in is set up for it only, so GmsCore presents it to Google
  * in place of the one of the patched app.
  */
-internal fun gmsCoreSupportResourcePatch(packageName: String, originalSignature: String) = resourcePatch {
+internal fun gmsCoreSupportResourcePatch(packageName: String, originalSignature: String) = patch {
     execute {
         document("AndroidManifest.xml").use { document ->
             val application = document.getElementsByTagName("application").item(0)
@@ -121,7 +121,7 @@ internal fun gmsCoreSupportResourcePatch(packageName: String, originalSignature:
 /**
  * Makes the Google Play services library of the app use GmsCore instead of Google Play services.
  */
-internal fun BytecodePatchContext.useGmsCore() {
+internal fun useGmsCore() {
     // GmsCore is not signed by Google, so report it as available. Matched before
     // replacing the package name of Google Play services, which the method uses.
     val googlePlayServicesAvailabilityMethod = listOf(
@@ -141,10 +141,10 @@ internal fun BytecodePatchContext.useGmsCore() {
     // Use GmsCore instead of Google Play services.
     val exactStrings = setOf("com.google", "com.google.android.gms") +
             PERMISSIONS + ACTIONS + AUTHORITIES + CREDENTIAL_TYPES
-    val classes = exactStrings.flatMap { classDefByStrings(it) } +
-            classDefByStrings("content://", StringComparisonType.STARTS_WITH)
 
-    replaceStrings(classes.distinctBy { it.type }.map { it.type }) { string ->
+    replaceStrings(
+        exactStrings.map { string(it) } + string("content://", StringComparisonType.STARTS_WITH)
+    ) { _, _, string ->
         when {
             string in exactStrings -> string.toGmsCore()
             // Content URIs of Google Play services providers.
@@ -169,7 +169,7 @@ private const val ANDROID_CERT_HEADER = "X-Android-Cert"
  *
  * @param originalSignature SHA-1 of the certificate the original app is signed with.
  */
-internal fun BytecodePatchContext.spoofFirebaseCertificate(originalSignature: String) {
+internal fun spoofFirebaseCertificate(originalSignature: String) {
     // Firebase sends the hash in uppercase hexadecimal digits.
     val certificateHash = originalSignature.uppercase()
 
@@ -243,47 +243,10 @@ private fun Instruction.argumentRegisters(): List<Int> = when (this) {
  * @param extensionClass Extension class with resetPushRegistration(ContentProvider),
  * which deletes the registration.
  */
-internal fun BytecodePatchContext.resetPushRegistration(extensionClass: String) {
+internal fun resetPushRegistration(extensionClass: String) {
     FirebaseInitProviderOnCreateFingerprint.method.addInstruction(
         0,
         "invoke-static/range { p0 .. p0 }, $extensionClass->" +
                 "resetPushRegistration(Landroid/content/ContentProvider;)V"
     )
-}
-
-/**
- * Replaces the string constants of the classes, for which [transform] returns a replacement.
- */
-private fun BytecodePatchContext.replaceStrings(
-    classTypes: Iterable<String>,
-    transform: (String) -> String?,
-) {
-    classTypes.forEach { classType ->
-        mutableClassDefBy(classType).methods.forEach { method ->
-            val instructions = method.implementation?.instructions ?: return@forEach
-
-            // The count is read on every iteration, as aligning payloads after replacing
-            // an instruction with a longer one can add or remove nop instructions.
-            var index = -1
-            while (++index < instructions.size) {
-                val instruction = method.getInstruction(index)
-                if (instruction.opcode != Opcode.CONST_STRING && instruction.opcode != Opcode.CONST_STRING_JUMBO) {
-                    continue
-                }
-
-                val string = ((instruction as ReferenceInstruction).reference as StringReference).string
-                val replacement = transform(string) ?: continue
-
-                // The jumbo variant can reference any string, wherever it ends up in the dex file.
-                method.replaceInstruction(
-                    index,
-                    BuilderInstruction31c(
-                        Opcode.CONST_STRING_JUMBO,
-                        (instruction as OneRegisterInstruction).registerA,
-                        ImmutableStringReference(replacement),
-                    )
-                )
-            }
-        }
-    }
 }
