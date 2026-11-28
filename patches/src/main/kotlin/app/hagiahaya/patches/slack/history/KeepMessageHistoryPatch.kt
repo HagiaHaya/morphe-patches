@@ -14,11 +14,11 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.classDefByStrings
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
+import app.morphe.patcher.patch.resourceXml
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -45,13 +45,11 @@ private const val BINDER_SEARCH_DISTANCE = 10
 
 private val messageArchiveShortcutPatch = patch {
     execute {
-        document("res/values/colors.xml").use { document ->
-            document.documentElement.appendChild(
-                document.createElement("color").apply {
-                    setAttribute("name", SHORTCUT_BACKGROUND_COLOR)
-                    textContent = "#4A154B"
-                }
-            )
+        resourceXml("res/values/colors.xml").use { colors ->
+            colors.root.appendChild("color") {
+                setAttribute("name", SHORTCUT_BACKGROUND_COLOR)
+                text = "#4A154B"
+            }
         }
 
         /**
@@ -59,32 +57,25 @@ private val messageArchiveShortcutPatch = patch {
          * with an icon of Slack in white on the aubergine of the app icon.
          */
         fun addScreen(activity: String, id: String, label: String, slackIcon: String) {
-            document("AndroidManifest.xml").use { document ->
-                document.getElementsByTagName("application").item(0).appendChild(
-                    document.createElement("activity").apply {
-                        setAttribute("android:name", activity)
-                        setAttribute("android:label", "@string/$id")
-                        setAttribute("android:exported", "false")
-                    }
-                )
+            resourceXml("AndroidManifest.xml").use { manifest ->
+                manifest.root.children("application").single().appendChild("activity") {
+                    setAttribute("android:name", activity)
+                    setAttribute("android:label", "@string/$id")
+                    setAttribute("android:exported", "false")
+                }
             }
 
-            document("res/values/strings.xml").use { document ->
-                document.documentElement.appendChild(
-                    document.createElement("string").apply {
-                        setAttribute("name", id)
-                        textContent = label
-                    }
-                )
+            resourceXml("res/values/strings.xml").use { strings ->
+                strings.root.appendChild("string") {
+                    setAttribute("name", id)
+                    text = label
+                }
             }
 
             val icon = "${id}_shortcut"
             resourceFile("res/drawable/$slackIcon.xml").copyTo(resourceFile("res/drawable/${icon}_foreground.xml"), overwrite = true)
-            document("res/drawable/${icon}_foreground.xml").use { document ->
-                val paths = document.getElementsByTagName("path")
-                for (i in 0 until paths.length) {
-                    (paths.item(i) as org.w3c.dom.Element).setAttribute("android:fillColor", "#FFFFFF")
-                }
+            resourceXml("res/drawable/${icon}_foreground.xml").use { foreground ->
+                foreground.elements("path").forEach { it.setAttribute("android:fillColor", "#FFFFFF") }
             }
             resourceFile("res/drawable/$icon.xml").writeText(
                 """
@@ -99,22 +90,18 @@ private val messageArchiveShortcutPatch = patch {
             )
 
             // Long pressing the app icon offers the screen.
-            document("res/xml/shortcut.xml").use { document ->
-                document.documentElement.appendChild(
-                    document.createElement("shortcut").apply {
-                        setAttribute("android:shortcutId", id)
-                        setAttribute("android:enabled", "true")
-                        setAttribute("android:icon", "@drawable/$icon")
-                        setAttribute("android:shortcutShortLabel", "@string/$id")
-                        appendChild(
-                            document.createElement("intent").apply {
-                                setAttribute("android:action", "android.intent.action.VIEW")
-                                setAttribute("android:targetPackage", packageMetadata.packageName)
-                                setAttribute("android:targetClass", activity)
-                            }
-                        )
+            resourceXml("res/xml/shortcut.xml").use { shortcuts ->
+                shortcuts.root.appendChild("shortcut") {
+                    setAttribute("android:shortcutId", id)
+                    setAttribute("android:enabled", "true")
+                    setAttribute("android:icon", "@drawable/$icon")
+                    setAttribute("android:shortcutShortLabel", "@string/$id")
+                    appendChild("intent") {
+                        setAttribute("android:action", "android.intent.action.VIEW")
+                        setAttribute("android:targetPackage", packageMetadata.packageName)
+                        setAttribute("android:targetClass", activity)
                     }
-                )
+                }
             }
         }
 
