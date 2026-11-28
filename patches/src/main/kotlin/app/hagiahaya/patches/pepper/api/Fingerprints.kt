@@ -13,6 +13,15 @@ internal object RealCallExecuteFingerprint : Fingerprint(
 )
 
 /**
+ * `RealCall(client, originalRequest, forWebSocket)`. Not unique across the whole app, so always
+ * match it within the class [RealCallExecuteFingerprint] already found, with [match].
+ */
+internal object RealCallConstructorFingerprint : Fingerprint(
+    name = "<init>",
+    parameters = listOf("L", "L", "Z"),
+)
+
+/**
  * Constructor kotlinx.serialization creates the responses of the REST API with:
  * `ApiSuccessRepresentation(seenFields, data, additionalData, messages, marker)`.
  */
