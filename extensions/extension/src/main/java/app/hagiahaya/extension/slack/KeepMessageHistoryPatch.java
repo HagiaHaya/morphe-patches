@@ -290,14 +290,15 @@ public final class KeepMessageHistoryPatch {
      */
     public static void onMessageDeleted(String channelId, String ts) {
         try {
+            MessageArchive archive = archive();
+            if (archive == null || channelId == null || ts == null) {
+                return;
+            }
             // The message logger kept the message, marked as deleted.
             if (MessageLoggerPatch.isLoggedAsDeleted(channelId, ts)) {
                 return;
             }
-            MessageArchive archive = archive();
-            if (archive != null && channelId != null && ts != null) {
-                archive.delete(channelId, ts);
-            }
+            archive.delete(channelId, ts);
         } catch (Exception ex) {
             Logger.printException(() -> "Failed to delete an archived message", ex);
         }
