@@ -1,5 +1,6 @@
 package app.hagiahaya.patches.pepper.tracking
 
+import app.hagiahaya.patches.pepper.api.RealCallConstructorFingerprint
 import app.hagiahaya.patches.pepper.api.RealCallExecuteFingerprint
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
@@ -9,15 +10,11 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
+import app.morphe.patcher.patch.resourceXml
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/BlockTrackingPatch;"
 
@@ -42,8 +39,8 @@ private val SDK_PROVIDERS = listOf(
 
 private val blockTrackingResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            val application = document.getElementsByTagName("application").item(0)
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            val application = manifest.root.children("application").single()
             mapOf(
                 // Unlike firebase_analytics_collection_enabled, which the app turns on after consent,
                 // this cannot be undone while the app runs.
@@ -51,12 +48,10 @@ private val blockTrackingResourcePatch = patch {
                 "com.facebook.sdk.AutoLogAppEventsEnabled" to "false",
                 "com.facebook.sdk.AdvertiserIDCollectionEnabled" to "false",
             ).forEach { (name, value) ->
-                application.appendChild(
-                    document.createElement("meta-data").apply {
-                        setAttribute("android:name", name)
-                        setAttribute("android:value", value)
-                    }
-                )
+                application.appendChild("meta-data") {
+                    setAttribute("android:name", name)
+                    setAttribute("android:value", value)
+                }
             }
         }
     }
@@ -84,19 +79,12 @@ val blockTrackingPatch = patch(
         // Cancel the calls of OkHttp to the analytics of Pepper when they start, so they fail without
         // connecting. Both execute() and enqueue() first check "Already Executed".
         RealCallExecuteFingerprint.classDef.let { realCallClass ->
-            val constructor = realCallClass.methods.single {
-                it.name == "<init>" && it.parameterTypes.size == 3 && it.parameterTypes[2] == "Z"
-            }
+            val constructor = RealCallConstructorFingerprint.match(realCallClass).method
             val requestType = constructor.parameterTypes[1].toString()
             val requestField = realCallClass.fields.single { it.type == requestType }
 
-            realCallClass.methods.filter { method ->
-                method.name != "<init>" && method.instructions.any {
-                    it.opcode == Opcode.CONST_STRING &&
-                        ((it as ReferenceInstruction).reference as StringReference).string == "Already Executed"
-                }
-            }.also { check(it.size == 2) { "Expected execute() and enqueue() of RealCall" } }.forEach { start ->
-                start.addInstructions(
+            RealCallStartFingerprint.matchAll(realCallClass, 2..2).forEach { match ->
+                match.method.addInstructions(
                     0,
                     """
                         iget-object v0, p0, ${realCallClass.type}->${requestField.name}:$requestType
@@ -139,13 +127,10 @@ val blockTrackingPatch = patch(
         }
 
         // Send nothing to Iterable.
-        IterableApiUrlFingerprint.method.apply {
-            val index = instructions.indexOfFirst {
-                it.opcode == Opcode.CONST_STRING &&
-                    ((it as ReferenceInstruction).reference as StringReference).string == "https://api.iterable.com/api/"
-            }
-            val register = getInstruction<OneRegisterInstruction>(index).registerA
-            replaceInstruction(index, "const-string v$register, \"https://127.0.0.1:1/api/\"")
+        IterableApiUrlFingerprint.let {
+            val index = it.instructionMatches.first().index
+            val register = it.method.getInstruction<OneRegisterInstruction>(index).registerA
+            it.method.replaceInstruction(index, "const-string v$register, \"https://127.0.0.1:1/api/\"")
         }
 
         // Optionally send a random device ID.

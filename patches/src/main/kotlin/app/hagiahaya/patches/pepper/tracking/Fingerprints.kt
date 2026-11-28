@@ -1,6 +1,7 @@
 package app.hagiahaya.patches.pepper.tracking
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.string
 
 /**
  * Derives the device ID, which the app sends with each request and registers the device with:
@@ -9,7 +10,10 @@ import app.morphe.patcher.Fingerprint
 internal object DeviceIdFingerprint : Fingerprint(
     returnType = "Ljava/lang/String;",
     parameters = listOf("Landroid/content/ContentResolver;"),
-    strings = listOf("android_id", "MD5"),
+    filters = listOf(
+        string("android_id"),
+        string("MD5"),
+    ),
 )
 
 /**
@@ -24,5 +28,15 @@ internal object WorkerResultSuccessToStringFingerprint : Fingerprint(
  * Sets the address of the Iterable API, which sends marketing events and messages.
  */
 internal object IterableApiUrlFingerprint : Fingerprint(
-    strings = listOf("https://api.iterable.com/api/"),
+    filters = listOf(string("https://api.iterable.com/api/")),
+)
+
+/**
+ * `RealCall.execute()` and `RealCall.enqueue(Callback)`, which both check "Already Executed"
+ * before starting the call, in the class [app.hagiahaya.patches.pepper.api.RealCallExecuteFingerprint]
+ * already found. Not unique across the whole app, so always match it within that class, with
+ * [matchAll].
+ */
+internal object RealCallStartFingerprint : Fingerprint(
+    strings = listOf("Already Executed"),
 )
