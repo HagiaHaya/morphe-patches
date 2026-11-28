@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import app.hagiahaya.extension.shared.Logger;
+import androidx.annotation.Nullable;
 
 /**
  * The messages others deleted and the earlier versions of edited messages, as the app saw them,
@@ -94,6 +95,7 @@ public final class MessageLog extends SQLiteOpenHelper {
     /**
      * @return The log, or null before the app is created.
      */
+    @Nullable
     public static synchronized MessageLog get() {
         return instance;
     }
@@ -170,6 +172,7 @@ public final class MessageLog extends SQLiteOpenHelper {
     /**
      * @return When the message was deleted, or null if it was not.
      */
+    @Nullable
     Long deletedAt(String channelId, String ts) {
         if (!isLogged(channelId, ts)) {
             return null;

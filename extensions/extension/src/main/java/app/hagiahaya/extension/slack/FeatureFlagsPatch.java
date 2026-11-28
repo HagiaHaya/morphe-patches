@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
+import androidx.annotation.Nullable;
 import slack.featureflag.FeatureFlagEnum;
 import slack.services.featureflag.store.FeatureFlagStoreImpl;
 
@@ -117,6 +118,7 @@ public final class FeatureFlagsPatch {
     /**
      * @return The override of a flag, or null if it has none.
      */
+    @Nullable
     public static Boolean getOverride(String key) {
         return overrides().get(key);
     }
@@ -124,7 +126,7 @@ public final class FeatureFlagsPatch {
     /**
      * @param value The value to override the flag with, or null to remove the override.
      */
-    public static void setOverride(String key, Boolean value) {
+    public static void setOverride(String key, @Nullable Boolean value) {
         SharedPreferences preferences = preferences();
         if (preferences == null) {
             return;

@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.hagiahaya.extension.shared.Logger;
+import androidx.annotation.Nullable;
 
 /**
  * Copies of the messages Slack has cached, kept in a database of their own.
@@ -90,6 +91,7 @@ final class MessageArchive extends SQLiteOpenHelper {
     /**
      * @return The archive, or null before the app is created.
      */
+    @Nullable
     static synchronized MessageArchive get() {
         return instance;
     }
@@ -292,6 +294,7 @@ final class MessageArchive extends SQLiteOpenHelper {
     /**
      * @return The JSON of a message, or null if it is not archived.
      */
+    @Nullable
     String message(String channelId, String ts) {
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT json FROM message WHERE channel_id = ? AND ts = ?", new String[]{channelId, ts})) {

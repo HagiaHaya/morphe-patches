@@ -20,6 +20,7 @@ import java.util.Set;
 
 import io.reactivex.rxjava3.functions.Function;
 import app.hagiahaya.extension.shared.Logger;
+import androidx.annotation.Nullable;
 import slack.api.response.ResponseMetadata;
 import slack.commons.json.JsonInflater;
 import slack.model.Message;
@@ -410,6 +411,7 @@ public final class KeepMessageHistoryPatch {
      *
      * @return The page, or null to send the request.
      */
+    @Nullable
     public static MsgHistory getArchivedHistory(JsonInflater inflater, ConversationRequest request) {
         try {
             String cursor = request.cursor;

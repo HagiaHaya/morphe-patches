@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
+import androidx.annotation.Nullable;
 import slack.model.Member;
 
 /**
@@ -53,6 +54,7 @@ public final class NicknamesPatch {
      * @return The nickname of the member, which Slack shows instead of the main name,
      * keeping the main name as the secondary one, or null if the member has none.
      */
+    @Nullable
     public static String getNickname(Member member) {
         try {
             if (member == null || !Settings.isEnabled(Settings.NICKNAMES)) {
@@ -76,7 +78,7 @@ public final class NicknamesPatch {
     /**
      * @param nickname The nickname, or null or empty to remove it.
      */
-    public static void setNickname(String userId, String nickname) {
+    public static void setNickname(String userId, @Nullable String nickname) {
         SharedPreferences preferences = preferences();
         if (preferences == null) {
             return;
