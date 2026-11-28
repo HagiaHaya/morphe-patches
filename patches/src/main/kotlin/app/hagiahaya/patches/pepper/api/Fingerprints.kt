@@ -2,6 +2,7 @@ package app.hagiahaya.patches.pepper.api
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
 
 /**
@@ -11,7 +12,9 @@ import com.android.tools.smali.dexlib2.Opcode
 internal object RealCallExecuteFingerprint : Fingerprint(
     name = "execute",
     parameters = listOf(),
-    strings = listOf("Already Executed"),
+    filters = listOf(
+        string("Already Executed"),
+    ),
 )
 
 /**
@@ -68,5 +71,6 @@ internal object ResponseConstructorFingerprint : Fingerprint(
 internal object ApiSuccessDeserializationConstructorFingerprint : Fingerprint(
     definingClass = "Lcom/pepper/network/apirepresentation/ApiSuccessRepresentation;",
     name = "<init>",
-    custom = { method, _ -> method.parameterTypes.firstOrNull() == "I" },
+    // The seen fields, the data, the additional data, the messages and the serialization marker.
+    parameters = listOf("I", "Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/util/List;", "L"),
 )

@@ -2,11 +2,9 @@ package app.hagiahaya.patches.pepper.ad
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
-import app.morphe.patcher.anyInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
-import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 
 /**
@@ -23,7 +21,6 @@ import com.android.tools.smali.dexlib2.Opcode
  * ```
  */
 internal object AreAdsEnabledFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "Ljava/lang/Object;",
     // The coroutine continuation.
     parameters = listOf("L"),
@@ -33,10 +30,7 @@ internal object AreAdsEnabledFingerprint : Fingerprint(
         // Default value of getOrDefault().
         fieldAccess(smali = "Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;"),
         // !isAdFree
-        anyInstruction(
-            opcode(Opcode.XOR_INT_2ADDR),
-            opcode(Opcode.XOR_INT_LIT8),
-        ),
+        opcode(Opcode.XOR_INT_2ADDR),
         methodCall(
             smali = "Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;",
             location = MatchAfterImmediately()

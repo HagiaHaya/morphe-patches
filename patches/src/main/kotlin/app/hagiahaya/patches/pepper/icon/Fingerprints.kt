@@ -2,6 +2,7 @@ package app.hagiahaya.patches.pepper.icon
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.string
 
 /**
  * Launcher icon an app icon switches to. Its name is kept, because it is parcelable.
@@ -25,12 +26,13 @@ internal const val MANIFEST_ALIAS_ID_CLASS = "Lcom/pepper/presentation/customapp
  * ```
  */
 internal object CustomAppIconListFingerprint : Fingerprint(
-    strings = listOf("custom_app_icon_tier3_tight"),
     filters = listOf(
         // CustomAppIcon(resIcon, nameRes, manifestAliasId, minTierLevel, analyticsName, isEventThemingAppIcon)
         methodCall(
             name = "<init>",
             parameters = listOf("I", "I", MANIFEST_ALIAS_ID_CLASS, "L", "Ljava/lang/String;", "Z"),
         ),
+        // The analytics name of one of the icons of the list.
+        string("custom_app_icon_tier3_tight"),
     ),
 )

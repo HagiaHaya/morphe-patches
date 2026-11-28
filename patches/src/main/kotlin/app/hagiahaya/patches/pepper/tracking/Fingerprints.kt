@@ -21,7 +21,9 @@ internal object DeviceIdFingerprint : Fingerprint(
  */
 internal object WorkerResultSuccessToStringFingerprint : Fingerprint(
     name = "toString",
-    strings = listOf("Success {mOutputData="),
+    filters = listOf(
+        string("Success {mOutputData="),
+    ),
 )
 
 /**
@@ -38,7 +40,9 @@ internal object IterableApiUrlFingerprint : Fingerprint(
  * [matchAll].
  */
 internal object RealCallStartFingerprint : Fingerprint(
-    strings = listOf("Already Executed"),
+    filters = listOf(
+        string("Already Executed"),
+    ),
 )
 
 /**

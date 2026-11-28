@@ -7,6 +7,7 @@ import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.string
 import app.morphe.patcher.util.addPatchInterface
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/api/PepperApi;"
@@ -38,7 +39,9 @@ internal val pepperApiPatch = patch {
         val urlMethod = Fingerprint(
             definingClass = builderType,
             parameters = listOf("Ljava/lang/String;"),
-            strings = listOf("wss:"),
+            filters = listOf(
+                string("wss:"),
+            ),
         ).method
 
         // Request.Builder.header(String, String), which removes the headers of the name before adding it,

@@ -30,7 +30,9 @@ internal object FlamedeerHeaderInterceptorFingerprint : Fingerprint(
 internal object ShowFlamedeerFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf("Landroid/app/Activity;", "J", "Z"),
-    strings = listOf("popMascotcardView() mascotImageUri is NULL!"),
+    filters = listOf(
+        string("popMascotcardView() mascotImageUri is NULL!"),
+    ),
 )
 
 /**
