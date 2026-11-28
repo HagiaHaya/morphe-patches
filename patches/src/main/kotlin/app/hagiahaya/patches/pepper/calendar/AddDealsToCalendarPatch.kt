@@ -2,7 +2,7 @@ package app.hagiahaya.patches.pepper.calendar
 
 import app.hagiahaya.patches.pepper.api.processApiResponseData
 import app.hagiahaya.patches.pepper.deal.addDealMenuItem
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.patch.patch
 
@@ -15,7 +15,7 @@ val addDealsToCalendarPatch = patch(
         "starts, or before it expires.",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     extendWith("extensions/extension.mpe")
 

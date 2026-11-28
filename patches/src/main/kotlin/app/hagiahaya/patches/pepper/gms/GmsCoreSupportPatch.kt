@@ -11,7 +11,7 @@ import app.hagiahaya.patches.pepper.gms.Constants.ACTIONS
 import app.hagiahaya.patches.pepper.gms.Constants.AUTHORITIES
 import app.hagiahaya.patches.pepper.gms.Constants.CREDENTIAL_TYPES
 import app.hagiahaya.patches.pepper.gms.Constants.PERMISSIONS
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.StringComparisonType
 import app.morphe.patcher.anyInstruction
@@ -20,6 +20,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.replaceStrings
 import app.morphe.patcher.patch.resourceXml
@@ -33,11 +34,34 @@ import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstructio
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 /**
- * SHA-1 of the certificate the original app is signed with.
+ * SHA-1 of the certificate each original app is signed with, by package name.
  * Google sign-in is set up for it only, so GmsCore presents it to Google in place of the one of the
  * patched app, and Firebase sends it to Google.
  */
-private const val ORIGINAL_SIGNATURE = "e72704b9a996f089948d827f1b826d109d7590d6"
+private val ORIGINAL_SIGNATURES = mapOf(
+    "com.tippingcanoe.pepperpl" to "e72704b9a996f089948d827f1b826d109d7590d6",
+    "com.tippingcanoe.peppernl" to "e72704b9a996f089948d827f1b826d109d7590d6",
+    "com.dealabs.apps.android" to "2c639ca18abfaf991d978d77ed3756b0c37adb7f",
+    "com.tippingcanoe.mydealz" to "cec6e01bc3d03d640852009bb7c1fd016c031055",
+    "com.tippingcanoe.hukd" to "95553d7a6618a34690472e2849d1abd3225f0c6e",
+    "com.chollometro" to "e72704b9a996f089948d827f1b826d109d7590d6",
+    "com.preisjaeger" to "1d027afbe0a56876c77cc318d372f40857a726a6",
+    "com.tippingcanoe.promodescuentos" to "e72704b9a996f089948d827f1b826d109d7590d6",
+    "com.pepperdeals" to "ebf99808ed715ba8407237bd70efd9bbc9990a85",
+    "se.pepperdeals" to "d1407369b1e70df0e73193f253bbacf35483963d",
+)
+
+/**
+ * Package name of the app being patched, which GmsCore presents to Google.
+ */
+private val originalPackageName get() = packageMetadata.packageName
+
+/**
+ * SHA-1 of the certificate of the app being patched.
+ */
+private val originalSignature
+    get() = ORIGINAL_SIGNATURES[originalPackageName]
+        ?: throw PatchException("No certificate known for $originalPackageName")
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/GmsCoreSupportPatch;"
 
@@ -79,8 +103,8 @@ private val gmsCoreSupportResourcePatch = patch {
 
             // GmsCore presents the original package name and signature to Google.
             mapOf(
-                "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_NAME" to COMPATIBILITY_PEPPER.packageName!!,
-                "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_SIGNATURE" to ORIGINAL_SIGNATURE,
+                "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_NAME" to originalPackageName,
+                "$GMS_CORE_PACKAGE_NAME.SPOOFED_PACKAGE_SIGNATURE" to originalSignature,
             ).forEach { (name, value) ->
                 application.appendChild("meta-data") {
                     setAttribute("android:name", name)
@@ -130,7 +154,7 @@ val gmsCoreSupportPatch = patch(
         "by using MicroG-RE instead of Google Play services.",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     dependsOn(gmsCoreSupportResourcePatch)
 
@@ -235,7 +259,7 @@ private val setRequestPropertyFilter = anyInstruction(
  */
 private fun spoofFirebaseCertificate() {
     // Firebase sends the hash in uppercase hexadecimal digits.
-    GetOriginalCertificateHashFingerprint.method.returnEarly(ORIGINAL_SIGNATURE.uppercase())
+    GetOriginalCertificateHashFingerprint.method.returnEarly(originalSignature.uppercase())
 
     var replacedCalls = 0
     AndroidCertHeaderFingerprint.matchAll().forEach { match ->

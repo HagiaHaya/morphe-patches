@@ -11,7 +11,21 @@ import java.util.Locale;
  */
 final class Links {
 
-    private static final String PEPPER_DOMAIN = "pepper.pl";
+    /**
+     * Websites of Pepper and of the other apps built from its code, one for each app.
+     */
+    private static final String[] PEPPER_DOMAINS = {
+            "pepper.pl",
+            "pepper.com",
+            "dealabs.com",
+            "mydealz.de",
+            "hotukdeals.com",
+            "chollometro.com",
+            "preisjaeger.at",
+            "promodescuentos.com",
+            "pepperdeals.com",
+            "pepperdeals.se",
+    };
 
     /**
      * Prefix of the query parameters used to track where a link was shared or opened from.
@@ -50,7 +64,12 @@ final class Links {
         }
 
         host = host.toLowerCase(Locale.ROOT);
-        return host.equals(PEPPER_DOMAIN) || host.endsWith("." + PEPPER_DOMAIN);
+        for (String domain : PEPPER_DOMAINS) {
+            if (host.equals(domain) || host.endsWith("." + domain)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Uri removeTrackingParameters(Uri uri) {

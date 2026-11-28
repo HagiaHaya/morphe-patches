@@ -2,7 +2,7 @@ package app.hagiahaya.patches.pepper.price
 
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
@@ -26,7 +26,7 @@ val showPriceWithShippingPatch = patch(
         "such as \"+ 9,99zł = 59,98zł\".",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     dependsOn(settingsPatch)
 

@@ -2,7 +2,7 @@ package app.hagiahaya.patches.pepper.comment
 
 import app.hagiahaya.patches.pepper.api.pepperApiPatch
 import app.hagiahaya.patches.pepper.deal.addDealMenuItem
-import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceXml
@@ -29,7 +29,7 @@ val searchCommentsPatch = patch(
         "and finds the ones with the words entered.",
     default = true
 ) {
-    compatibleWith(COMPATIBILITY_PEPPER)
+    compatibleWith(*COMPATIBILITY_PEPPER_SITES)
 
     dependsOn(pepperApiPatch, searchCommentsResourcePatch)
 

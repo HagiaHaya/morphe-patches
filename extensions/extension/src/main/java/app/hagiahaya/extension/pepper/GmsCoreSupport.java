@@ -38,14 +38,9 @@ import app.hagiahaya.extension.shared.Logger;
 final class GmsCoreSupport {
 
     /**
-     * Name of the app in English.
+     * Name of the app in the genitive case in Polish, for Pepper. Other names are used as they are.
      */
-    private static final String APP_NAME = "Pepper";
-
-    /**
-     * Name of the app in the genitive case in Polish.
-     */
-    private static final String APP_NAME_POLISH = "Peppera";
+    private static final String PEPPER_NAME_POLISH = "Peppera";
 
     private static final String GMS_CORE_PACKAGE_NAME = "app.revanced.android.gms";
 
@@ -255,6 +250,10 @@ final class GmsCoreSupport {
         // The dialog follows the language of the device.
         final boolean polish = "pl".equals(Locale.getDefault().getLanguage());
 
+        // Pepper and the other apps built from its code, each with the name of its website.
+        final String appName = activity.getApplicationInfo().loadLabel(activity.getPackageManager()).toString();
+        final String appNamePolish = "Pepper".equals(appName) ? PEPPER_NAME_POLISH : appName;
+
         // Use the dialog style of the device, which looks right with any theme of the activity.
         final boolean night = (activity.getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -272,20 +271,20 @@ final class GmsCoreSupport {
                 builder.setTitle(polish ? "Brak MicroG" : "MicroG is not installed")
                         .setMessage(polish
                                 ? "Logowanie przez Google i powiadomienia w tej zmodyfikowanej wersji "
-                                + APP_NAME_POLISH + " działają przez MicroG-RE, które nie jest zainstalowane."
+                                + appNamePolish + " działają przez MicroG-RE, które nie jest zainstalowane."
                                 : "Signing in with Google and notifications in this patched "
-                                + APP_NAME + " work through MicroG-RE, which is not installed.")
+                                + appName + " work through MicroG-RE, which is not installed.")
                         .setPositiveButton(polish ? "Pobierz" : "Download", (dialogInterface, which) ->
                                 open(activity, new Intent(Intent.ACTION_VIEW, Uri.parse(GMS_CORE_DOWNLOAD_URL))));
                 break;
             case BATTERY_OPTIMIZED:
                 builder.setTitle(polish ? "MicroG nie działa w tle" : "MicroG can't run in the background")
                         .setMessage(polish
-                                ? "Powiadomienia w tej zmodyfikowanej wersji " + APP_NAME_POLISH
+                                ? "Powiadomienia w tej zmodyfikowanej wersji " + appNamePolish
                                 + " przychodzą przez MicroG-RE. Android zatrzymuje je w tle, żeby oszczędzać "
                                 + "baterię, więc powiadomienia przychodzą z opóźnieniem albo wcale. "
                                 + "Pozwolić MicroG-RE działać w tle?"
-                                : "Notifications in this patched " + APP_NAME + " come through MicroG-RE. "
+                                : "Notifications in this patched " + appName + " come through MicroG-RE. "
                                 + "Android stops it in the background to save battery, so notifications "
                                 + "come late or not at all. Allow MicroG-RE to run in the background?")
                         .setPositiveButton(polish ? "Pozwól" : "Allow", (dialogInterface, which) ->
@@ -295,11 +294,11 @@ final class GmsCoreSupport {
             case NOT_RUNNING:
                 builder.setTitle(polish ? "MicroG nie działa" : "MicroG is not running")
                         .setMessage(polish
-                                ? "Powiadomienia w tej zmodyfikowanej wersji " + APP_NAME_POLISH
+                                ? "Powiadomienia w tej zmodyfikowanej wersji " + appNamePolish
                                 + " przychodzą przez MicroG-RE, którego telefon nie pozwala uruchomić. "
                                 + "W ustawieniach baterii lub uruchamiania aplikacji pozwól MicroG-RE "
                                 + "uruchamiać się automatycznie, przez inne aplikacje i działać w tle."
-                                : "Notifications in this patched " + APP_NAME + " come through MicroG-RE, "
+                                : "Notifications in this patched " + appName + " come through MicroG-RE, "
                                 + "which the phone does not let start. In the settings of the battery or of "
                                 + "app launch, allow MicroG-RE to start on its own, to be started by other apps "
                                 + "and to run in the background.")

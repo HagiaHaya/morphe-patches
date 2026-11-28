@@ -42,6 +42,40 @@ object Constants {
         )
     )
 
+    /**
+     * Pepper and the other deal community apps of Atolls (formerly Pepper.com Group), one build of the same
+     * code for each website. The Pepper patches find the code by fingerprints that do not depend on the
+     * website, and each of these apps patches with them, but only Pepper was used on a device.
+     */
+    val COMPATIBILITY_PEPPER_SITES = arrayOf(
+        COMPATIBILITY_PEPPER,
+        pepperSiteCompatibility("Pepper.com", "com.tippingcanoe.peppernl", "nl.pepper.com, the Netherlands"),
+        pepperSiteCompatibility("Dealabs", "com.dealabs.apps.android", "dealabs.com, France"),
+        pepperSiteCompatibility("mydealz", "com.tippingcanoe.mydealz", "mydealz.de, Germany"),
+        pepperSiteCompatibility("Hotukdeals", "com.tippingcanoe.hukd", "hotukdeals.com, the United Kingdom"),
+        pepperSiteCompatibility("Chollometro", "com.chollometro", "chollometro.com, Spain"),
+        pepperSiteCompatibility("Preisjäger", "com.preisjaeger", "preisjaeger.at, Austria"),
+        pepperSiteCompatibility("PromoDescuentos", "com.tippingcanoe.promodescuentos", "promodescuentos.com, Mexico"),
+        pepperSiteCompatibility("Pepper", "com.pepperdeals", "pepperdeals.com, the United States"),
+        pepperSiteCompatibility("Pepper", "se.pepperdeals", "pepperdeals.se, Sweden"),
+    )
+
+    private fun pepperSiteCompatibility(name: String, packageName: String, website: String) = Compatibility(
+        name = name, // App name as it appears in the Android launcher.
+        packageName = packageName,
+        description = "Deals community of $website.",
+        // APKPure distributes it as a split XAPK.
+        apkFileType = ApkFileType.XAPK,
+        targets = listOf(
+            // Same version as the one of Pepper the patches were verified against. Every patch that
+            // supports the app applies to it, but the patched app was not tried on a device.
+            AppTarget(
+                version = "8.22.05",
+                isExperimental = true
+            )
+        )
+    )
+
     val COMPATIBILITY_SLACK = Compatibility(
         name = "Slack", // App name as it appears in the Android launcher.
         packageName = "com.Slack",
