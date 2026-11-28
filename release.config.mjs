@@ -17,7 +17,7 @@ const presetConfig = {
 const appNames = (() => {
   try {
     const constants = readFileSync(
-      new URL("patches/src/main/kotlin/app/template/patches/shared/Constants.kt", import.meta.url),
+      new URL("patches/src/main/kotlin/app/hagiahaya/patches/shared/Constants.kt", import.meta.url),
       "utf8",
     );
     return [...constants.matchAll(/Compatibility\(\s*name\s*=\s*"([^"]+)"/g)].map((match) => match[1]);
@@ -83,6 +83,7 @@ export default {
           downloadUrlTemplate:
             "https://github.com/${owner}/${repo}/releases/download/v${version}/patches-${version}.mpp",
           signatureUrlTemplate: "",
+          publicKeyPath: "morphe-signing.pub",
         },
       },
     ],
@@ -100,7 +101,9 @@ export default {
     [
       "@semantic-release/git",
       {
-        assets: ["CHANGELOG.md", "gradle.properties", "patches-bundle.json", "patches-list.json", "README.md"],
+        // patches-bundle.json is committed after the release is published, see successCmd below,
+        // so Morphe Manager never sees a version whose patches file is not downloadable yet.
+        assets: ["CHANGELOG.md", "gradle.properties", "patches-list.json", "README.md", "PATCHES.md"],
         message: "chore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}",
       },
     ],
@@ -109,6 +112,16 @@ export default {
       {
         assets: [{ path: "patches/build/libs/patches-!(*sources*|*javadoc*).mpp?(.asc)" }],
         successComment: false,
+      },
+    ],
+    [
+      "@semantic-release/exec",
+      {
+        successCmd:
+          "git add patches-bundle.json" +
+          ' && git commit -m "chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]"' +
+          " && git pull --rebase --autostash origin ${branch.name}" +
+          " && git push origin HEAD:${branch.name}",
       },
     ],
     [

@@ -3,7 +3,7 @@ extension {
 }
 
 android {
-    namespace = "app.template.extension"
+    namespace = "app.hagiahaya.extension"
 
     defaultConfig {
         // The extension only runs inside the patched apps, so it needs the lowest minSdk of their
@@ -14,4 +14,6 @@ android {
 
 dependencies {
     compileOnly(project(":extensions:extension:stub"))
+    // @Nullable, which is not kept at runtime.
+    compileOnly(libs.annotation)
 }
