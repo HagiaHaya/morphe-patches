@@ -1,6 +1,12 @@
-package app.hagiahaya.extension.shared;
+/*
+ * Based on the GmsCore support patch of Morphe Patches, changed for Happy Color.
+ * https://github.com/MorpheApp/morphe-patches
+ *
+ * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
+ */
 
-import android.Manifest;
+package app.hagiahaya.extension.happycolor;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.job.JobInfo;
@@ -14,21 +20,32 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.net.Uri;
-import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+
 import androidx.annotation.Nullable;
 
 import java.io.File;
-import java.net.URLConnection;
 import java.util.Locale;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
- * Asks to install MicroG-RE, which the GmsCore support patches make apps use
- * instead of Google Play services, and to let it run in the background,
+ * Asks to install MicroG-RE, which the GmsCore support patch makes Happy Color use instead of
+ * Google Play services, and to let it run in the background,
  * and keeps it connected for the push notifications of the app.
  */
-public final class GmsCoreSupport {
+final class GmsCoreSupport {
+
+    /**
+     * Name of the app in English.
+     */
+    private static final String APP_NAME = "Happy Color";
+
+    /**
+     * Name of the app in the genitive case in Polish.
+     */
+    private static final String APP_NAME_POLISH = "Happy Color";
 
     private static final String GMS_CORE_PACKAGE_NAME = "app.revanced.android.gms";
 
@@ -74,11 +91,6 @@ public final class GmsCoreSupport {
     private static final String BACKGROUND_CHECK_DISABLED_KEY = "background_check_disabled";
 
     /**
-     * If the user chose not to be asked again to let GmsCore access the location.
-     */
-    private static final String LOCATION_CHECK_DISABLED_KEY = "location_check_disabled";
-
-    /**
      * Prefix of the files in which Firebase keeps the installation, the ID the push token is issued for.
      */
     private static final String FIREBASE_INSTALLATION_FILE_PREFIX = "PersistedInstallation.";
@@ -87,11 +99,6 @@ public final class GmsCoreSupport {
      * Preferences in which Firebase caches the push token.
      */
     private static final String FIREBASE_MESSAGING_PREFERENCES_NAME = "com.google.android.gms.appid";
-
-    /**
-     * Header in which Firebase sends the SHA-1 of the certificate of the app to Google.
-     */
-    private static final String ANDROID_CERT_HEADER = "X-Android-Cert";
 
     /**
      * How long to wait for GmsCore to be exempt from battery optimization, after asking for it.
@@ -109,82 +116,32 @@ public final class GmsCoreSupport {
     }
 
     /**
-     * Shows a dialog that asks to install GmsCore, if it is missing, or to let it run in the background,
-     * if Android may stop it. Notifications come through GmsCore, and stop when it does not run.
-     *
-     * @param appName       Name of the app in English, such as "Wykop".
-     * @param appNamePolish Name of the app in the genitive case in Polish, such as "Wykopu".
+     * Shows a dialog that asks to install GmsCore, if it is missing, or to let
+     * it run in the background, if Android may stop it. Notifications come through GmsCore, and stop
+     * when it does not run.
      */
-    public static void checkGmsCore(Activity activity, String appName, String appNamePolish) {
-        checkGmsCore(activity, appName, appNamePolish, false);
-    }
-
-    /**
-     * Like {@link #checkGmsCore(Activity, String, String)}, and for an app that gets the location
-     * through GmsCore, first asks to let GmsCore access the location, if it can not.
-     *
-     * @param usesLocation If the app gets the location through GmsCore.
-     */
-    public static void checkGmsCore(Activity activity, String appName, String appNamePolish, boolean usesLocation) {
+    static void checkGmsCore(Activity activity) {
         if (checked) return;
         checked = true;
 
         // Reaching the content provider of GmsCore may have to start it first.
         new Thread(() -> {
             try {
-                Problem problem = findProblem(activity, usesLocation);
+                Problem problem = findProblem(activity);
                 if (problem != Problem.NOT_INSTALLED) {
                     scheduleConnectionJob(activity.getApplicationContext());
                 }
-                // The location is checked before whether GmsCore can run, so it may as well connect.
-                if (problem == null || problem == Problem.NO_LOCATION_ACCESS) {
+                if (problem == null) {
                     connectGmsCore(activity);
                 }
                 if (problem != null) {
                     // Show the dialog once the activity is created.
-                    activity.runOnUiThread(() -> showDialog(activity, problem, appName, appNamePolish));
+                    activity.runOnUiThread(() -> showDialog(activity, problem));
                 }
             } catch (Exception ex) {
                 Logger.printException(() -> "checkGmsCore failure", ex);
             }
         }).start();
-    }
-
-    /**
-     * Injection point. Replaces setRequestProperty(String, String) of a URL connection in the methods
-     * of Firebase that send the certificate of the app.
-     */
-    public static void setRequestProperty(URLConnection connection, String name, @Nullable String value) {
-        connection.setRequestProperty(name, spoofCertificate(name, value));
-    }
-
-    /**
-     * Injection point. Replaces addRequestProperty(String, String) of a URL connection in the methods
-     * of Firebase that send the certificate of the app.
-     */
-    public static void addRequestProperty(URLConnection connection, String name, @Nullable String value) {
-        connection.addRequestProperty(name, spoofCertificate(name, value));
-    }
-
-    /**
-     * @return The SHA-1 of the certificate of the original app as the value of the certificate header,
-     * so Google accepts the requests of the patched app, and the value as it is for any other header.
-     */
-    @Nullable
-    private static String spoofCertificate(String name, @Nullable String value) {
-        if (!ANDROID_CERT_HEADER.equals(name)) return value;
-
-        String originalCertificateHash = getOriginalCertificateHash();
-        return originalCertificateHash != null ? originalCertificateHash : value;
-    }
-
-    /**
-     * The GmsCore support patch makes this return the SHA-1 of the certificate of the original app,
-     * in uppercase hexadecimal digits as Firebase sends it.
-     */
-    @Nullable
-    private static String getOriginalCertificateHash() {
-        return null;
     }
 
     /**
@@ -211,10 +168,14 @@ public final class GmsCoreSupport {
     private static void scheduleConnectionJob(Context context) {
         try {
             JobScheduler jobScheduler = context.getSystemService(JobScheduler.class);
-            if (jobScheduler.getPendingJob(CONNECTION_JOB_ID) != null) return;
+            ComponentName service = new ComponentName(context, GmsCoreConnectionJob.class);
 
-            jobScheduler.schedule(new JobInfo.Builder(CONNECTION_JOB_ID,
-                    new ComponentName(context, GmsCoreConnectionJob.class))
+            // A job that an earlier version of the patches scheduled can name a class of the job that
+            // the extension no longer has, and never runs, so it is scheduled again, which replaces it.
+            JobInfo pendingJob = jobScheduler.getPendingJob(CONNECTION_JOB_ID);
+            if (pendingJob != null && service.equals(pendingJob.getService())) return;
+
+            jobScheduler.schedule(new JobInfo.Builder(CONNECTION_JOB_ID, service)
                     .setPeriodic(CONNECTION_JOB_INTERVAL_MS)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
@@ -250,13 +211,12 @@ public final class GmsCoreSupport {
 
     private enum Problem {
         NOT_INSTALLED,
-        NO_LOCATION_ACCESS,
         BATTERY_OPTIMIZED,
         NOT_RUNNING,
     }
 
     @Nullable
-    private static Problem findProblem(Context context, boolean usesLocation) {
+    private static Problem findProblem(Context context) {
         try {
             context.getPackageManager().getPackageInfo(GMS_CORE_PACKAGE_NAME, 0);
         } catch (PackageManager.NameNotFoundException ex) {
@@ -265,14 +225,6 @@ public final class GmsCoreSupport {
         }
 
         SharedPreferences preferences = getPreferences(context);
-
-        // GmsCore gets the location for an app only with all of these permissions. It asks for the missing
-        // ones itself from the background, where Android may not show the request, and waits for the answer.
-        if (usesLocation && !preferences.getBoolean(LOCATION_CHECK_DISABLED_KEY, false)
-                && !hasLocationAccess(context)) {
-            Logger.printInfo(() -> "GmsCore can not access the location");
-            return Problem.NO_LOCATION_ACCESS;
-        }
 
         if (preferences.getBoolean(BACKGROUND_CHECK_DISABLED_KEY, false)) {
             return null;
@@ -297,22 +249,7 @@ public final class GmsCoreSupport {
         return null;
     }
 
-    private static boolean hasLocationAccess(Context context) {
-        String[] permissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                ? new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION}
-                : new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION};
-
-        PackageManager packageManager = context.getPackageManager();
-        for (String permission : permissions) {
-            if (packageManager.checkPermission(permission, GMS_CORE_PACKAGE_NAME) != PackageManager.PERMISSION_GRANTED) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static void showDialog(Activity activity, Problem problem, String appName, String appNamePolish) {
+    private static void showDialog(Activity activity, Problem problem) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
 
         // The dialog follows the language of the device.
@@ -335,34 +272,20 @@ public final class GmsCoreSupport {
                 builder.setTitle(polish ? "Brak MicroG" : "MicroG is not installed")
                         .setMessage(polish
                                 ? "Logowanie przez Google i powiadomienia w tej zmodyfikowanej wersji "
-                                + appNamePolish + " działają przez MicroG-RE, które nie jest zainstalowane."
+                                + APP_NAME_POLISH + " działają przez MicroG-RE, które nie jest zainstalowane."
                                 : "Signing in with Google and notifications in this patched "
-                                + appName + " work through MicroG-RE, which is not installed.")
+                                + APP_NAME + " work through MicroG-RE, which is not installed.")
                         .setPositiveButton(polish ? "Pobierz" : "Download", (dialogInterface, which) ->
                                 open(activity, new Intent(Intent.ACTION_VIEW, Uri.parse(GMS_CORE_DOWNLOAD_URL))));
-                break;
-            case NO_LOCATION_ACCESS:
-                builder.setTitle(polish ? "MicroG nie ma dostępu do lokalizacji" : "MicroG can't access the location")
-                        .setMessage(polish
-                                ? "Lokalizację w tej zmodyfikowanej wersji " + appNamePolish
-                                + " ustala MicroG-RE, które nie ma do niej dostępu. W uprawnieniach MicroG-RE "
-                                + "zezwól na dostęp do lokalizacji zawsze i włącz dokładną lokalizację."
-                                : "The location in this patched " + appName + " comes from MicroG-RE, "
-                                + "which can't access it. In the permissions of MicroG-RE, allow access to "
-                                + "the location all the time and turn on precise location.")
-                        .setPositiveButton(polish ? "Otwórz ustawienia" : "Open settings", (dialogInterface, which) ->
-                                openGmsCoreSettings(activity))
-                        .setNeutralButton(polish ? "Nie pytaj ponownie" : "Don't ask again", (dialogInterface, which) ->
-                                getPreferences(activity).edit().putBoolean(LOCATION_CHECK_DISABLED_KEY, true).apply());
                 break;
             case BATTERY_OPTIMIZED:
                 builder.setTitle(polish ? "MicroG nie działa w tle" : "MicroG can't run in the background")
                         .setMessage(polish
-                                ? "Powiadomienia w tej zmodyfikowanej wersji " + appNamePolish
+                                ? "Powiadomienia w tej zmodyfikowanej wersji " + APP_NAME_POLISH
                                 + " przychodzą przez MicroG-RE. Android zatrzymuje je w tle, żeby oszczędzać "
                                 + "baterię, więc powiadomienia przychodzą z opóźnieniem albo wcale. "
                                 + "Pozwolić MicroG-RE działać w tle?"
-                                : "Notifications in this patched " + appName + " come through MicroG-RE. "
+                                : "Notifications in this patched " + APP_NAME + " come through MicroG-RE. "
                                 + "Android stops it in the background to save battery, so notifications "
                                 + "come late or not at all. Allow MicroG-RE to run in the background?")
                         .setPositiveButton(polish ? "Pozwól" : "Allow", (dialogInterface, which) ->
@@ -372,11 +295,11 @@ public final class GmsCoreSupport {
             case NOT_RUNNING:
                 builder.setTitle(polish ? "MicroG nie działa" : "MicroG is not running")
                         .setMessage(polish
-                                ? "Powiadomienia w tej zmodyfikowanej wersji " + appNamePolish
+                                ? "Powiadomienia w tej zmodyfikowanej wersji " + APP_NAME_POLISH
                                 + " przychodzą przez MicroG-RE, którego telefon nie pozwala uruchomić. "
                                 + "W ustawieniach baterii lub uruchamiania aplikacji pozwól MicroG-RE "
                                 + "uruchamiać się automatycznie, przez inne aplikacje i działać w tle."
-                                : "Notifications in this patched " + appName + " come through MicroG-RE, "
+                                : "Notifications in this patched " + APP_NAME + " come through MicroG-RE, "
                                 + "which the phone does not let start. In the settings of the battery or of "
                                 + "app launch, allow MicroG-RE to start on its own, to be started by other apps "
                                 + "and to run in the background.")
@@ -408,7 +331,7 @@ public final class GmsCoreSupport {
      *
      * @return If the registration was deleted now.
      */
-    public static boolean resetPushRegistration(Context context) {
+    static boolean resetPushRegistration(Context context) {
         try {
             SharedPreferences preferences = getPreferences(context);
             if (preferences.getBoolean(PUSH_REGISTRATION_RESET_KEY, false)) return false;
