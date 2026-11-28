@@ -3,21 +3,12 @@ package app.hagiahaya.patches.pepper.share
 import app.hagiahaya.patches.pepper.settings.addPatchedFeature
 import app.hagiahaya.patches.pepper.settings.settingsPatch
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
+import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
-import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
-import com.android.tools.smali.dexlib2.iface.MethodParameter
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.FieldReference
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import app.morphe.patcher.util.addFreeRegisters
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SanitizeSharingLinksPatch;"
-
-private const val SANITIZED_SHAREABLE_LINK_METHOD = "getSanitizedShareableLink"
 
 @Suppress("unused")
 val sanitizeSharingLinksPatch = patch(
@@ -37,45 +28,25 @@ val sanitizeSharingLinksPatch = patch(
 
         threadApiRepresentationClasses.forEach { threadApiRepresentationClass ->
             GetShareableLinkFingerprint(threadApiRepresentationClass).let {
-                val shareableLinkField = it.method.instructions
-                    .first { instruction -> instruction.opcode == Opcode.IGET_OBJECT }
-                    .let { instruction -> (instruction as ReferenceInstruction).reference as FieldReference }
+                val shareableLinkField = it.instructionMatches.first().fieldReference
 
-                // The getter only has the register holding "this", so add a method with
-                // registers to spare, that passes the canonical address of the thread on the
-                // website, such as https://www.pepper.pl/promocje/ocieplacz-na-twarz-1371572,
-                // and the redirecting link to the extension.
-                it.classDef.methods.add(
-                    ImmutableMethod(
-                        threadApiRepresentationClass,
-                        SANITIZED_SHAREABLE_LINK_METHOD,
-                        emptyList<MethodParameter>(),
-                        "Ljava/lang/String;",
-                        AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
-                        null,
-                        null,
-                        MutableMethodImplementation(3),
-                    ).toMutable().apply {
-                        addInstructions(
-                            0,
-                            """
-                                invoke-virtual { p0 }, $threadApiRepresentationClass->getDealUri()Ljava/lang/String;
-                                move-result-object v0
-                                iget-object v1, p0, $shareableLinkField
-                                invoke-static { v0, v1 }, $EXTENSION_CLASS->getThreadShareUrl(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-                                move-result-object v0
-                                return-object v0
-                            """
-                        )
-                    }
-                )
+                // The getter only has the register holding "this", so add free registers to pass
+                // the canonical address of the thread on the website, such as
+                // https://www.pepper.pl/promocje/ocieplacz-na-twarz-1371572, and the redirecting
+                // link to the extension, which returns the direct link to use instead.
+                val firstFreeRegister = it.method.implementation!!.registerCount
+                val secondFreeRegister = firstFreeRegister + 1
+                val (clonedMethod, addedInstructions) = it.method.addFreeRegisters(2)
 
-                it.method.addInstructions(
-                    0,
+                clonedMethod.addInstructions(
+                    addedInstructions,
                     """
-                        invoke-direct { p0 }, $threadApiRepresentationClass->$SANITIZED_SHAREABLE_LINK_METHOD()Ljava/lang/String;
-                        move-result-object p0
-                        return-object p0
+                        invoke-virtual { p0 }, $threadApiRepresentationClass->getDealUri()Ljava/lang/String;
+                        move-result-object v$firstFreeRegister
+                        iget-object v$secondFreeRegister, p0, $shareableLinkField
+                        invoke-static { v$firstFreeRegister, v$secondFreeRegister }, $EXTENSION_CLASS->getThreadShareUrl(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                        move-result-object v$firstFreeRegister
+                        return-object v$firstFreeRegister
                     """
                 )
             }

@@ -1,6 +1,8 @@
 package app.hagiahaya.patches.pepper.share
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.fieldAccess
+import com.android.tools.smali.dexlib2.Opcode
 
 /**
  * Threads are loaded from the REST API into these classes. Their names are kept,
@@ -23,4 +25,8 @@ internal class GetShareableLinkFingerprint(threadApiRepresentationClass: String)
     name = "getShareableLink",
     returnType = "Ljava/lang/String;",
     parameters = listOf(),
+    filters = listOf(
+        // The field the getter returns, which holds the tracked link.
+        fieldAccess(definingClass = "this", opcode = Opcode.IGET_OBJECT),
+    ),
 )
