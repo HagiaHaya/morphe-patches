@@ -14,12 +14,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
+import androidx.annotation.Nullable;
+
 import app.hagiahaya.extension.pepper.settings.Settings;
+import app.hagiahaya.extension.shared.Logger;
 
 import java.lang.ref.WeakReference;
 import java.util.Collections;
@@ -39,8 +41,6 @@ import java.util.Set;
  */
 @SuppressWarnings("unused")
 public final class CatchFlamedeerPatch {
-
-    private static final String TAG = "MorphePepper";
 
     private static final String PRIZE_ACTIVITY = "com.pepper.presentation.mascotcardprize.MascotcardPrizeActivity";
 
@@ -62,6 +62,7 @@ public final class CatchFlamedeerPatch {
      */
     private static final Set<Long> claimedPrizeIds = Collections.synchronizedSet(new HashSet<>());
 
+    @Nullable
     private static Context applicationContext;
 
     private static volatile WeakReference<Activity> resumedActivity = new WeakReference<>(null);
@@ -91,7 +92,7 @@ public final class CatchFlamedeerPatch {
             }
 
             @Override
-            public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+            public void onActivityCreated(Activity activity, @Nullable Bundle savedInstanceState) {
             }
 
             @Override
@@ -119,26 +120,26 @@ public final class CatchFlamedeerPatch {
      */
     public static void onFlamedeerFound(long prizeId) {
         try {
-            int mode = Settings.getFlamedeerMode();
-            Log.i(TAG, "Found a Flamedeer, prize " + prizeId);
+            final int mode = Settings.getFlamedeerMode();
+            Logger.printInfo(() -> "Found a Flamedeer, prize " + prizeId);
             if (mode == Settings.FLAMEDEER_MODE_OFF || applicationContext == null || !foundPrizeIds.add(prizeId)) {
                 return;
             }
 
             // Mark the prize before the app shows its Flamedeer, which this thread triggers next.
-            boolean catchNow = mode == Settings.FLAMEDEER_MODE_CATCH && resumedActivity.get() != null;
+            final boolean catchNow = mode == Settings.FLAMEDEER_MODE_CATCH && resumedActivity.get() != null;
             if (catchNow) {
                 claimedPrizeIds.add(prizeId);
             }
 
             mainThreadHandler.post(() -> {
-                Activity activity = resumedActivity.get();
+                final Activity activity = resumedActivity.get();
                 if (catchNow && activity != null && !activity.isFinishing()) {
                     try {
                         activity.startActivity(prizeIntent(activity, prizeId));
                         return;
                     } catch (Exception ex) {
-                        Log.e(TAG, "Failed to open the prize screen", ex);
+                        Logger.printException(() -> "Failed to open the prize screen", ex);
                     }
                 }
 
@@ -146,7 +147,7 @@ public final class CatchFlamedeerPatch {
                 showNotification(prizeId, activity != null);
             });
         } catch (Exception ex) {
-            Log.e(TAG, "onFlamedeerFound failure", ex);
+            Logger.printException(() -> "onFlamedeerFound failure", ex);
         }
     }
 
@@ -168,31 +169,35 @@ public final class CatchFlamedeerPatch {
      */
     public static void onPrizeScreenCreated(Activity prizeActivity) {
         try {
-            long prizeId = prizeActivity.getIntent().getLongExtra(EXTRA_PRIZE_ID, -1);
+            final long prizeId = prizeActivity.getIntent().getLongExtra(EXTRA_PRIZE_ID, -1);
             if (prizeId < 0) {
                 return;
             }
             claimedPrizeIds.add(prizeId);
 
-            NotificationManager notificationManager = prizeActivity.getSystemService(NotificationManager.class);
+            final NotificationManager notificationManager =
+                    prizeActivity.getSystemService(NotificationManager.class);
             notificationManager.cancel(NOTIFICATION_TAG, notificationId(prizeId));
 
             // The prize was opened from the notification, so remove the Flamedeer the app shows.
-            Activity activity = mascotActivity.get();
-            int viewId = resourceId(prizeActivity, "mascotcard_view", "id");
-            View flamedeer = activity == null || viewId == 0 ? null : activity.findViewById(viewId);
+            final Activity activity = mascotActivity.get();
+            final int viewId = resourceId(prizeActivity, "mascotcard_view", "id");
+            final View flamedeer = activity == null || viewId == 0 ? null : activity.findViewById(viewId);
             if (flamedeer != null && flamedeer.getParent() instanceof ViewGroup) {
                 ((ViewGroup) flamedeer.getParent()).removeView(flamedeer);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "onPrizeScreenCreated failure", ex);
+            Logger.printException(() -> "onPrizeScreenCreated failure", ex);
         }
     }
 
     private static void showNotification(long prizeId, boolean inForeground) {
-        Context context = applicationContext;
-        String title = text("Ognisty Renifer!", "A Flamedeer showed up!");
-        String message = text("Dotknij, aby go złapać.", "Tap to catch it.");
+        final Context context = applicationContext;
+        if (context == null) {
+            return;
+        }
+        final String title = text("Ognisty Renifer!", "A Flamedeer showed up!");
+        final String message = text("Dotknij, aby go złapać.", "Tap to catch it.");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -204,24 +209,24 @@ public final class CatchFlamedeerPatch {
             return;
         }
 
-        NotificationManager notificationManager = context.getSystemService(NotificationManager.class);
+        final NotificationManager notificationManager = context.getSystemService(NotificationManager.class);
         notificationManager.createNotificationChannel(new NotificationChannel(NOTIFICATION_CHANNEL_ID,
                 text("Ogniste Renifery", "Flamedeers"), NotificationManager.IMPORTANCE_HIGH));
 
-        PendingIntent contentIntent = PendingIntent.getActivity(context, notificationId(prizeId),
+        final PendingIntent contentIntent = PendingIntent.getActivity(context, notificationId(prizeId),
                 prizeIntent(context, prizeId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_ID)
+        final Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setContentIntent(contentIntent)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_EVENT);
 
-        int iconId = resourceId(context, "ic_android_notification_small", "drawable");
+        final int iconId = resourceId(context, "ic_android_notification_small", "drawable");
         builder.setSmallIcon(iconId != 0 ? iconId : context.getApplicationInfo().icon);
-        int colorId = resourceId(context, "static_graphic_accent_brand", "color");
+        final int colorId = resourceId(context, "static_graphic_accent_brand", "color");
         if (colorId != 0) {
             builder.setColor(context.getColor(colorId));
         }
