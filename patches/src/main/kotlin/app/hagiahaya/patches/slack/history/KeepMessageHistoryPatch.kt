@@ -13,12 +13,13 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefBy
-import app.morphe.patcher.patch.classDefByStrings
-import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.string
+import app.morphe.patcher.util.matchAllMethodIndicesForEach
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -26,7 +27,6 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/KeepMessageHistoryPatch;"
 
@@ -121,45 +121,45 @@ private fun hookCacheStatement(statement: CacheStatement, hookName: String) {
     val hookParameters = parameters.joinToString("") {
         if (it.startsWith("L") && !it.startsWith("Ljava/")) "Ljava/lang/Object;" else it
     }
+
+    // Every place the SQL of the statement is loaded, found across the whole app with a single
+    // string filter, instead of a hand search of candidate classes and their methods.
+    val sqlLoads = mutableListOf<Pair<MutableMethod, Int>>()
+    string(statement.sqlPrefix, StringComparisonType.STARTS_WITH).matchAllMethodIndicesForEach(
+        requireMatches = false
+    ) { sqlIndex -> sqlLoads.add(this to sqlIndex) }
+
     var hooked = 0
+    sqlLoads.groupBy({ it.first }, { it.second }).forEach { (method, sqlIndices) ->
+        // The lambda is created a few instructions before the SQL is loaded. This is a short,
+        // bounded scan for the one instruction matching a known constructor signature right
+        // before an already found instruction, not a search for code to patch: the method and
+        // the place to hook were already found above, by the SQL string.
+        val binderIndices = sqlIndices.map { sqlIndex ->
+            (sqlIndex - 1 downTo maxOf(0, sqlIndex - BINDER_SEARCH_DISTANCE)).firstOrNull { index ->
+                val instruction = method.getInstruction(index)
+                val constructor = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                (instruction.opcode == Opcode.INVOKE_DIRECT || instruction.opcode == Opcode.INVOKE_DIRECT_RANGE) &&
+                    constructor?.name == "<init>" &&
+                    constructor.parameterTypes.take(parameters.size).map(CharSequence::toString) == parameters
+            } ?: throw PatchException("Could not find the arguments of \"${statement.sqlPrefix}\" in $method")
+        }
 
-    classDefByStrings(statement.sqlPrefix, StringComparisonType.STARTS_WITH).forEach { classDef ->
-        mutableClassDefBy(classDef).methods.forEach { method ->
-            val instructions = method.implementation?.instructions?.toList() ?: return@forEach
-            val sqlIndices = instructions.indices.filter { index ->
-                val instruction = instructions[index]
-                (instruction.opcode == Opcode.CONST_STRING || instruction.opcode == Opcode.CONST_STRING_JUMBO) &&
-                    ((instruction as ReferenceInstruction).reference as StringReference).string
-                        .startsWith(statement.sqlPrefix)
-            }
-
-            // The lambda is created a few instructions before the SQL is loaded.
-            val binderIndices = sqlIndices.map { sqlIndex ->
-                (sqlIndex - 1 downTo maxOf(0, sqlIndex - BINDER_SEARCH_DISTANCE)).firstOrNull { index ->
-                    val instruction = instructions[index]
-                    val constructor = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                    (instruction.opcode == Opcode.INVOKE_DIRECT || instruction.opcode == Opcode.INVOKE_DIRECT_RANGE) &&
-                        constructor?.name == "<init>" &&
-                        constructor.parameterTypes.take(parameters.size).map(CharSequence::toString) == parameters
-                } ?: throw PatchException("Could not find the arguments of \"${statement.sqlPrefix}\" in $method")
-            }
-
-            // From the last, so the indices of the others stay valid.
-            binderIndices.distinct().sortedDescending().forEach { index ->
-                // The first register is the lambda being created.
-                val invoke = when (val binder = method.getInstruction(index)) {
-                    is RegisterRangeInstruction -> {
-                        val firstArgument = binder.startRegister + 1
-                        "invoke-static/range { v$firstArgument .. v${firstArgument + registerCount - 1} }"
-                    }
-                    is FiveRegisterInstruction -> listOf(binder.registerD, binder.registerE, binder.registerF, binder.registerG)
-                        .take(registerCount)
-                        .joinToString(prefix = "invoke-static { ", postfix = " }") { "v$it" }
-                    else -> throw PatchException("Unexpected binder of \"${statement.sqlPrefix}\" in $method")
+        // From the last, so the indices of the others stay valid.
+        binderIndices.distinct().sortedDescending().forEach { index ->
+            // The first register is the lambda being created.
+            val invoke = when (val binder = method.getInstruction(index)) {
+                is RegisterRangeInstruction -> {
+                    val firstArgument = binder.startRegister + 1
+                    "invoke-static/range { v$firstArgument .. v${firstArgument + registerCount - 1} }"
                 }
-                method.addInstruction(index, "$invoke, $EXTENSION_CLASS->$hookName($hookParameters)V")
-                hooked++
+                is FiveRegisterInstruction -> listOf(binder.registerD, binder.registerE, binder.registerF, binder.registerG)
+                    .take(registerCount)
+                    .joinToString(prefix = "invoke-static { ", postfix = " }") { "v$it" }
+                else -> throw PatchException("Unexpected binder of \"${statement.sqlPrefix}\" in $method")
             }
+            method.addInstruction(index, "$invoke, $EXTENSION_CLASS->$hookName($hookParameters)V")
+            hooked++
         }
     }
 
