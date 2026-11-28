@@ -6,9 +6,7 @@ import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/pepper/SpoofContributorLevelPatch;"
@@ -44,11 +42,11 @@ val spoofContributorLevelPatch = patch(
             // The warning is about the level earned.
             IsTierLevelAboutToBeLostFingerprint to "isTierLevelAboutToBeLost(Ljava/lang/Boolean;)Ljava/lang/Boolean;",
         ).forEach { (fingerprint, extensionMethod) ->
-            fingerprint.method.apply {
-                val returnIndex = instructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
-                val register = getInstruction<OneRegisterInstruction>(returnIndex).registerA
+            fingerprint.let {
+                val returnIndex = it.instructionMatches.first().index
+                val register = it.method.getInstruction<OneRegisterInstruction>(returnIndex).registerA
 
-                addInstructions(
+                it.method.addInstructions(
                     returnIndex,
                     """
                         invoke-static/range { v$register .. v$register }, $EXTENSION_CLASS->$extensionMethod

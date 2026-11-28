@@ -1,6 +1,9 @@
 package app.hagiahaya.patches.pepper.loyalty
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterLast
+import app.morphe.patcher.opcode
+import com.android.tools.smali.dexlib2.Opcode
 
 /**
  * Loyalty program of the signed in user, as loaded from the REST API. Its name is kept,
@@ -18,6 +21,8 @@ internal object GetCurrentTierLevelFingerprint : Fingerprint(
     name = "getCurrentTierLevel",
     returnType = "Ljava/lang/Integer;",
     parameters = listOf(),
+    // The last return-object instruction of the getter, to insert the call to the extension before it.
+    filters = listOf(opcode(Opcode.RETURN_OBJECT, MatchAfterLast())),
 )
 
 /**
@@ -29,6 +34,7 @@ internal object GetPointsToNextTierLevelFingerprint : Fingerprint(
     name = "getPointsToNextTierLevel",
     returnType = "Ljava/lang/Integer;",
     parameters = listOf(),
+    filters = listOf(opcode(Opcode.RETURN_OBJECT, MatchAfterLast())),
 )
 
 /**
@@ -40,4 +46,5 @@ internal object IsTierLevelAboutToBeLostFingerprint : Fingerprint(
     name = "isTierLevelAboutToBeLost",
     returnType = "Ljava/lang/Boolean;",
     parameters = listOf(),
+    filters = listOf(opcode(Opcode.RETURN_OBJECT, MatchAfterLast())),
 )
