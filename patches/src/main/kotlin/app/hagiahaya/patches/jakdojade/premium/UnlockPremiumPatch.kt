@@ -1,8 +1,8 @@
 package app.hagiahaya.patches.jakdojade.premium
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.returnEarly
 
 @Suppress("unused")
 val unlockPremiumPatch = patch(
@@ -16,13 +16,7 @@ val unlockPremiumPatch = patch(
 
     execute {
         listOf(PremiumActiveFingerprint, ForcedTestPremiumFingerprint).forEach { fingerprint ->
-            fingerprint.method.addInstructions(
-                0,
-                """
-                    const/4 v0, 0x1
-                    return v0
-                """
-            )
+            fingerprint.method.returnEarly(true)
         }
     }
 }

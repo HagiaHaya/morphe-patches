@@ -1,6 +1,7 @@
 package app.hagiahaya.patches.jakdojade.premium
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.string
 
 /**
  * The method of the premium manager that decides whether premium is active. It returns true when
@@ -11,7 +12,9 @@ import app.morphe.patcher.Fingerprint
 internal object PremiumActiveFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf(),
-    strings = listOf("force-premium"),
+    filters = listOf(
+        string("force-premium"),
+    ),
 )
 
 /**
@@ -24,5 +27,7 @@ internal object PremiumActiveFingerprint : Fingerprint(
 internal object ForcedTestPremiumFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf(),
-    strings = listOf("forcedTestPremium"),
+    filters = listOf(
+        string("forcedTestPremium"),
+    ),
 )
