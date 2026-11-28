@@ -5,17 +5,16 @@ import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.util.Log;
 
 import java.lang.ref.WeakReference;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Settings of the patches, changed on the screen added to the preferences of Slack.
  */
 @SuppressWarnings("unused")
 public final class Settings {
-
-    static final String TAG = "MorpheSlack";
 
     /**
      * Shared with the switch of Keep message history, which predates this screen.
@@ -52,7 +51,7 @@ public final class Settings {
             preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
             ((Application) appContext).registerActivityLifecycleCallbacks(new ActivityTracker());
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to load the settings", ex);
+            Logger.printException(() -> "Failed to load the settings", ex);
         }
     }
 

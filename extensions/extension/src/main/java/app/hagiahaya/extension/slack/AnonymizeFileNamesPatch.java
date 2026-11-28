@@ -33,7 +33,7 @@ public final class AnonymizeFileNamesPatch {
             name.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         }
 
-        int dot = fileName.lastIndexOf('.');
+        final int dot = fileName.lastIndexOf('.');
         if (dot > 0 && fileName.length() - dot - 1 <= MAX_EXTENSION_LENGTH) {
             String extension = fileName.substring(dot);
             if (extension.matches("\\.[A-Za-z0-9]+")) {

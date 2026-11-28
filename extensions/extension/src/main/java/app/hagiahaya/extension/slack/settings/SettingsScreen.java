@@ -10,7 +10,6 @@ import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -25,6 +24,8 @@ import android.widget.TextView;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * A screen of the settings of the patches, a list of rows built from framework views,
@@ -76,9 +77,9 @@ abstract class SettingsScreen extends Activity {
         setContentView(scrollView);
 
         // Dark system bar icons on the light theme.
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
     }
@@ -94,7 +95,7 @@ abstract class SettingsScreen extends Activity {
 
     Switch addSwitch(String key, String title, String summary) {
         Switch toggle = new Switch(this);
-        boolean enabled = Settings.isEnabled(key);
+        final boolean enabled = Settings.isEnabled(key);
         // Settings only change here, so the first value seen is the one the app runs with.
         runningValues.putIfAbsent(key, enabled);
         toggle.setChecked(enabled);
@@ -175,7 +176,7 @@ abstract class SettingsScreen extends Activity {
                 startActivity(Intent.makeRestartActivityTask(launchIntent.getComponent()));
             }
         } catch (Exception ex) {
-            Log.e(Settings.TAG, "Failed to restart", ex);
+            Logger.printException(() -> "Failed to restart", ex);
         }
         System.exit(0);
     }
@@ -188,7 +189,7 @@ abstract class SettingsScreen extends Activity {
             try {
                 startActivity(new Intent(this, screen));
             } catch (Exception ex) {
-                Log.e(Settings.TAG, "Failed to open " + screen.getName(), ex);
+                Logger.printException(() -> "Failed to open " + screen.getName(), ex);
             }
         });
     }

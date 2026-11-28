@@ -2,7 +2,6 @@ package app.hagiahaya.extension.slack;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -11,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
+import androidx.annotation.Nullable;
 import slack.featureflag.FeatureFlagEnum;
 import slack.services.featureflag.store.FeatureFlagStoreImpl;
 
@@ -20,8 +21,6 @@ import slack.services.featureflag.store.FeatureFlagStoreImpl;
  */
 @SuppressWarnings("unused")
 public final class FeatureFlagsPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String PREFERENCES_NAME = "hagiahaya_feature_flags";
 
@@ -89,7 +88,7 @@ public final class FeatureFlagsPatch {
             Boolean value = map.get(flag.getKey());
             return value == null ? NO_OVERRIDE : value ? 1 : 0;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to override a feature flag", ex);
+            Logger.printException(() -> "Failed to override a feature flag", ex);
             return NO_OVERRIDE;
         }
     }
@@ -109,7 +108,7 @@ public final class FeatureFlagsPatch {
                 String key = ((FeatureFlagEnum) entry.getKey()).getKey();
                 flags.add(new Flag(key, Boolean.TRUE.equals(entry.getValue())));
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to read a feature flag", ex);
+                Logger.printException(() -> "Failed to read a feature flag", ex);
             }
         }
         Collections.sort(flags, (a, b) -> a.key.compareTo(b.key));
@@ -119,6 +118,7 @@ public final class FeatureFlagsPatch {
     /**
      * @return The override of a flag, or null if it has none.
      */
+    @Nullable
     public static Boolean getOverride(String key) {
         return overrides().get(key);
     }
@@ -126,7 +126,7 @@ public final class FeatureFlagsPatch {
     /**
      * @param value The value to override the flag with, or null to remove the override.
      */
-    public static void setOverride(String key, Boolean value) {
+    public static void setOverride(String key, @Nullable Boolean value) {
         SharedPreferences preferences = preferences();
         if (preferences == null) {
             return;

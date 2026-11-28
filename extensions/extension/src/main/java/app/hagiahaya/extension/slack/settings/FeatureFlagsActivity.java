@@ -111,7 +111,7 @@ public final class FeatureFlagsActivity extends SettingsScreen {
     }
 
     private void updateResetRow() {
-        int count = FeatureFlagsPatch.getOverrideCount();
+        final int count = FeatureFlagsPatch.getOverrideCount();
         setSummary(resetRow, count == 1 ? "1 flag is overridden." : count + " flags are overridden.");
     }
 
@@ -120,7 +120,7 @@ public final class FeatureFlagsActivity extends SettingsScreen {
         // Overridden flags first, so they are easy to find again.
         for (int pass = 0; pass < 2; pass++) {
             for (FeatureFlagsPatch.Flag flag : flags) {
-                boolean overridden = FeatureFlagsPatch.getOverride(flag.key) != null;
+                final boolean overridden = FeatureFlagsPatch.getOverride(flag.key) != null;
                 if (overridden == (pass == 0) && (query.isEmpty() || flag.key.contains(query))) {
                     shown.add(flag);
                 }
@@ -132,7 +132,7 @@ public final class FeatureFlagsActivity extends SettingsScreen {
     private void choose(FeatureFlagsPatch.Flag flag) {
         Boolean override = FeatureFlagsPatch.getOverride(flag.key);
         String[] choices = {"Slack's value (" + (flag.value ? "on" : "off") + ")", "On", "Off"};
-        int selected = override == null ? 0 : override ? 1 : 2;
+        final int selected = override == null ? 0 : override ? 1 : 2;
         new AlertDialog.Builder(this)
                 .setTitle(flag.key)
                 .setSingleChoiceItems(choices, selected, (dialog, which) -> {

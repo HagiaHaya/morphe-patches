@@ -18,7 +18,6 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.StyleSpan;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.View;
@@ -46,6 +45,8 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Searches the message archive, which keeps messages the server no longer returns,
  * such as the ones older than 90 days that search of a free workspace leaves out.
@@ -54,7 +55,15 @@ import java.util.regex.Pattern;
 @SuppressWarnings("unused")
 public final class MessageArchiveSearchActivity extends Activity {
 
-    private static final String TAG = "MorpheSlack";
+    /**
+     * Slack timestamps are in seconds.
+     */
+    private static final int MILLIS_PER_SECOND = 1000;
+
+    /**
+     * Lines of text shown of each found message.
+     */
+    private static final int RESULT_MAX_LINES = 4;
 
     private static final int RESULT_LIMIT = 200;
 
@@ -148,9 +157,9 @@ public final class MessageArchiveSearchActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Dark system bar icons on the light theme.
-            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
@@ -184,12 +193,12 @@ public final class MessageArchiveSearchActivity extends Activity {
         executor.execute(() -> {
             String text;
             try {
-                long messages = archive.stats().messages;
+                final long messages = archive.stats().messages;
                 text = messages == 0
                         ? "The archive is empty. Slack archives the messages it loads from now on."
                         : "Searches the " + messages + (messages == 1 ? " archived message." : " archived messages.");
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to count the archived messages", ex);
+                Logger.printException(() -> "Failed to count the archived messages", ex);
                 text = "Failed to read the archive.";
             }
             String result = text;
@@ -199,7 +208,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
     private void search() {
         String text = query.getText().toString().trim();
-        int id = ++searchId;
+        final int id = ++searchId;
         if (text.isEmpty()) {
             adapter.setResults(new ArrayList<>(), new String[0]);
             showCount();
@@ -224,7 +233,7 @@ public final class MessageArchiveSearchActivity extends Activity {
                         : results.size() >= RESULT_LIMIT ? "Showing the newest " + RESULT_LIMIT + " matches."
                         : results.size() + (results.size() == 1 ? " match." : " matches.");
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to search the archive", ex);
+                Logger.printException(() -> "Failed to search the archive", ex);
                 summary = "Failed to search the archive.";
             }
             String shownSummary = summary;
@@ -260,7 +269,7 @@ public final class MessageArchiveSearchActivity extends Activity {
             author = authorOf(message);
             text = displayText(message);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read an archived message", ex);
+            Logger.printException(() -> "Failed to read an archived message", ex);
         }
 
         StringBuilder header = new StringBuilder(names.conversationName(match.channelId));
@@ -345,7 +354,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
     private static String formatTs(String ts) {
         try {
-            long millis = (long) (Double.parseDouble(ts) * 1000);
+            final long millis = (long) (Double.parseDouble(ts) * MILLIS_PER_SECOND);
             return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(millis));
         } catch (Exception ex) {
             return ts;
@@ -368,7 +377,7 @@ public final class MessageArchiveSearchActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, link.build()).setPackage(getPackageName()));
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to open an archived message", ex);
+            Logger.printException(() -> "Failed to open an archived message", ex);
             Toast.makeText(this, "Failed to open the message.", Toast.LENGTH_LONG).show();
         }
     }
@@ -415,7 +424,7 @@ public final class MessageArchiveSearchActivity extends Activity {
 
                 TextView text = new TextView(MessageArchiveSearchActivity.this);
                 text.setTextAppearance(attribute(android.R.attr.textAppearanceListItem));
-                text.setMaxLines(4);
+                text.setMaxLines(RESULT_MAX_LINES);
                 text.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(text);
             }

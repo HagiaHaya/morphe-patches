@@ -1,7 +1,8 @@
 package app.hagiahaya.extension.slack;
 
 import android.net.Uri;
-import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
 
 /**
@@ -20,7 +22,12 @@ import app.hagiahaya.extension.slack.settings.Settings;
 @SuppressWarnings("unused")
 public final class SanitizeLinksPatch {
 
-    private static final String TAG = "MorpheSlack";
+    private static final String WWW_PREFIX = "www.";
+
+    /**
+     * How many links that only redirect to another one are followed.
+     */
+    private static final int MAX_REDIRECT_DEPTH = 3;
 
     /**
      * Prefixes of tracking parameters of any site.
@@ -94,7 +101,7 @@ public final class SanitizeLinksPatch {
         try {
             return sanitizeLink(link, 0);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to sanitize " + link, ex);
+            Logger.printException(() -> "Failed to sanitize " + link, ex);
             return link;
         }
     }
@@ -119,13 +126,13 @@ public final class SanitizeLinksPatch {
             return link;
         }
         host = host.toLowerCase(Locale.ROOT);
-        if (host.startsWith("www.")) {
-            host = host.substring(4);
+        if (host.startsWith(WWW_PREFIX)) {
+            host = host.substring(WWW_PREFIX.length());
         }
 
         // Links that only redirect to another one are replaced with it.
         String target = redirectTarget(uri, host);
-        if (target != null && depth < 3) {
+        if (target != null && depth < MAX_REDIRECT_DEPTH) {
             return sanitizeLink(target, depth + 1);
         }
 
@@ -137,10 +144,10 @@ public final class SanitizeLinksPatch {
         }
 
         // Split by hand, so the parameters kept stay encoded as they were.
-        int fragmentStart = link.indexOf('#');
+        final int fragmentStart = link.indexOf('#');
         String fragment = fragmentStart >= 0 ? link.substring(fragmentStart) : "";
         String rest = fragmentStart >= 0 ? link.substring(0, fragmentStart) : link;
-        int queryStart = rest.indexOf('?');
+        final int queryStart = rest.indexOf('?');
         String base = queryStart >= 0 ? rest.substring(0, queryStart) : rest;
         String query = queryStart >= 0 ? rest.substring(queryStart + 1) : null;
 
@@ -154,7 +161,7 @@ public final class SanitizeLinksPatch {
                 if (parameter.isEmpty()) {
                     continue;
                 }
-                int equals = parameter.indexOf('=');
+                final int equals = parameter.indexOf('=');
                 String name = Uri.decode(equals >= 0 ? parameter.substring(0, equals) : parameter)
                         .toLowerCase(Locale.ROOT);
                 if (isTracking(name, siteParameters)) {
@@ -170,13 +177,14 @@ public final class SanitizeLinksPatch {
         return kept.length() > 0 ? base + "?" + kept + fragment : base + fragment;
     }
 
+    @Nullable
     private static Set<String> siteParameters(String host) {
         for (String domain = host; domain != null; ) {
             Set<String> parameters = SITE_PARAMETERS.get(domain);
             if (parameters != null) {
                 return parameters;
             }
-            int dot = domain.indexOf('.');
+            final int dot = domain.indexOf('.');
             domain = dot >= 0 && domain.indexOf('.', dot + 1) >= 0 ? domain.substring(dot + 1) : null;
         }
         return null;

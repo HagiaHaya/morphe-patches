@@ -3,11 +3,12 @@ package app.hagiahaya.extension.slack;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.util.Log;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * Names of the conversations and users Slack has cached, read from its databases,
@@ -15,8 +16,6 @@ import java.util.Map;
  * Names that can not be read fall back to the IDs.
  */
 public final class SlackNames {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String DATABASE_PREFIX = "org_";
 
@@ -63,7 +62,7 @@ public final class SlackNames {
                 names.readConversations(db, teamId);
                 names.readUsers(db);
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to read the names of " + name, ex);
+                Logger.printException(() -> "Failed to read the names of " + name, ex);
             }
         }
         return names;

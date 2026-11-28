@@ -3,7 +3,6 @@ package app.hagiahaya.extension.slack;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.util.Log;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -13,12 +12,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * The users Slack has cached, read from its databases, one per signed in workspace.
  */
 public final class SlackUsers {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String DATABASE_PREFIX = "org_";
 
@@ -73,7 +72,7 @@ public final class SlackUsers {
                     users.add(new User(id, isEmpty(shown) ? id : shown, realName));
                 }
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to read the users of " + name, ex);
+                Logger.printException(() -> "Failed to read the users of " + name, ex);
             }
         }
         Collections.sort(users, (a, b) -> a.name.toLowerCase(Locale.ROOT).compareTo(b.name.toLowerCase(Locale.ROOT)));

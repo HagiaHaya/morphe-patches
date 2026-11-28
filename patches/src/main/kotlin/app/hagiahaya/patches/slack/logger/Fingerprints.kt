@@ -1,6 +1,8 @@
 package app.hagiahaya.patches.slack.logger
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.fieldAccess
 
 internal const val MESSAGE_PERSISTENCE_HELPER_CLASS = "Lslack/messages/impl/MessagePersistenceHelperImpl;"
 
@@ -23,6 +25,19 @@ internal const val GET_THREAD_COROUTINE_CLASS = "Lslack/reply/impl/ReplyReposito
 internal object JsonInflaterConstructorFingerprint : Fingerprint(
     definingClass = "Lslack/commons/json/JsonInflaterImpl;",
     name = "<init>",
+    filters = listOf(
+        methodCall(smali = "Ljava/lang/Object;-><init>()V"),
+    ),
+)
+
+/**
+ * newSyncedState() of the extension, a placeholder the patch writes the code of.
+ */
+internal object NewSyncedStateFingerprint : Fingerprint(
+    definingClass = "Lapp/hagiahaya/extension/slack/MessageLoggerPatch;",
+    name = "newSyncedState",
+    returnType = "Lslack/model/MessageState;",
+    parameters = listOf(),
 )
 
 /**
@@ -36,7 +51,13 @@ internal object UpdateMessageFingerprint : Fingerprint(
 )
 
 /**
- * Removes a message deleted by someone, from the message_deleted event of the web socket.
+ * Removes a message deleted by someone, from the message_deleted event of the web socket:
+ *
+ * ```
+ * val event = jsonInflater.inflate(wrapper.jsonData, MessageDeletedEvent::class.java)
+ * ...
+ * messagePersistenceHelper.getMessage(event.getChannel(), event.getEventTs())...
+ * ```
  */
 internal object RemoveMessageFingerprint : Fingerprint(
     definingClass = MESSAGE_EVENT_HANDLER_CLASS,
@@ -44,6 +65,17 @@ internal object RemoveMessageFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf(SOCKET_EVENT_WRAPPER_CLASS),
 )
+
+/**
+ * Finds the compiled type of a field by the field assignment in the constructor of its class,
+ * for a field whose name is stable but whose type R8 replaced with that of a merged class.
+ */
+internal fun constructorAssignedFieldType(classType: String, fieldName: String) =
+    Fingerprint(
+        definingClass = classType,
+        name = "<init>",
+        filters = listOf(fieldAccess(definingClass = classType, name = fieldName)),
+    ).instructionMatches.first().fieldReference.type.toString()
 
 /**
  * Requests a page of conversations.history.

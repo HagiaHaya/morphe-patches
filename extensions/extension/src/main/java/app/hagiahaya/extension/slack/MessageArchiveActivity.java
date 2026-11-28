@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -34,6 +33,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Settings and maintenance of the message archive, opened from the shortcuts of the app icon.
  * Built from framework views, as the Compose UI of Slack can not be reused here.
@@ -41,7 +42,15 @@ import java.util.concurrent.Executors;
 @SuppressWarnings("unused")
 public final class MessageArchiveActivity extends Activity {
 
-    private static final String TAG = "MorpheSlack";
+    /**
+     * Slack timestamps are in seconds.
+     */
+    private static final int MILLIS_PER_SECOND = 1000;
+
+    /**
+     * How long to wait for the deletion of the archive before showing the new size.
+     */
+    private static final long STATS_UPDATE_DELAY_MS = 500;
 
     private static final int EXPORT_REQUEST_CODE = 1;
 
@@ -86,9 +95,9 @@ public final class MessageArchiveActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Dark system bar icons on the light theme.
-            boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            final boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            final int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : lightBars, lightBars);
         }
@@ -169,7 +178,7 @@ public final class MessageArchiveActivity extends Activity {
                             + ", since " + formatTs(stats.oldestTs) + ".";
                 }
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to count the archived messages", ex);
+                Logger.printException(() -> "Failed to count the archived messages", ex);
                 summary = "Failed to read the archive.";
             }
             String text = summary;
@@ -179,7 +188,7 @@ public final class MessageArchiveActivity extends Activity {
 
     private static String formatTs(String ts) {
         try {
-            long millis = (long) (Double.parseDouble(ts) * 1000);
+            final long millis = (long) (Double.parseDouble(ts) * MILLIS_PER_SECOND);
             return DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(millis));
         } catch (Exception ex) {
             return ts;
@@ -195,7 +204,7 @@ public final class MessageArchiveActivity extends Activity {
         try {
             startActivityForResult(intent, EXPORT_REQUEST_CODE);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to choose an export file", ex);
+            Logger.printException(() -> "Failed to choose an export file", ex);
             Toast.makeText(this, "No app to save files with.", Toast.LENGTH_LONG).show();
         }
     }
@@ -220,7 +229,7 @@ public final class MessageArchiveActivity extends Activity {
                 archive.export(output);
                 message = "Exported the archive.";
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to export the archive", ex);
+                Logger.printException(() -> "Failed to export the archive", ex);
                 message = "Failed to export the archive.";
             }
             String text = message;
@@ -240,7 +249,7 @@ public final class MessageArchiveActivity extends Activity {
                         archive.clear();
                     }
                     // The deletion is queued behind the pending writes.
-                    mainHandler.postDelayed(this::updateStats, 500);
+                    mainHandler.postDelayed(this::updateStats, STATS_UPDATE_DELAY_MS);
                 })
                 .show();
     }

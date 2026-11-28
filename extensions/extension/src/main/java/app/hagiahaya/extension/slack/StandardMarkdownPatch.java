@@ -4,11 +4,13 @@ import android.content.Context;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
 import slack.services.autotag.inline.MarkdownAutoInlineTagProvider;
 import slack.services.slacktextview.SlackTextView$autoInlineTagView$1;
@@ -23,8 +25,6 @@ import slack.textformatting.spans.LinkStyleSpan;
  */
 @SuppressWarnings("unused")
 public final class StandardMarkdownPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     /**
      * Use the formatting of Slack.
@@ -106,7 +106,7 @@ public final class StandardMarkdownPatch {
                     || cursor < 1 || cursor > editable.length()) {
                 return NOT_FORMATTED;
             }
-            char typed = editable.charAt(cursor - 1);
+            final char typed = editable.charAt(cursor - 1);
             if ("*_~`)".indexOf(typed) < 0) {
                 return NOT_FORMATTED;
             }
@@ -134,11 +134,12 @@ public final class StandardMarkdownPatch {
             view.replaceText(lineStart + match.start, cursor, inner);
             return FORMATTED;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to format Markdown", ex);
+            Logger.printException(() -> "Failed to format Markdown", ex);
             return NOT_FORMATTED;
         }
     }
 
+    @Nullable
     private static Match match(String line, char typed) {
         switch (typed) {
             case '*': {
@@ -172,14 +173,15 @@ public final class StandardMarkdownPatch {
      * after the rules of CommonMark: the text does not start or end with a space, a single
      * marker is not part of a double one, and underscores only open and close at word boundaries.
      */
+    @Nullable
     private static Match matchDelimited(String line, String marker, int type) {
-        int length = marker.length();
-        int close = line.length() - length;
+        final int length = marker.length();
+        final int close = line.length() - length;
         if (close < 1 || !line.endsWith(marker) || isEscaped(line, close)) {
             return null;
         }
-        char markerChar = marker.charAt(0);
-        boolean single = length == 1;
+        final char markerChar = marker.charAt(0);
+        final boolean single = length == 1;
         // The closing marker of *italic* is not the end of **bold**.
         if (single && line.charAt(close - 1) == markerChar) {
             return null;
@@ -189,12 +191,12 @@ public final class StandardMarkdownPatch {
         }
 
         for (int open = line.lastIndexOf(marker, close - 1); open >= 0; open = line.lastIndexOf(marker, open - 1)) {
-            int innerStart = open + length;
+            final int innerStart = open + length;
             if (innerStart >= close || isEscaped(line, open)) {
                 continue;
             }
-            char before = open > 0 ? line.charAt(open - 1) : ' ';
-            char first = line.charAt(innerStart);
+            final char before = open > 0 ? line.charAt(open - 1) : ' ';
+            final char first = line.charAt(innerStart);
             if (Character.isWhitespace(first)) {
                 continue;
             }
@@ -230,6 +232,7 @@ public final class StandardMarkdownPatch {
         return false;
     }
 
+    @Nullable
     private static Object createSpan(MarkdownAutoInlineTagProvider provider, Match match, String line) {
         switch (match.type) {
             case BOLD:

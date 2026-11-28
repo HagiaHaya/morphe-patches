@@ -3,7 +3,6 @@ package app.hagiahaya.extension.slack;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
-import android.util.Log;
 
 import com.slack.eithernet.ApiResult;
 
@@ -20,6 +19,8 @@ import java.util.Map;
 import java.util.Set;
 
 import io.reactivex.rxjava3.functions.Function;
+import app.hagiahaya.extension.shared.Logger;
+import androidx.annotation.Nullable;
 import slack.api.response.ResponseMetadata;
 import slack.commons.json.JsonInflater;
 import slack.model.Message;
@@ -38,7 +39,40 @@ import slack.services.api.conversations.RepliesApiResponse;
 @SuppressWarnings("unused")
 public final class KeepMessageHistoryPatch {
 
-    private static final String TAG = "MorpheSlack";
+    /**
+     * How many channels of local message IDs are remembered.
+     */
+    private static final int LOCAL_ID_CACHE_SIZE = 2000;
+    private static final int LOCAL_ID_CACHE_INITIAL_CAPACITY = 256;
+    private static final float LOCAL_ID_CACHE_LOAD_FACTOR = 0.75f;
+
+    /**
+     * How many messages Slack asks for when a request has no limit.
+     */
+    private static final int DEFAULT_HISTORY_LIMIT = 100;
+
+    /**
+     * Added to the history API of Slack by the patch.
+     */
+    public interface ArchivedHistory {
+        /**
+         * @param history The Single of the page of history the server returns.
+         * @param request The request of the page.
+         * @return The Single with the archived messages added to the page.
+         */
+        Object patch_addArchivedMessages(Object history, Object request);
+    }
+
+    /**
+     * Added to the coroutine that loads the replies of a thread by the patch.
+     */
+    public interface ArchivedReplies {
+        /**
+         * @param result What the coroutine returns, the replies or a marker of a suspension.
+         * @return The result with the archived replies added.
+         */
+        Object patch_addArchivedReplies(Object result);
+    }
 
     private static final String PREFERENCES_NAME = "hagiahaya_patches";
 
@@ -74,10 +108,10 @@ public final class KeepMessageHistoryPatch {
      * messages only name the local ID, and messages sent from the app only get their
      * timestamp from the server with an update.
      */
-    private static final Map<String, String> channelIdsByLocalId = new LinkedHashMap<String, String>(256, 0.75f, true) {
+    private static final Map<String, String> channelIdsByLocalId = new LinkedHashMap<String, String>(LOCAL_ID_CACHE_INITIAL_CAPACITY, LOCAL_ID_CACHE_LOAD_FACTOR, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > 2000;
+            return size() > LOCAL_ID_CACHE_SIZE;
         }
     };
 
@@ -95,7 +129,7 @@ public final class KeepMessageHistoryPatch {
             preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
             MessageArchive.initialize(context);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to initialize the message archive", ex);
+            Logger.printException(() -> "Failed to initialize the message archive", ex);
         }
     }
 
@@ -153,7 +187,7 @@ public final class KeepMessageHistoryPatch {
             }
             archive.save(channelId, ts, threadTs, true, json, replace);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to archive a message", ex);
+            Logger.printException(() -> "Failed to archive a message", ex);
         }
     }
 
@@ -198,7 +232,7 @@ public final class KeepMessageHistoryPatch {
                 archive.update(ts, threadTs, json);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to archive a message update", ex);
+            Logger.printException(() -> "Failed to archive a message update", ex);
         }
     }
 
@@ -219,7 +253,7 @@ public final class KeepMessageHistoryPatch {
             }
             archive.save(channelId, ts, threadTs, false, json, true);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to archive a thread message", ex);
+            Logger.printException(() -> "Failed to archive a thread message", ex);
         }
     }
 
@@ -246,7 +280,7 @@ public final class KeepMessageHistoryPatch {
                 archive.update(ts, threadTs, json);
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to archive a thread message update", ex);
+            Logger.printException(() -> "Failed to archive a thread message update", ex);
         }
     }
 
@@ -256,16 +290,17 @@ public final class KeepMessageHistoryPatch {
      */
     public static void onMessageDeleted(String channelId, String ts) {
         try {
+            MessageArchive archive = archive();
+            if (archive == null || channelId == null || ts == null) {
+                return;
+            }
             // The message logger kept the message, marked as deleted.
             if (MessageLoggerPatch.isLoggedAsDeleted(channelId, ts)) {
                 return;
             }
-            MessageArchive archive = archive();
-            if (archive != null && channelId != null && ts != null) {
-                archive.delete(channelId, ts);
-            }
+            archive.delete(channelId, ts);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to delete an archived message", ex);
+            Logger.printException(() -> "Failed to delete an archived message", ex);
         }
     }
 
@@ -279,7 +314,7 @@ public final class KeepMessageHistoryPatch {
             try {
                 messages.add(inflater.inflate(Message.class, messageJson));
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to parse an archived message", ex);
+                Logger.printException(() -> "Failed to parse an archived message", ex);
             }
         }
         return messages;
@@ -304,6 +339,7 @@ public final class KeepMessageHistoryPatch {
      * @return The timestamp of the first message of the page a cursor of conversations.history
      * points to, or null if the cursor has another format.
      */
+    @Nullable
     private static String decodeServerCursor(String cursor) {
         try {
             String decoded = new String(Base64.decode(cursor, Base64.DEFAULT), StandardCharsets.UTF_8);
@@ -321,8 +357,7 @@ public final class KeepMessageHistoryPatch {
     }
 
     private static int limitOf(ConversationRequest request) {
-        // Slack asks for 100 messages if it has no limit.
-        return request.limit < 1 ? 100 : request.limit;
+        return request.limit < 1 ? DEFAULT_HISTORY_LIMIT : request.limit;
     }
 
     /**
@@ -412,6 +447,7 @@ public final class KeepMessageHistoryPatch {
      *
      * @return The page, or null to send the request.
      */
+    @Nullable
     public static MsgHistory getArchivedHistory(JsonInflater inflater, ConversationRequest request) {
         try {
             String cursor = request.cursor;
@@ -429,7 +465,7 @@ public final class KeepMessageHistoryPatch {
             return new MsgHistory(true, null, new ArrayList<>(), false, true,
                     null, null, null, null, null);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to load archived messages", ex);
+            Logger.printException(() -> "Failed to load archived messages", ex);
             return null;
         }
     }
@@ -440,12 +476,16 @@ public final class KeepMessageHistoryPatch {
      * @return A mapping of the response of conversations.history,
      * which adds the archived messages the server hid.
      */
+    @Nullable
     public static Function getHistoryMapper(JsonInflater inflater, ConversationRequest request) {
+        if (!isEnabled()) {
+            return null;
+        }
         return response -> {
             try {
                 return addArchivedMessages(inflater, request, (MsgHistory) response);
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to add archived messages", ex);
+                Logger.printException(() -> "Failed to add archived messages", ex);
                 return response;
             }
         };
@@ -583,7 +623,7 @@ public final class KeepMessageHistoryPatch {
                     : new RepliesApiResponse(false, null, 0, messages, false, null, null, null);
             return new ApiResult.Success(merged, Collections.emptyMap());
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to add archived replies", ex);
+            Logger.printException(() -> "Failed to add archived replies", ex);
             return result;
         }
     }

@@ -3,9 +3,10 @@ package app.hagiahaya.extension.slack;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.os.Build;
-import android.util.Log;
 
 import com.slack.eithernet.ApiResult;
+
+import androidx.annotation.Nullable;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -20,11 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.PatchedFeatures;
 import app.hagiahaya.extension.slack.settings.Settings;
 import io.reactivex.rxjava3.functions.Function;
 import slack.commons.json.JsonInflater;
 import slack.foundation.auth.LoggedInUser;
+import slack.corelib.rtm.msevents.MessageDeletedEvent;
 import slack.messages.impl.MessagePersistenceHelperImpl;
 import slack.model.Message;
 import slack.model.MessageState;
@@ -46,7 +49,28 @@ import slack.services.api.conversations.RepliesApiResponse;
 @TargetApi(Build.VERSION_CODES.S_V2)
 public final class MessageLoggerPatch {
 
-    private static final String TAG = "MorpheSlack";
+    /**
+     * Added to the history API of Slack by the patch.
+     */
+    public interface LoggedHistory {
+        /**
+         * @param history The Single of the page of history the history API returns.
+         * @param request The request of the page.
+         * @return The Single with the logged messages added to the page.
+         */
+        Object patch_addLoggedMessages(Object history, Object request);
+    }
+
+    /**
+     * Added to the coroutine that loads the replies of a thread by the patch.
+     */
+    public interface LoggedReplies {
+        /**
+         * @param result What the coroutine returns, the replies or a marker of a suspension.
+         * @return The result with the logged replies added.
+         */
+        Object patch_addLoggedReplies(Object result);
+    }
 
     /**
      * Marks the attachments added, so they are replaced instead of added again.
@@ -90,6 +114,13 @@ public final class MessageLoggerPatch {
     }
 
     /**
+     * @return If any setting of the patch is on. While none is, the log is not opened at all.
+     */
+    private static boolean isActive() {
+        return keepDeleted() || keepEdits();
+    }
+
+    /**
      * @return If the message was kept after it was deleted, so the message archive keeps it too.
      */
     static boolean isLoggedAsDeleted(String channelId, String ts) {
@@ -97,7 +128,7 @@ public final class MessageLoggerPatch {
             MessageLog log = PatchedFeatures.messageLogger() && keepDeleted() ? log() : null;
             return log != null && channelId != null && ts != null && log.deletedAt(channelId, ts) != null;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read the message log", ex);
+            Logger.printException(() -> "Failed to read the message log", ex);
             return false;
         }
     }
@@ -113,7 +144,7 @@ public final class MessageLoggerPatch {
         try {
             return userId.equals(((LoggedInUser) helper.loggedInUserLazy.getValue()).user);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to get the user signed in", ex);
+            Logger.printException(() -> "Failed to get the user signed in", ex);
             return false;
         }
     }
@@ -135,13 +166,21 @@ public final class MessageLoggerPatch {
     /**
      * Injection point. Called when someone deleted a message, before Slack removes it.
      *
+     * @param event The event of the deletion, parsed like Slack does.
      * @return If the message is kept, marked as deleted, instead of being removed.
      */
-    public static boolean keepDeletedMessage(MessagePersistenceHelperImpl helper, String channelId, String ts) {
+    public static boolean keepDeletedMessage(MessagePersistenceHelperImpl helper, MessageDeletedEvent event) {
         try {
+            // Nothing is read or opened while the setting is off.
+            if (!keepDeleted()) {
+                return false;
+            }
+
+            String channelId = event.getChannel();
+            String ts = event.getDeletedTs();
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
-            if (!keepDeleted() || inflater == null || log == null || channelId == null || ts == null) {
+            if (inflater == null || log == null || channelId == null || ts == null) {
                 return false;
             }
 
@@ -172,7 +211,7 @@ public final class MessageLoggerPatch {
             helper.updateMessage(channelId, (Message) inflater.inflate(Message.class, json), state, true);
             return true;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to keep a deleted message", ex);
+            Logger.printException(() -> "Failed to keep a deleted message", ex);
             return false;
         }
     }
@@ -183,8 +222,12 @@ public final class MessageLoggerPatch {
      * @return The message, decorated with its earlier versions if it was edited,
      * and as deleted if it was deleted.
      */
-    public static Message onMessageUpdate(MessagePersistenceHelperImpl helper, String channelId, Message message) {
+    public static Message onMessageUpdate(MessagePersistenceHelperImpl helper, String channelId, @Nullable Message message) {
         try {
+            if (!isActive()) {
+                return message;
+            }
+
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
             if (inflater == null || log == null || message == null || channelId == null || message.ts == null) {
@@ -206,7 +249,7 @@ public final class MessageLoggerPatch {
             Message decorated = decorate(inflater, log, channelId, message);
             return decorated != null ? decorated : message;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to log a message update", ex);
+            Logger.printException(() -> "Failed to log a message update", ex);
             return message;
         }
     }
@@ -256,6 +299,7 @@ public final class MessageLoggerPatch {
      *
      * @return The decorated JSON, or null if the log has nothing to add.
      */
+    @Nullable
     private static JSONObject decorate(MessageLog log, String channelId, JSONObject message) throws JSONException {
         String ts = message.optString("ts", null);
         if (ts == null || !log.isLogged(channelId, ts)) {
@@ -336,7 +380,7 @@ public final class MessageLoggerPatch {
                 Collections.sort(result, (a, b) -> {
                     String aTs = tsOf(a);
                     String bTs = tsOf(b);
-                    int order = aTs == null || bTs == null ? 0 : aTs.compareTo(bTs);
+                    final int order = aTs == null || bTs == null ? 0 : aTs.compareTo(bTs);
                     return ascending ? order : -order;
                 });
             }
@@ -361,12 +405,16 @@ public final class MessageLoggerPatch {
      *
      * @return A mapping of the response of conversations.history, which adds the messages from the log.
      */
+    @Nullable
     public static Function getHistoryMapper(ConversationRequest request) {
+        if (!isActive()) {
+            return null;
+        }
         return response -> {
             try {
                 return addToHistory(request, (MsgHistory) response);
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to add logged messages", ex);
+                Logger.printException(() -> "Failed to add logged messages", ex);
                 return response;
             }
         };
@@ -432,6 +480,10 @@ public final class MessageLoggerPatch {
     public static Object addLoggedReplies(Object result, String channelId, String threadTs, String oldestTs,
                                           String latestTs, boolean inclusive) {
         try {
+            if (!isActive()) {
+                return result;
+            }
+
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
             if (inflater == null || log == null || !log.hasEntries() || !(result instanceof ApiResult.Success)
@@ -465,7 +517,7 @@ public final class MessageLoggerPatch {
                     response.latestUpdates, response.unchangedMessages);
             return new ApiResult.Success(withLog, Collections.emptyMap());
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to add logged replies", ex);
+            Logger.printException(() -> "Failed to add logged replies", ex);
             return result;
         }
     }

@@ -1,7 +1,10 @@
 package app.hagiahaya.patches.slack.history
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
+import com.android.tools.smali.dexlib2.Opcode
 
 // Slack is not obfuscated, so classes and methods are found by name. The parameters are
 // listed in full, so patching fails if a query gains a column instead of reading the wrong one.
@@ -142,7 +145,9 @@ internal object RemoveMessageEventFingerprint : Fingerprint(
     parameters = listOf("Lslack/rtm/events/SocketEventWrapper;"),
     filters = listOf(
         methodCall(definingClass = MESSAGE_DELETED_EVENT_CLASS, name = "getChannel"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
         methodCall(definingClass = MESSAGE_DELETED_EVENT_CLASS, name = "getDeletedTs"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
     ),
 )
 

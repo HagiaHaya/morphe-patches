@@ -6,6 +6,8 @@ import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.getFreeRegisterProvider
+import app.morphe.patcher.util.p0Register
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/HideHistoryLimitBannerPatch;"
 
@@ -25,22 +27,28 @@ val hideHistoryLimitBannerPatch = patch(
         addPatchedFeature("hideHistoryLimitBanner")
 
         // Hide the banner instead of presenting it. The method suspends, but may return its
-        // result right away. The banner parameter is a high register, which invoke-virtual
+        // result right away. The banner parameter can be a high register, which invoke-virtual
         // can not take, so it is copied first.
-        PresentFreePlanBannerFingerprint.method.addInstructionsWithLabels(
-            0,
-            """
-                invoke-static { }, $EXTENSION_CLASS->hideBanner()Z
-                move-result v0
-                if-eqz v0, :present
-                move-object/from16 v1, p1
-                const/16 v0, 0x8
-                invoke-virtual { v1, v0 }, Landroid/view/View;->setVisibility(I)V
-                sget-object v0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
-                return-object v0
-                :present
-                nop
-            """
-        )
+        PresentFreePlanBannerFingerprint.method.apply {
+            // p1 is the banner, which the added code reads.
+            val provider = getFreeRegisterProvider(0, 2, p0Register + 1)
+            val value = provider.getFreeRegister4Bit()
+            val banner = provider.getFreeRegister4Bit()
+            addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static { }, $EXTENSION_CLASS->hideBanner()Z
+                    move-result v$value
+                    if-eqz v$value, :present
+                    move-object/from16 v$banner, p1
+                    const/16 v$value, 0x8
+                    invoke-virtual { v$banner, v$value }, Landroid/view/View;->setVisibility(I)V
+                    sget-object v$value, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+                    return-object v$value
+                    :present
+                    nop
+                """
+            )
+        }
     }
 }

@@ -2,31 +2,33 @@ package app.hagiahaya.patches.slack.history
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_SLACK
 import app.hagiahaya.patches.shared.requireExtensionMethods
-import app.hagiahaya.patches.shared.wrapMethod
 import app.hagiahaya.patches.slack.settings.addPatchedFeature
 import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.hagiahaya.patches.slack.shared.SINGLE_CLASS
 import app.hagiahaya.patches.slack.shared.SlackAppOnCreateFingerprint
+import app.hagiahaya.patches.slack.shared.mapReturnedObjects
 import app.hagiahaya.patches.slack.shared.singleMethod
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation
 import app.morphe.patcher.StringComparisonType
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.classDefBy
-import app.morphe.patcher.patch.classDefByStrings
-import app.morphe.patcher.patch.document
-import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
-import com.android.tools.smali.dexlib2.AccessFlags
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.string
+import app.morphe.patcher.util.addPatchInterface
+import app.morphe.patcher.util.getFreeRegisterProvider
+import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/KeepMessageHistoryPatch;"
 
@@ -35,6 +37,12 @@ private const val ARCHIVE_ACTIVITY = "app.hagiahaya.extension.slack.MessageArchi
 private const val ARCHIVE_SEARCH_ACTIVITY = "app.hagiahaya.extension.slack.MessageArchiveSearchActivity"
 
 private const val JSON_INFLATER_CLASS = "Lslack/commons/json/JsonInflater;"
+
+private const val REPLY_REPOSITORY_CLASS = "Lslack/reply/impl/ReplyRepositoryImpl;"
+
+private const val ARCHIVED_HISTORY_INTERFACE = "Lapp/hagiahaya/extension/slack/KeepMessageHistoryPatch\$ArchivedHistory;"
+
+private const val ARCHIVED_REPLIES_INTERFACE = "Lapp/hagiahaya/extension/slack/KeepMessageHistoryPatch\$ArchivedReplies;"
 
 private const val SHORTCUT_BACKGROUND_COLOR = "hagiahaya_shortcut_background"
 
@@ -45,13 +53,11 @@ private const val BINDER_SEARCH_DISTANCE = 10
 
 private val messageArchiveShortcutPatch = patch {
     execute {
-        document("res/values/colors.xml").use { document ->
-            document.documentElement.appendChild(
-                document.createElement("color").apply {
-                    setAttribute("name", SHORTCUT_BACKGROUND_COLOR)
-                    textContent = "#4A154B"
-                }
-            )
+        resourceXml("res/values/colors.xml").use { colors ->
+            colors.root.appendChild("color") {
+                setAttribute("name", SHORTCUT_BACKGROUND_COLOR)
+                text = "#4A154B"
+            }
         }
 
         /**
@@ -59,32 +65,25 @@ private val messageArchiveShortcutPatch = patch {
          * with an icon of Slack in white on the aubergine of the app icon.
          */
         fun addScreen(activity: String, id: String, label: String, slackIcon: String) {
-            document("AndroidManifest.xml").use { document ->
-                document.getElementsByTagName("application").item(0).appendChild(
-                    document.createElement("activity").apply {
-                        setAttribute("android:name", activity)
-                        setAttribute("android:label", "@string/$id")
-                        setAttribute("android:exported", "false")
-                    }
-                )
+            resourceXml("AndroidManifest.xml").use { manifest ->
+                manifest.root.children("application").single().appendChild("activity") {
+                    setAttribute("android:name", activity)
+                    setAttribute("android:label", "@string/$id")
+                    setAttribute("android:exported", "false")
+                }
             }
 
-            document("res/values/strings.xml").use { document ->
-                document.documentElement.appendChild(
-                    document.createElement("string").apply {
-                        setAttribute("name", id)
-                        textContent = label
-                    }
-                )
+            resourceXml("res/values/strings.xml").use { strings ->
+                strings.root.appendChild("string") {
+                    setAttribute("name", id)
+                    text = label
+                }
             }
 
             val icon = "${id}_shortcut"
             resourceFile("res/drawable/$slackIcon.xml").copyTo(resourceFile("res/drawable/${icon}_foreground.xml"), overwrite = true)
-            document("res/drawable/${icon}_foreground.xml").use { document ->
-                val paths = document.getElementsByTagName("path")
-                for (i in 0 until paths.length) {
-                    (paths.item(i) as org.w3c.dom.Element).setAttribute("android:fillColor", "#FFFFFF")
-                }
+            resourceXml("res/drawable/${icon}_foreground.xml").use { foreground ->
+                foreground.elements("path").forEach { it.setAttribute("android:fillColor", "#FFFFFF") }
             }
             resourceFile("res/drawable/$icon.xml").writeText(
                 """
@@ -99,22 +98,18 @@ private val messageArchiveShortcutPatch = patch {
             )
 
             // Long pressing the app icon offers the screen.
-            document("res/xml/shortcut.xml").use { document ->
-                document.documentElement.appendChild(
-                    document.createElement("shortcut").apply {
-                        setAttribute("android:shortcutId", id)
-                        setAttribute("android:enabled", "true")
-                        setAttribute("android:icon", "@drawable/$icon")
-                        setAttribute("android:shortcutShortLabel", "@string/$id")
-                        appendChild(
-                            document.createElement("intent").apply {
-                                setAttribute("android:action", "android.intent.action.VIEW")
-                                setAttribute("android:targetPackage", packageMetadata.packageName)
-                                setAttribute("android:targetClass", activity)
-                            }
-                        )
+            resourceXml("res/xml/shortcut.xml").use { shortcuts ->
+                shortcuts.root.appendChild("shortcut") {
+                    setAttribute("android:shortcutId", id)
+                    setAttribute("android:enabled", "true")
+                    setAttribute("android:icon", "@drawable/$icon")
+                    setAttribute("android:shortcutShortLabel", "@string/$id")
+                    appendChild("intent") {
+                        setAttribute("android:action", "android.intent.action.VIEW")
+                        setAttribute("android:targetPackage", packageMetadata.packageName)
+                        setAttribute("android:targetClass", activity)
                     }
-                )
+                }
             }
         }
 
@@ -125,7 +120,8 @@ private val messageArchiveShortcutPatch = patch {
 
 /**
  * Calls the extension method [hookName] with the leading arguments of the lambda that binds
- * [statement], everywhere it is created.
+ * [statement], everywhere it is created. The lambda is created right before the SQL of the
+ * statement is loaded, so it is the closest constructor call before the SQL.
  */
 private fun hookCacheStatement(statement: CacheStatement, hookName: String) {
     val parameters = statement.binderParameters
@@ -134,54 +130,34 @@ private fun hookCacheStatement(statement: CacheStatement, hookName: String) {
     val hookParameters = parameters.joinToString("") {
         if (it.startsWith("L") && !it.startsWith("Ljava/")) "Ljava/lang/Object;" else it
     }
-    var hooked = 0
 
-    classDefByStrings(statement.sqlPrefix, StringComparisonType.STARTS_WITH).forEach { classDef ->
-        mutableClassDefBy(classDef).methods.forEach { method ->
-            val instructions = method.implementation?.instructions?.toList() ?: return@forEach
-            val sqlIndices = instructions.indices.filter { index ->
-                val instruction = instructions[index]
-                (instruction.opcode == Opcode.CONST_STRING || instruction.opcode == Opcode.CONST_STRING_JUMBO) &&
-                    ((instruction as ReferenceInstruction).reference as StringReference).string
-                        .startsWith(statement.sqlPrefix)
-            }
-
-            // The lambda is created a few instructions before the SQL is loaded.
-            val binderIndices = sqlIndices.map { sqlIndex ->
-                (sqlIndex - 1 downTo maxOf(0, sqlIndex - BINDER_SEARCH_DISTANCE)).firstOrNull { index ->
-                    val instruction = instructions[index]
-                    val constructor = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                    (instruction.opcode == Opcode.INVOKE_DIRECT || instruction.opcode == Opcode.INVOKE_DIRECT_RANGE) &&
-                        constructor?.name == "<init>" &&
-                        constructor.parameterTypes.take(parameters.size).map(CharSequence::toString) == parameters
-                } ?: throw PatchException("Could not find the arguments of \"${statement.sqlPrefix}\" in $method")
-            }
-
-            // From the last, so the indices of the others stay valid.
-            binderIndices.distinct().sortedDescending().forEach { index ->
-                // The first register is the lambda being created.
-                val invoke = when (val binder = method.getInstruction(index)) {
-                    is RegisterRangeInstruction -> {
-                        val firstArgument = binder.startRegister + 1
-                        "invoke-static/range { v$firstArgument .. v${firstArgument + registerCount - 1} }"
-                    }
-                    is FiveRegisterInstruction -> listOf(binder.registerD, binder.registerE, binder.registerF, binder.registerG)
-                        .take(registerCount)
-                        .joinToString(prefix = "invoke-static { ", postfix = " }") { "v$it" }
-                    else -> throw PatchException("Unexpected binder of \"${statement.sqlPrefix}\" in $method")
-                }
-                method.addInstruction(index, "$invoke, $EXTENSION_CLASS->$hookName($hookParameters)V")
-                hooked++
-            }
+    Fingerprint(
+        filters = listOf(
+            string(statement.sqlPrefix, StringComparisonType.STARTS_WITH),
+            methodCall(
+                name = "<init>",
+                opcodes = listOf(Opcode.INVOKE_DIRECT, Opcode.INVOKE_DIRECT_RANGE),
+                location = InstructionLocation.MatchBeforeWithin(BINDER_SEARCH_DISTANCE),
+            ),
+        ),
+    ).matchAll().forEach { match ->
+        val binder = match.instructionMatches[1]
+        // R8 merges lambdas, so the constructor can have more parameters after those of the statement.
+        val binderParameters = binder.methodReference.parameterTypes.take(parameters.size).map(CharSequence::toString)
+        if (binderParameters != parameters) {
+            throw PatchException("Unexpected arguments of \"${statement.sqlPrefix}\" in ${match.method}")
         }
+
+        // The first register is the lambda being created.
+        val arguments = binder.instruction.registersUsed.drop(1).take(registerCount)
+        val invoke = if (binder.instruction is RegisterRangeInstruction) {
+            "invoke-static/range { v${arguments.first()} .. v${arguments.last()} }"
+        } else {
+            "invoke-static { ${arguments.joinToString { "v$it" }} }"
+        }
+        match.method.addInstruction(binder.index, "$invoke, $EXTENSION_CLASS->$hookName($hookParameters)V")
     }
-
-    if (hooked == 0) throw PatchException("Could not find where \"${statement.sqlPrefix}\" is run")
 }
-
-private fun fieldOfType(classType: String, fieldType: String) =
-    classDefBy(classType).fields.singleOrNull { it.type == fieldType }
-        ?: throw IllegalStateException("Could not find the $fieldType field of $classType")
 
 @Suppress("unused")
 val keepMessageHistoryPatch = patch(
@@ -231,17 +207,24 @@ val keepMessageHistoryPatch = patch(
         hookCacheStatement(updateThreadMessageBlobStatement, "onThreadMessageUpdated")
 
         RemoveMessageEventFingerprint.let { fingerprint ->
-            val (getChannel, getDeletedTs) = fingerprint.instructionMatches
-            fingerprint.method.apply {
-                // The results are moved into registers right after the calls.
-                val channelRegister = getInstruction<OneRegisterInstruction>(getChannel.index + 1).registerA
-                val deletedTsIndex = getDeletedTs.index + 1
-                val deletedTsRegister = getInstruction<OneRegisterInstruction>(deletedTsIndex).registerA
+            val channel = fingerprint.instructionMatches[1].getInstruction<OneRegisterInstruction>().registerA
+            val deletedTsResult = fingerprint.instructionMatches[3]
+            val deletedTs = deletedTsResult.getInstruction<OneRegisterInstruction>().registerA
 
-                addInstruction(
-                    deletedTsIndex + 1,
-                    "invoke-static { v$channelRegister, v$deletedTsRegister }, " +
-                        "$EXTENSION_CLASS->onMessageDeleted(Ljava/lang/String;Ljava/lang/String;)V"
+            fingerprint.method.apply {
+                val insertIndex = deletedTsResult.index + 1
+                // Non-range calls only take 4-bit registers, so the strings are copied to such registers.
+                val provider = getFreeRegisterProvider(insertIndex, 2, channel, deletedTs)
+                val channelCopy = provider.getFreeRegister4Bit()
+                val deletedTsCopy = provider.getFreeRegister4Bit()
+
+                addInstructions(
+                    insertIndex,
+                    """
+                        move-object/from16 v$channelCopy, v$channel
+                        move-object/from16 v$deletedTsCopy, v$deletedTs
+                        invoke-static { v$channelCopy, v$deletedTsCopy }, $EXTENSION_CLASS->onMessageDeleted(Ljava/lang/String;Ljava/lang/String;)V
+                    """
                 )
             }
         }
@@ -251,69 +234,81 @@ val keepMessageHistoryPatch = patch(
         // region Show archived messages where the server hides them.
 
         ConversationHistoryFingerprint.let { fingerprint ->
-            val method = fingerprint.method
-            val jsonInflater = fieldOfType(method.definingClass, JSON_INFLATER_CLASS)
-            val historyWithoutArchive = "historyWithoutArchive"
+            val historyApi = fingerprint.originalClassDef.type
 
-            // Registers: v0, v1, p0 (this), p1 (request), p2 (trace context), p3 (background).
-            fingerprint.classDef.wrapMethod(
-                method,
-                historyWithoutArchive,
-                registerCount = 6,
+            // Add the archived messages to every page of history the server returns.
+            fingerprint.classDef.addPatchInterface(
+                ARCHIVED_HISTORY_INTERFACE,
+                "patch_addArchivedMessages",
                 """
-                    iget-object v0, p0, ${method.definingClass}->${jsonInflater.name}:$JSON_INFLATER_CLASS
-
-                    # Answer the request for a page of the archive without sending it.
-                    invoke-static { v0, p1 }, $EXTENSION_CLASS->getArchivedHistory($JSON_INFLATER_CLASS$CONVERSATION_REQUEST_CLASS)Lslack/services/api/conversations/MsgHistory;
-                    move-result-object v1
-                    if-eqz v1, :send
-                    invoke-static { v1 }, ${singleMethod("just", "Ljava/lang/Object;")}
-                    move-result-object v1
-                    return-object v1
-
-                    :send
-                    invoke-virtual { p0, p1, p2, p3 }, ${method.definingClass}->$historyWithoutArchive(${CONVERSATION_REQUEST_CLASS}Lslack/telemetry/tracing/TraceContext;Z)$SINGLE_CLASS
-                    move-result-object v1
-                    invoke-static { v0, p1 }, $EXTENSION_CLASS->getHistoryMapper($JSON_INFLATER_CLASS$CONVERSATION_REQUEST_CLASS)Lio/reactivex/rxjava3/functions/Function;
+                    if-eqz p1, :none
+                    iget-object v0, p0, $historyApi->jsonInflater:$JSON_INFLATER_CLASS
+                    check-cast p2, $CONVERSATION_REQUEST_CLASS
+                    invoke-static { v0, p2 }, $EXTENSION_CLASS->getHistoryMapper($JSON_INFLATER_CLASS$CONVERSATION_REQUEST_CLASS)Lio/reactivex/rxjava3/functions/Function;
                     move-result-object v0
-                    invoke-virtual { v1, v0 }, ${singleMethod("map", "Lio/reactivex/rxjava3/functions/Function;")}
-                    move-result-object v1
-                    return-object v1
+                    # Null while the settings of the patch are off.
+                    if-eqz v0, :none
+                    check-cast p1, $SINGLE_CLASS
+                    invoke-virtual { p1, v0 }, ${singleMethod("map", "Lio/reactivex/rxjava3/functions/Function;")}
+                    move-result-object p1
+                    :none
+                    return-object p1
                 """
             )
+            // p1 is the request.
+            val method = fingerprint.method.mapReturnedObjects(
+                ARCHIVED_HISTORY_INTERFACE,
+                "patch_addArchivedMessages",
+                listOf(1),
+            )
+
+            // Answer the request for a page of the archive without sending it. Added after the
+            // returns are mapped, so this page is not mapped again.
+            method.apply {
+                val provider = getFreeRegisterProvider(0, 2, p0Register, p0Register + 1)
+                val inflater = provider.getFreeRegister4Bit()
+                val request = provider.getFreeRegister4Bit()
+
+                addInstructionsWithLabels(
+                    0,
+                    """
+                        move-object/from16 v$inflater, p0
+                        iget-object v$inflater, v$inflater, $historyApi->jsonInflater:$JSON_INFLATER_CLASS
+                        move-object/from16 v$request, p1
+                        invoke-static { v$inflater, v$request }, $EXTENSION_CLASS->getArchivedHistory($JSON_INFLATER_CLASS$CONVERSATION_REQUEST_CLASS)Lslack/services/api/conversations/MsgHistory;
+                        move-result-object v$inflater
+                        if-eqz v$inflater, :send
+                        invoke-static { v$inflater }, ${singleMethod("just", "Ljava/lang/Object;")}
+                        move-result-object v$inflater
+                        return-object v$inflater
+                        :send
+                        nop
+                    """
+                )
+            }
         }
 
+        // Add the archived replies to the replies of a thread. invokeSuspend() is a coroutine
+        // state machine with several returns, and each of them is mapped.
         GetThreadInvokeSuspendFingerprint.let { fingerprint ->
-            val method = fingerprint.method
-            val coroutine = classDefBy(GET_THREAD_COROUTINE_CLASS)
-            fun capturedField(name: String) = coroutine.fields.singleOrNull { it.name == name }
-                ?: throw IllegalStateException("Could not find the $name field of $GET_THREAD_COROUTINE_CLASS")
-
-            val repository = capturedField("this\$0")
-            val jsonInflater = fieldOfType(repository.type, JSON_INFLATER_CLASS)
-            val fields = listOf("\$channelId", "\$threadTs", "\$oldestTs", "\$latestTs").map(::capturedField)
-            val inclusive = capturedField("\$inclusive")
-            val invokeSuspendWithoutArchive = "invokeSuspendWithoutArchive"
-
-            // Registers: v0 to v6, p0 (this), p1 (result of the previous step).
-            fingerprint.classDef.wrapMethod(
-                method,
-                invokeSuspendWithoutArchive,
-                registerCount = 9,
+            fingerprint.classDef.addPatchInterface(
+                ARCHIVED_REPLIES_INTERFACE,
+                "patch_addArchivedReplies",
                 """
-                    invoke-virtual { p0, p1 }, $GET_THREAD_COROUTINE_CLASS->$invokeSuspendWithoutArchive(Ljava/lang/Object;)Ljava/lang/Object;
-                    move-result-object v0
-                    iget-object v1, p0, $GET_THREAD_COROUTINE_CLASS->${repository.name}:${repository.type}
-                    iget-object v1, v1, ${repository.type}->${jsonInflater.name}:$JSON_INFLATER_CLASS
-                    ${fields.mapIndexed { i, field ->
-                        "iget-object v${i + 2}, p0, $GET_THREAD_COROUTINE_CLASS->${field.name}:Ljava/lang/String;"
-                    }.joinToString("\n")}
-                    iget-boolean v6, p0, $GET_THREAD_COROUTINE_CLASS->${inclusive.name}:Z
+                    move-object v0, p1
+                    iget-object v1, p0, $GET_THREAD_COROUTINE_CLASS->this${'$'}0:$REPLY_REPOSITORY_CLASS
+                    iget-object v1, v1, $REPLY_REPOSITORY_CLASS->jsonInflater:$JSON_INFLATER_CLASS
+                    iget-object v2, p0, $GET_THREAD_COROUTINE_CLASS->${'$'}channelId:Ljava/lang/String;
+                    iget-object v3, p0, $GET_THREAD_COROUTINE_CLASS->${'$'}threadTs:Ljava/lang/String;
+                    iget-object v4, p0, $GET_THREAD_COROUTINE_CLASS->${'$'}oldestTs:Ljava/lang/String;
+                    iget-object v5, p0, $GET_THREAD_COROUTINE_CLASS->${'$'}latestTs:Ljava/lang/String;
+                    iget-boolean v6, p0, $GET_THREAD_COROUTINE_CLASS->${'$'}inclusive:Z
                     invoke-static/range { v0 .. v6 }, $EXTENSION_CLASS->addArchivedReplies(Ljava/lang/Object;${JSON_INFLATER_CLASS}Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/Object;
                     move-result-object v0
                     return-object v0
                 """
             )
+            fingerprint.method.mapReturnedObjects(ARCHIVED_REPLIES_INTERFACE, "patch_addArchivedReplies")
         }
 
         // endregion

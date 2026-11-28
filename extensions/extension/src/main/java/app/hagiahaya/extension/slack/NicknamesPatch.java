@@ -2,14 +2,15 @@ package app.hagiahaya.extension.slack;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
+import androidx.annotation.Nullable;
 import slack.model.Member;
 
 /**
@@ -18,8 +19,6 @@ import slack.model.Member;
  */
 @SuppressWarnings("unused")
 public final class NicknamesPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String PREFERENCES_NAME = "hagiahaya_nicknames";
 
@@ -55,6 +54,7 @@ public final class NicknamesPatch {
      * @return The nickname of the member, which Slack shows instead of the main name,
      * keeping the main name as the secondary one, or null if the member has none.
      */
+    @Nullable
     public static String getNickname(Member member) {
         try {
             if (member == null || !Settings.isEnabled(Settings.NICKNAMES)) {
@@ -63,7 +63,7 @@ public final class NicknamesPatch {
             Map<String, String> map = nicknames();
             return map.isEmpty() ? null : map.get(member.getId());
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to get a nickname", ex);
+            Logger.printException(() -> "Failed to get a nickname", ex);
             return null;
         }
     }
@@ -78,7 +78,7 @@ public final class NicknamesPatch {
     /**
      * @param nickname The nickname, or null or empty to remove it.
      */
-    public static void setNickname(String userId, String nickname) {
+    public static void setNickname(String userId, @Nullable String nickname) {
         SharedPreferences preferences = preferences();
         if (preferences == null) {
             return;
