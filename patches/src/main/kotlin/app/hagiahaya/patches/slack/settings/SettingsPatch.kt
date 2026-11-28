@@ -5,8 +5,9 @@ import app.hagiahaya.patches.slack.shared.SlackAppOnCreateFingerprint
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.returnEarly
 
 private const val SETTINGS_CLASS = "Lapp/hagiahaya/extension/slack/settings/Settings;"
 
@@ -23,17 +24,15 @@ private val SCREENS = listOf("SettingsActivity", "NicknamesActivity", "FeatureFl
 
 private val settingsResourcePatch = patch {
     execute {
-        document("AndroidManifest.xml").use { document ->
-            val application = document.getElementsByTagName("application").item(0)
+        resourceXml("AndroidManifest.xml").use { manifest ->
+            val application = manifest.root.children("application").single()
             SCREENS.forEach { screen ->
-                application.appendChild(
-                    document.createElement("activity").apply {
-                        setAttribute("android:name", "$EXTENSION_PACKAGE.$screen")
-                        setAttribute("android:exported", "false")
-                        // Search fields on the screens resize them instead of covering them.
-                        setAttribute("android:windowSoftInputMode", "adjustResize")
-                    }
-                )
+                application.appendChild("activity") {
+                    setAttribute("android:name", "$EXTENSION_PACKAGE.$screen")
+                    setAttribute("android:exported", "false")
+                    // Search fields on the screens resize them instead of covering them.
+                    setAttribute("android:windowSoftInputMode", "adjustResize")
+                }
             }
         }
     }
@@ -81,11 +80,5 @@ internal fun addPatchedFeature(name: String) {
     Fingerprint(
         definingClass = PATCHED_FEATURES_CLASS,
         name = name,
-    ).method.addInstructions(
-        0,
-        """
-            const/4 v0, 0x1
-            return v0
-        """
-    )
+    ).method.returnEarly(true)
 }

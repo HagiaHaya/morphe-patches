@@ -7,9 +7,6 @@ import app.hagiahaya.patches.slack.settings.settingsPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val EXTENSION_CLASS = "Lapp/hagiahaya/extension/slack/FeatureFlagsPatch;"
 
@@ -30,12 +27,9 @@ val featureFlagsPatch = patch(
 
         // Keep the store once it is initialized as an object. The flags it loads afterwards
         // are read only when the settings are opened.
-        FeatureFlagStoreConstructorFingerprint.method.apply {
-            val superConstructorIndex = implementation!!.instructions.indexOfFirst {
-                it.opcode == Opcode.INVOKE_DIRECT &&
-                    ((it as ReferenceInstruction).reference as MethodReference).name == "<init>"
-            }
-            addInstruction(
+        FeatureFlagStoreConstructorFingerprint.let {
+            val superConstructorIndex = it.instructionMatches.first().index
+            it.method.addInstruction(
                 superConstructorIndex + 1,
                 "invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->onStoreCreated($FEATURE_FLAG_STORE_CLASS)V"
             )

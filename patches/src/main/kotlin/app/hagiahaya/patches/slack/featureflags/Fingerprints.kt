@@ -14,6 +14,10 @@ private const val FEATURE_FLAG_LAYER_CLASS = "Lslack/services/featureflag/store/
 internal object FeatureFlagStoreConstructorFingerprint : Fingerprint(
     definingClass = FEATURE_FLAG_STORE_CLASS,
     name = "<init>",
+    filters = listOf(
+        // The call to the constructor of the superclass, right after which the store is created.
+        methodCall(name = "<init>"),
+    ),
 )
 
 /**
