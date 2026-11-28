@@ -4,13 +4,13 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.widget.Toast;
 
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.MessageLog;
 import app.hagiahaya.extension.slack.SlackNames;
 
@@ -92,7 +92,7 @@ public final class MessageLogActivity extends SettingsScreen {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, link.build()).setPackage(getPackageName()));
         } catch (Exception ex) {
-            Log.e(Settings.TAG, "Failed to open a logged message", ex);
+            Logger.printException(() -> "Failed to open a logged message", ex);
             Toast.makeText(this, "Failed to open the message.", Toast.LENGTH_LONG).show();
         }
     }

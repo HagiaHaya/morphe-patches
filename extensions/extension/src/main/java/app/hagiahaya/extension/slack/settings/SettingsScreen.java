@@ -10,7 +10,6 @@ import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -25,6 +24,8 @@ import android.widget.TextView;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import app.hagiahaya.extension.shared.Logger;
 
 /**
  * A screen of the settings of the patches, a list of rows built from framework views,
@@ -175,7 +176,7 @@ abstract class SettingsScreen extends Activity {
                 startActivity(Intent.makeRestartActivityTask(launchIntent.getComponent()));
             }
         } catch (Exception ex) {
-            Log.e(Settings.TAG, "Failed to restart", ex);
+            Logger.printException(() -> "Failed to restart", ex);
         }
         System.exit(0);
     }
@@ -188,7 +189,7 @@ abstract class SettingsScreen extends Activity {
             try {
                 startActivity(new Intent(this, screen));
             } catch (Exception ex) {
-                Log.e(Settings.TAG, "Failed to open " + screen.getName(), ex);
+                Logger.printException(() -> "Failed to open " + screen.getName(), ex);
             }
         });
     }

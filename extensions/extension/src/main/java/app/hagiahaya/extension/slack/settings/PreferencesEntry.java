@@ -3,13 +3,13 @@ package app.hagiahaya.extension.slack.settings;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import kotlin.jvm.functions.Function1;
+import app.hagiahaya.extension.shared.Logger;
 import slack.features.settings.circuit.PreferenceSettings$Event;
 import slack.uikit.components.SKImageResource;
 import slack.uikit.components.list.data.SKListAccessories;
@@ -88,7 +88,7 @@ public final class PreferencesEntry {
             ));
             return result;
         } catch (Exception ex) {
-            Log.e(Settings.TAG, "Failed to add the settings of the patches", ex);
+            Logger.printException(() -> "Failed to add the settings of the patches", ex);
             return items;
         }
     }
@@ -120,7 +120,7 @@ public final class PreferencesEntry {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         } catch (Exception ex) {
-            Log.e(Settings.TAG, "Failed to open the settings of the patches", ex);
+            Logger.printException(() -> "Failed to open the settings of the patches", ex);
         }
     }
 }

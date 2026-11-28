@@ -18,7 +18,6 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.StyleSpan;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.View;
@@ -46,6 +45,8 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Searches the message archive, which keeps messages the server no longer returns,
  * such as the ones older than 90 days that search of a free workspace leaves out.
@@ -53,8 +54,6 @@ import java.util.regex.Pattern;
  */
 @SuppressWarnings("unused")
 public final class MessageArchiveSearchActivity extends Activity {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final int RESULT_LIMIT = 200;
 
@@ -189,7 +188,7 @@ public final class MessageArchiveSearchActivity extends Activity {
                         ? "The archive is empty. Slack archives the messages it loads from now on."
                         : "Searches the " + messages + (messages == 1 ? " archived message." : " archived messages.");
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to count the archived messages", ex);
+                Logger.printException(() -> "Failed to count the archived messages", ex);
                 text = "Failed to read the archive.";
             }
             String result = text;
@@ -224,7 +223,7 @@ public final class MessageArchiveSearchActivity extends Activity {
                         : results.size() >= RESULT_LIMIT ? "Showing the newest " + RESULT_LIMIT + " matches."
                         : results.size() + (results.size() == 1 ? " match." : " matches.");
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to search the archive", ex);
+                Logger.printException(() -> "Failed to search the archive", ex);
                 summary = "Failed to search the archive.";
             }
             String shownSummary = summary;
@@ -260,7 +259,7 @@ public final class MessageArchiveSearchActivity extends Activity {
             author = authorOf(message);
             text = displayText(message);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read an archived message", ex);
+            Logger.printException(() -> "Failed to read an archived message", ex);
         }
 
         StringBuilder header = new StringBuilder(names.conversationName(match.channelId));
@@ -368,7 +367,7 @@ public final class MessageArchiveSearchActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, link.build()).setPackage(getPackageName()));
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to open an archived message", ex);
+            Logger.printException(() -> "Failed to open an archived message", ex);
             Toast.makeText(this, "Failed to open the message.", Toast.LENGTH_LONG).show();
         }
     }

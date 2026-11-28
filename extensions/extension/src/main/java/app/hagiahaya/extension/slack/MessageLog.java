@@ -5,7 +5,6 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
-import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,13 +15,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * The messages others deleted and the earlier versions of edited messages, as the app saw them,
  * kept in a database of their own. Timestamps of messages are compared as text, like Slack does.
  */
 public final class MessageLog extends SQLiteOpenHelper {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String DATABASE_NAME = "hagiahaya_message_log.db";
 
@@ -129,7 +128,7 @@ public final class MessageLog extends SQLiteOpenHelper {
                 }
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read the message log", ex);
+            Logger.printException(() -> "Failed to read the message log", ex);
         }
     }
 

@@ -6,7 +6,6 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.database.sqlite.SQLiteStatement;
-import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,6 +24,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Copies of the messages Slack has cached, kept in a database of their own.
  * <p>
@@ -37,8 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * of seconds until the year 2286.
  */
 final class MessageArchive extends SQLiteOpenHelper {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final String DATABASE_NAME = "hagiahaya_message_archive.db";
 
@@ -157,7 +156,7 @@ final class MessageArchive extends SQLiteOpenHelper {
                 }
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read the text of a message", ex);
+            Logger.printException(() -> "Failed to read the text of a message", ex);
         }
         // Slack escapes these in the text of messages.
         return text.toString().replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
@@ -195,7 +194,7 @@ final class MessageArchive extends SQLiteOpenHelper {
                 db.endTransaction();
             }
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to archive messages", ex);
+            Logger.printException(() -> "Failed to archive messages", ex);
         }
     }
 

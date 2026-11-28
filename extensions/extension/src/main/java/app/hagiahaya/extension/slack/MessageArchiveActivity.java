@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -34,14 +33,14 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import app.hagiahaya.extension.shared.Logger;
+
 /**
  * Settings and maintenance of the message archive, opened from the shortcuts of the app icon.
  * Built from framework views, as the Compose UI of Slack can not be reused here.
  */
 @SuppressWarnings("unused")
 public final class MessageArchiveActivity extends Activity {
-
-    private static final String TAG = "MorpheSlack";
 
     private static final int EXPORT_REQUEST_CODE = 1;
 
@@ -169,7 +168,7 @@ public final class MessageArchiveActivity extends Activity {
                             + ", since " + formatTs(stats.oldestTs) + ".";
                 }
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to count the archived messages", ex);
+                Logger.printException(() -> "Failed to count the archived messages", ex);
                 summary = "Failed to read the archive.";
             }
             String text = summary;
@@ -195,7 +194,7 @@ public final class MessageArchiveActivity extends Activity {
         try {
             startActivityForResult(intent, EXPORT_REQUEST_CODE);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to choose an export file", ex);
+            Logger.printException(() -> "Failed to choose an export file", ex);
             Toast.makeText(this, "No app to save files with.", Toast.LENGTH_LONG).show();
         }
     }
@@ -220,7 +219,7 @@ public final class MessageArchiveActivity extends Activity {
                 archive.export(output);
                 message = "Exported the archive.";
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to export the archive", ex);
+                Logger.printException(() -> "Failed to export the archive", ex);
                 message = "Failed to export the archive.";
             }
             String text = message;

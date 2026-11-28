@@ -1,7 +1,6 @@
 package app.hagiahaya.extension.slack;
 
 import android.net.Uri;
-import android.util.Log;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -10,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
 
 /**
@@ -19,8 +19,6 @@ import app.hagiahaya.extension.slack.settings.Settings;
  */
 @SuppressWarnings("unused")
 public final class SanitizeLinksPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     /**
      * Prefixes of tracking parameters of any site.
@@ -94,7 +92,7 @@ public final class SanitizeLinksPatch {
         try {
             return sanitizeLink(link, 0);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to sanitize " + link, ex);
+            Logger.printException(() -> "Failed to sanitize " + link, ex);
             return link;
         }
     }

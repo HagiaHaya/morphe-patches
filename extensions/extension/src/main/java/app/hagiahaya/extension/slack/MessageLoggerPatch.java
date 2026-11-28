@@ -3,7 +3,6 @@ package app.hagiahaya.extension.slack;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.os.Build;
-import android.util.Log;
 
 import com.slack.eithernet.ApiResult;
 
@@ -20,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.PatchedFeatures;
 import app.hagiahaya.extension.slack.settings.Settings;
 import io.reactivex.rxjava3.functions.Function;
@@ -45,8 +45,6 @@ import slack.services.api.conversations.RepliesApiResponse;
 // Slack requires Android 12L.
 @TargetApi(Build.VERSION_CODES.S_V2)
 public final class MessageLoggerPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     /**
      * Marks the attachments added, so they are replaced instead of added again.
@@ -97,7 +95,7 @@ public final class MessageLoggerPatch {
             MessageLog log = PatchedFeatures.messageLogger() && keepDeleted() ? log() : null;
             return log != null && channelId != null && ts != null && log.deletedAt(channelId, ts) != null;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to read the message log", ex);
+            Logger.printException(() -> "Failed to read the message log", ex);
             return false;
         }
     }
@@ -113,7 +111,7 @@ public final class MessageLoggerPatch {
         try {
             return userId.equals(((LoggedInUser) helper.loggedInUserLazy.getValue()).user);
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to get the user signed in", ex);
+            Logger.printException(() -> "Failed to get the user signed in", ex);
             return false;
         }
     }
@@ -172,7 +170,7 @@ public final class MessageLoggerPatch {
             helper.updateMessage(channelId, (Message) inflater.inflate(Message.class, json), state, true);
             return true;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to keep a deleted message", ex);
+            Logger.printException(() -> "Failed to keep a deleted message", ex);
             return false;
         }
     }
@@ -206,7 +204,7 @@ public final class MessageLoggerPatch {
             Message decorated = decorate(inflater, log, channelId, message);
             return decorated != null ? decorated : message;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to log a message update", ex);
+            Logger.printException(() -> "Failed to log a message update", ex);
             return message;
         }
     }
@@ -366,7 +364,7 @@ public final class MessageLoggerPatch {
             try {
                 return addToHistory(request, (MsgHistory) response);
             } catch (Exception ex) {
-                Log.e(TAG, "Failed to add logged messages", ex);
+                Logger.printException(() -> "Failed to add logged messages", ex);
                 return response;
             }
         };
@@ -465,7 +463,7 @@ public final class MessageLoggerPatch {
                     response.latestUpdates, response.unchangedMessages);
             return new ApiResult.Success(withLog, Collections.emptyMap());
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to add logged replies", ex);
+            Logger.printException(() -> "Failed to add logged replies", ex);
             return result;
         }
     }

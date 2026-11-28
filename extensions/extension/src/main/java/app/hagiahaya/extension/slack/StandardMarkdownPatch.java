@@ -4,11 +4,11 @@ import android.content.Context;
 import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.util.Log;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.hagiahaya.extension.shared.Logger;
 import app.hagiahaya.extension.slack.settings.Settings;
 import slack.services.autotag.inline.MarkdownAutoInlineTagProvider;
 import slack.services.slacktextview.SlackTextView$autoInlineTagView$1;
@@ -23,8 +23,6 @@ import slack.textformatting.spans.LinkStyleSpan;
  */
 @SuppressWarnings("unused")
 public final class StandardMarkdownPatch {
-
-    private static final String TAG = "MorpheSlack";
 
     /**
      * Use the formatting of Slack.
@@ -134,7 +132,7 @@ public final class StandardMarkdownPatch {
             view.replaceText(lineStart + match.start, cursor, inner);
             return FORMATTED;
         } catch (Exception ex) {
-            Log.e(TAG, "Failed to format Markdown", ex);
+            Logger.printException(() -> "Failed to format Markdown", ex);
             return NOT_FORMATTED;
         }
     }
