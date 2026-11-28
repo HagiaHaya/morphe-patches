@@ -66,8 +66,11 @@ hooks that run often. Hooks check the setting first and return if it is off.
 
 ### Reuse
 
-- Reuse the shared code, such as `shared/gms`, instead of writing parallel versions, but do not force
-  sharing when it needs workarounds. Name code that is specific to one app accordingly.
+- Reuse the shared code instead of writing parallel versions, but do not force sharing when it needs
+  workarounds. Name code that is specific to one app accordingly.
+- GmsCore support is the exception: each app has its own GmsCore support patch, with its own
+  fingerprints, extension classes and connection job, so a change for one app never affects the
+  notifications or the sign-in of another.
 
 ## Extension code style
 

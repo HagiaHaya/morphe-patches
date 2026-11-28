@@ -1,11 +1,11 @@
 /*
- * Based on the GmsCore support patch of Morphe Patches.
+ * Based on the GmsCore support patch of Morphe Patches, changed for Pepper.
  * https://github.com/MorpheApp/morphe-patches
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
 
-package app.hagiahaya.patches.shared.gms
+package app.hagiahaya.patches.pepper.gms
 
 /**
  * Permissions, intent actions, content provider authorities and credential types of

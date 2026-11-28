@@ -1,23 +1,24 @@
 package app.hagiahaya.extension.wykop;
 
 import android.net.Uri;
-import android.util.Log;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+
+import androidx.annotation.Nullable;
 
 import java.io.ByteArrayInputStream;
 import java.util.Locale;
 
+import app.hagiahaya.extension.shared.Logger;
+
 @SuppressWarnings("unused")
 public final class RemoveAdsPatch {
-
-    private static final String TAG = "MorpheWykop";
 
     /**
      * Hosts serving the ads on wykop.pl. Subdomains are blocked as well.
      */
     private static final String[] AD_HOSTS = {
-            // Społeczności ad network. Loads the ad slots, consent popup and header bidding.
+            // Spolecznosci ad network. Loads the ad slots, consent popup and header bidding.
             "spolecznosci.net",
             "spolecznosci.pl",
             // Blockthrough, which re-inserts ads for users with an ad blocker.
@@ -69,7 +70,7 @@ public final class RemoveAdsPatch {
     private static final String ANTI_ADBLOCK_AD_SELECTOR = "section:has("
             + "> div.wrapper:only-child > img:first-child + a[target=\"_blank\"]:last-child)";
 
-    private static final String HIDE_AD_SLOTS_SCRIPT = WebViewStyle.script("morphe-remove-ads",
+    private static final String HIDE_AD_SLOTS_SCRIPT = WebViewStyle.script("hagiahaya-remove-ads",
             AD_SLOT_SELECTORS + " { display: none !important; } "
                     + ANTI_ADBLOCK_AD_SELECTOR + " { display: none !important; }");
 
@@ -78,16 +79,17 @@ public final class RemoveAdsPatch {
      *
      * @return An empty response if the request is to an ad server, or null to load it normally.
      */
+    @Nullable
     public static WebResourceResponse blockAdRequest(String url) {
         try {
             String host = Uri.parse(url).getHost();
             if (host != null && isAdHost(host.toLowerCase(Locale.ROOT))) {
-                Log.d(TAG, "Blocked ad request: " + url);
+                Logger.printDebug(() -> "Blocked ad request: " + url);
                 return new WebResourceResponse("text/plain", "UTF-8",
                         new ByteArrayInputStream(new byte[0]));
             }
         } catch (Exception ex) {
-            Log.e(TAG, "blockAdRequest failure", ex);
+            Logger.printException(() -> "blockAdRequest failure", ex);
         }
 
         return null;
@@ -107,7 +109,7 @@ public final class RemoveAdsPatch {
     private static boolean isAdHost(String host) {
         for (String adHost : AD_HOSTS) {
             if (host.endsWith(adHost)) {
-                int prefixLength = host.length() - adHost.length();
+                final int prefixLength = host.length() - adHost.length();
                 if (prefixLength == 0 || host.charAt(prefixLength - 1) == '.') {
                     return true;
                 }

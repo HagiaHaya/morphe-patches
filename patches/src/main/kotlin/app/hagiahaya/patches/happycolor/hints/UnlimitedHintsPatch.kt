@@ -35,8 +35,6 @@ private const val BRANCH_OFFSET = 0x30
 private val NOP = intArrayOf(0x1f, 0x20, 0x03, 0xd5).map { it.toByte() }.toByteArray()
 
 /**
- * Happy Color: unlimited hints.
- *
  * The game already has an unlimited-hints mode for buyers of its "remove ads and hints"
  * product. GameCubit stores AdsContentDependentResolver.hasUnlimitedHints() in its state, and
  * when that flag is set onHintsTap skips the balance check, never calls
@@ -48,11 +46,15 @@ private val NOP = intArrayOf(0x1f, 0x20, 0x03, 0xd5).map { it.toByte() }.toByteA
  * directly: the branch that falls through to the per-pack check when isHintsRemoved() is
  * false becomes a nop, so hasUnlimitedHints() always returns true. isHintsRemoved() itself
  * is untouched, so other features keyed off the purchase (such as ad removal) are unchanged.
+ *
+ * Fingerprints only find methods of the bytecode, so the native code is found by its bytes, and the
+ * patch fails if they are not found exactly once.
  */
 @Suppress("unused")
 val unlimitedHintsPatch = patch(
     name = "Unlimited hints",
-    description = "Enables the game's built-in unlimited hints mode, so using a hint never lowers the hint balance. arm64-v8a devices only.",
+    description = "Enables the game's built-in unlimited hints mode, so using a hint never lowers the hint balance. " +
+        "Works only on arm64-v8a devices.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_HAPPY_COLOR)

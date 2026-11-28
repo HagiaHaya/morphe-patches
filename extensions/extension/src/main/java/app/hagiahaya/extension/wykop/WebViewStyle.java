@@ -1,11 +1,10 @@
 package app.hagiahaya.extension.wykop;
 
-import android.util.Log;
 import android.webkit.WebView;
 
-final class WebViewStyle {
+import app.hagiahaya.extension.shared.Logger;
 
-    private static final String TAG = "MorpheWykop";
+final class WebViewStyle {
 
     private WebViewStyle() {
     }
@@ -34,7 +33,7 @@ final class WebViewStyle {
         try {
             webView.evaluateJavascript(script, null);
         } catch (Exception ex) {
-            Log.e(TAG, "Could not add the stylesheet", ex);
+            Logger.printException(() -> "Could not add the stylesheet", ex);
         }
     }
 }
