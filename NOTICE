@@ -24,7 +24,7 @@ provided that such references:
 Morphe Patches NOTICE
 =====================
 
-The "GmsCore support" patch for Wykop.pl (patches/src/main/kotlin/app/template/patches/wykop/gms)
+The "GmsCore support" patch for Wykop.pl (patches/src/main/kotlin/app/hagiahaya/patches/wykop/gms)
 is based on the GmsCore support patch of Morphe Patches, and was changed for Wykop.pl.
 The following NOTICE of Morphe Patches applies to it:
 

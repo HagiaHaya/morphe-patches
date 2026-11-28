@@ -3,7 +3,7 @@ extension {
 }
 
 android {
-    namespace = "app.template.extension"
+    namespace = "app.hagiahaya.extension"
 
     defaultConfig {
         // The extension only runs inside the patched apps, so it needs the lowest minSdk of their

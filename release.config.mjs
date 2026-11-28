@@ -17,7 +17,7 @@ const presetConfig = {
 const appNames = (() => {
   try {
     const constants = readFileSync(
-      new URL("patches/src/main/kotlin/app/template/patches/shared/Constants.kt", import.meta.url),
+      new URL("patches/src/main/kotlin/app/hagiahaya/patches/shared/Constants.kt", import.meta.url),
       "utf8",
     );
     return [...constants.matchAll(/Compatibility\(\s*name\s*=\s*"([^"]+)"/g)].map((match) => match[1]);

@@ -8,7 +8,7 @@
 
     <application>
         <service
-            android:name="app.template.extension.shared.GmsCoreConnectionJob"
+            android:name="app.hagiahaya.extension.shared.GmsCoreConnectionJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
