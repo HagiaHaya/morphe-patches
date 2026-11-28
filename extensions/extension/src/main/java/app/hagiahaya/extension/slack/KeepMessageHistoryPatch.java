@@ -39,6 +39,29 @@ import slack.services.api.conversations.RepliesApiResponse;
 @SuppressWarnings("unused")
 public final class KeepMessageHistoryPatch {
 
+    /**
+     * Added to the history API of Slack by the patch.
+     */
+    public interface ArchivedHistory {
+        /**
+         * @param history The Single of the page of history the server returns.
+         * @param request The request of the page.
+         * @return The Single with the archived messages added to the page.
+         */
+        Object patch_addArchivedMessages(Object history, Object request);
+    }
+
+    /**
+     * Added to the coroutine that loads the replies of a thread by the patch.
+     */
+    public interface ArchivedReplies {
+        /**
+         * @param result What the coroutine returns, the replies or a marker of a suspension.
+         * @return The result with the archived replies added.
+         */
+        Object patch_addArchivedReplies(Object result);
+    }
+
     private static final String PREFERENCES_NAME = "hagiahaya_patches";
 
     private static final String ENABLED_KEY = "keep_message_history";

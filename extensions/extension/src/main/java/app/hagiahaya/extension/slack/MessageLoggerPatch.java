@@ -25,6 +25,7 @@ import app.hagiahaya.extension.slack.settings.Settings;
 import io.reactivex.rxjava3.functions.Function;
 import slack.commons.json.JsonInflater;
 import slack.foundation.auth.LoggedInUser;
+import slack.corelib.rtm.msevents.MessageDeletedEvent;
 import slack.messages.impl.MessagePersistenceHelperImpl;
 import slack.model.Message;
 import slack.model.MessageState;
@@ -45,6 +46,29 @@ import slack.services.api.conversations.RepliesApiResponse;
 // Slack requires Android 12L.
 @TargetApi(Build.VERSION_CODES.S_V2)
 public final class MessageLoggerPatch {
+
+    /**
+     * Added to the history API of Slack by the patch.
+     */
+    public interface LoggedHistory {
+        /**
+         * @param history The Single of the page of history the history API returns.
+         * @param request The request of the page.
+         * @return The Single with the logged messages added to the page.
+         */
+        Object patch_addLoggedMessages(Object history, Object request);
+    }
+
+    /**
+     * Added to the coroutine that loads the replies of a thread by the patch.
+     */
+    public interface LoggedReplies {
+        /**
+         * @param result What the coroutine returns, the replies or a marker of a suspension.
+         * @return The result with the logged replies added.
+         */
+        Object patch_addLoggedReplies(Object result);
+    }
 
     /**
      * Marks the attachments added, so they are replaced instead of added again.
@@ -133,13 +157,21 @@ public final class MessageLoggerPatch {
     /**
      * Injection point. Called when someone deleted a message, before Slack removes it.
      *
+     * @param event The event of the deletion, parsed like Slack does.
      * @return If the message is kept, marked as deleted, instead of being removed.
      */
-    public static boolean keepDeletedMessage(MessagePersistenceHelperImpl helper, String channelId, String ts) {
+    public static boolean keepDeletedMessage(MessagePersistenceHelperImpl helper, MessageDeletedEvent event) {
         try {
+            // Nothing is read or opened while the setting is off.
+            if (!keepDeleted()) {
+                return false;
+            }
+
+            String channelId = event.getChannel();
+            String ts = event.getDeletedTs();
             JsonInflater inflater = jsonInflater;
             MessageLog log = log();
-            if (!keepDeleted() || inflater == null || log == null || channelId == null || ts == null) {
+            if (inflater == null || log == null || channelId == null || ts == null) {
                 return false;
             }
 
