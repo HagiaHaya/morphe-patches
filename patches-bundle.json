@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T08:05:21",
-  "description": "## [1.5.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.17...v1.5.0-dev.18) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **Pepper:** Keep a seasonal app icon after its sales event ([e3f9369](https://github.com/HagiaHaya/morphe-patches/commit/e3f9369846ae2ace857435e176a0e6190b187d6a))\n* **Slack:** Open the patch settings without crashing ([04172c1](https://github.com/HagiaHaya/morphe-patches/commit/04172c1ccd555b0ea85ed978523982730da16c44))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.18/patches-1.5.0-dev.18.mpp",
+  "created_at": "2026-11-29T08:27:21",
+  "description": "## [1.5.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.18...v1.5.0-dev.19) (2026-11-29)\n\n### ✨ New Features\n\n* **Jakdojade:** Add the Skip consent form patch ([effddb3](https://github.com/HagiaHaya/morphe-patches/commit/effddb3832b7677221c2328c76ba5c49a3268620))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.19/patches-1.5.0-dev.19.mpp",
   "signature_download_url": "",
-  "version": "1.5.0-dev.18"
+  "version": "1.5.0-dev.19"
 }
