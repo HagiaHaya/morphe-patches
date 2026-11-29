@@ -23,7 +23,8 @@ public final class GmsCoreSupportPatch {
 
     /**
      * Injection point. Called when the launcher activity is created.
-     * Jakdojade gets the location only through Google Play services, so through GmsCore.
+     * Jakdojade gets the location only through the Google Play services library, so through GmsCore,
+     * unless the location patch makes it get the location from Google Play services.
      */
     public static void checkGmsCore(Activity activity) {
         GmsCoreSupport.checkGmsCore(activity);
