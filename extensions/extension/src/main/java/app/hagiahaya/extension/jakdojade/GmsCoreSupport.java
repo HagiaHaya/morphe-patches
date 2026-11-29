@@ -237,7 +237,9 @@ final class GmsCoreSupport {
 
         // GmsCore gets the location for an app only with all of these permissions. It asks for the missing
         // ones itself from the background, where Android may not show the request, and waits for the answer.
-        if (!preferences.getBoolean(LOCATION_CHECK_DISABLED_KEY, false) && !hasLocationAccess(context)) {
+        // It does not need them when the app gets the location from Google Play services.
+        if (!preferences.getBoolean(LOCATION_CHECK_DISABLED_KEY, false)
+                && !GoogleLocationPatch.usesGooglePlayServices(context) && !hasLocationAccess(context)) {
             Logger.printInfo(() -> "GmsCore can not access the location");
             return Problem.NO_LOCATION_ACCESS;
         }

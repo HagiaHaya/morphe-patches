@@ -197,8 +197,10 @@ private fun useGmsCore() {
 
     replaceStrings(
         exactStrings.map { string(it) } + string("content://", StringComparisonType.STARTS_WITH)
-    ) { _, _, string ->
+    ) { method, _, string ->
         when {
+            // The extension of the location patch names Google Play services itself.
+            method.definingClass == GOOGLE_LOCATION_EXTENSION_CLASS -> null
             string in exactStrings -> string.toGmsCore()
             // Content URIs of Google Play services providers.
             AUTHORITIES.any { string.startsWith("content://$it") } -> string.toGmsCore()

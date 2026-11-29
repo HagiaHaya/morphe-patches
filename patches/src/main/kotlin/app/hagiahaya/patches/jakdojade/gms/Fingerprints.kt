@@ -1,8 +1,10 @@
 package app.hagiahaya.patches.jakdojade.gms
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.string
+import com.android.tools.smali.dexlib2.Opcode
 
 /**
  * Reads the credential the Google Play services provider of Credential Manager got:
@@ -99,5 +101,32 @@ internal object GetOriginalCertificateHashFingerprint : Fingerprint(
     definingClass = "Lapp/hagiahaya/extension/jakdojade/GmsCoreSupportPatch;",
     name = "getOriginalCertificateHash",
     returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+)
+
+/**
+ * Builds the intent with which the Google Play services library of the app binds a service of
+ * Google Play services, from the action of the service: by asking a content provider of Google Play
+ * services, or with the action and the package of Google Play services. Every API client of the app,
+ * such as the one of the location, binds its service with it. The log tag names the class.
+ */
+internal object ServiceBindIntentFingerprint : Fingerprint(
+    returnType = "Landroid/content/Intent;",
+    parameters = listOf("Landroid/content/Context;", "L"),
+    filters = listOf(
+        string("ServiceBindIntentUtils"),
+        // Reads the action of the service.
+        fieldAccess(opcode = Opcode.IGET_OBJECT, type = "Ljava/lang/String;", location = MatchAfterImmediately()),
+        string("serviceActionBundleKey"),
+    ),
+)
+
+/**
+ * isPatchIncluded() of the extension of the location patch, which the patch makes return true.
+ */
+internal object GoogleLocationPatchIncludedFingerprint : Fingerprint(
+    definingClass = GOOGLE_LOCATION_EXTENSION_CLASS,
+    name = "isPatchIncluded",
+    returnType = "Z",
     parameters = listOf(),
 )
