@@ -1,3 +1,13 @@
+## [1.5.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.16...v1.5.0-dev.17) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **Slack:** Pass the member to Nicknames instead of a boolean ([7ad33ff](https://github.com/HagiaHaya/morphe-patches/commit/7ad33ff4c8f0a8e590b04d4ad5a2385dbd71d1fd))
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Block tracking patch ([ddc95bb](https://github.com/HagiaHaya/morphe-patches/commit/ddc95bb3552af7f69adfae0a0c47b7e6aa43b569))
+
 ## [1.5.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.15...v1.5.0-dev.16) (2026-11-29)
 
 ### 🐛 Bug Fixes

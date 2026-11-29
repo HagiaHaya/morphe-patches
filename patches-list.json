@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.5.0-dev.16",
+  "version": "1.5.0-dev.17",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -285,6 +285,33 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Block tracking",
+      "description": "Blocks the analytics, crash reports and performance traces Jakdojade sends to Firebase, Facebook app events, the advertising ID, the start of the Google Mobile Ads SDK, the Onet ad server and the trackers Gemius, Koala Metrics, Proxi.cloud and Piano, whatever was chosen in the consent form. Route planning, timetables and navigation do not depend on them.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.citynav.jakdojade.pl.android",
+          "name": "Jakdojade",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#0A9F6A",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "7.3.9",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
