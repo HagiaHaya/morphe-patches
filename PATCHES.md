@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.0-dev.18** (`dev`) · **172 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.5.0-dev.19** (`dev`) · **173 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -96,6 +96,7 @@
 | **Add mini-game shortcut** | Adds the built-in mini-game to the menu shown when you long-press the Jakdojade icon. Open Jakdojade once to add the shortcut. |
 | **Block tracking** | Blocks the analytics, crash reports and performance traces Jakdojade sends to Firebase, Facebook app events, the advertising ID, the start of the Google Mobile Ads SDK, the Onet ad server and the trackers Gemius, Koala Metrics, Proxi.cloud and Piano, whatever was chosen in the consent form. Route planning, timetables and navigation do not depend on them. |
 | **GmsCore support** | Allows signing in with Google, finding the location and receiving notifications by using MicroG-RE instead of Google Play services. |
+| **Skip consent form** | Skips the consent form that Jakdojade opens on start until a choice is saved, and continues as if no consent was given. Where the page of the form cannot load, such as on networks that block ad domains, the form shows only a loading spinner for 10 seconds or more on every start. Opening the consent settings from the app still shows the form. |
 | **Unlock premium** | Unlocks the premium features, such as hiding ads, offline timetables and departure notifications, without a subscription. Also turns on the hidden test premium developer flag so the account screen and billing report premium as active. |
 
 ---

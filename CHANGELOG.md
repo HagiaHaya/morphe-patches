@@ -1,3 +1,9 @@
+## [1.5.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.18...v1.5.0-dev.19) (2026-11-29)
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Skip consent form patch ([effddb3](https://github.com/HagiaHaya/morphe-patches/commit/effddb3832b7677221c2328c76ba5c49a3268620))
+
 ## [1.5.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.17...v1.5.0-dev.18) (2026-11-29)
 
 ### 🐛 Bug Fixes

@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.5.0-dev.18",
+  "version": "1.5.0-dev.19",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -3078,6 +3078,33 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Skip consent form",
+      "description": "Skips the consent form that Jakdojade opens on start until a choice is saved, and continues as if no consent was given. Where the page of the form cannot load, such as on networks that block ad domains, the form shows only a loading spinner for 10 seconds or more on every start. Opening the consent settings from the app still shows the form.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.citynav.jakdojade.pl.android",
+          "name": "Jakdojade",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#0A9F6A",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "7.3.9",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
