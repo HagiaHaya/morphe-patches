@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-28T22:24:59",
-  "description": "## [1.5.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.14...v1.5.0-dev.15) (2026-11-28)\n\n### 🐛 Bug Fixes\n\n* **GmsCore support:** Keep notifications coming after updating the patches ([a72f4e4](https://github.com/HagiaHaya/morphe-patches/commit/a72f4e4440691d72376f5c52e6cd7ed099212b71))\n* **Pepper:** Do not check for price errors while the alerts are off ([f789334](https://github.com/HagiaHaya/morphe-patches/commit/f7893348b953367d3044d11dc3e1f4a63b861905))\n* **Pepper:** Do not poll for Flamedeers while the hunt is off ([e0fd3f2](https://github.com/HagiaHaya/morphe-patches/commit/e0fd3f2d3a99f6418a3e4d8e19fe7a572d12ab76))\n* **Slack:** Do nothing in Message logger and Keep message history while they are off ([d2a03ea](https://github.com/HagiaHaya/morphe-patches/commit/d2a03eacf1e4f3cd065febfa688a955ced0527c0))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.15/patches-1.5.0-dev.15.mpp",
+  "created_at": "2026-11-29T06:11:22",
+  "description": "## [1.5.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.15...v1.5.0-dev.16) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **Jakdojade:** Sign in with Google on Android 14 and newer ([fa8c7da](https://github.com/HagiaHaya/morphe-patches/commit/fa8c7da2895f2b89b570702a7901cc3655928000))\n\n### ✨ New Features\n\n* **Pepper:** Add experimental support for the other apps built from the code of Pepper ([f84c399](https://github.com/HagiaHaya/morphe-patches/commit/f84c399f182981dc7abba4ff6ce6b2a2310b47c5))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.16/patches-1.5.0-dev.16.mpp",
   "signature_download_url": "",
-  "version": "1.5.0-dev.15"
+  "version": "1.5.0-dev.16"
 }
