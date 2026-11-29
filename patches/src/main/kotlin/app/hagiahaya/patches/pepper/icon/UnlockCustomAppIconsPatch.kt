@@ -9,6 +9,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -73,6 +74,20 @@ val unlockCustomAppIconsPatch = patch(
                 """
                     invoke-static/range { v$isEventThemingAppIconRegister .. v$isEventThemingAppIconRegister }, $EXTENSION_CLASS->isEventThemingAppIcon(Z)Z
                     move-result v$isEventThemingAppIconRegister
+                """
+            )
+        }
+
+        // Tell the start check that the icon in use is not a seasonal one, so the app keeps it
+        // after its sales event instead of restoring the default icon and restarting.
+        RestoreEventAppIconFingerprint.let {
+            val shouldRestoreMatch = it.instructionMatches[2]
+            val isEventIconRegister = shouldRestoreMatch.instruction.registersUsed[1]
+            it.method.addInstructions(
+                shouldRestoreMatch.index,
+                """
+                    invoke-static/range { v$isEventIconRegister .. v$isEventIconRegister }, $EXTENSION_CLASS->isEventThemingAppIcon(Z)Z
+                    move-result v$isEventIconRegister
                 """
             )
         }

@@ -27,7 +27,8 @@ public final class UnlockCustomAppIconsPatch {
     }
 
     /**
-     * Injection point. Called for each icon the "App icon" screen lists.
+     * Injection point. Called for each icon the "App icon" screen lists, and on start with the
+     * icon in use, which the app restores to the default one once its sales event is over.
      *
      * @param isEventThemingAppIcon If the icon is a seasonal one, only listed during its sales event.
      */

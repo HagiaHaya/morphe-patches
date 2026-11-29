@@ -11,3 +11,11 @@
 -keep class !kotlin.**,!kotlinx.**,** {
     *;
 }
+
+# The apps call the methods of Kotlin interfaces that extension code implements, such as invoke()
+# of a lambda passed to Slack as a Function1, and R8 sees no call to them. Without this, R8 removes
+# those methods from the interface and from the lambda, and the app crashes with an
+# AbstractMethodError. Only the interfaces the extension still uses after shrinking are affected.
+-keepclassmembers interface kotlin.**,kotlinx.** {
+    *;
+}
