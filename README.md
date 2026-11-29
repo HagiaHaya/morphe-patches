@@ -19,7 +19,7 @@ Push notifications of the patched app also go through MicroG-RE.
 ## 🩹 Patches list
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.5.0-dev.17](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.5.0-dev.17)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**172 patches** across **14 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.5.0-dev.18](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.5.0-dev.18)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**172 patches** across **14 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Push notifications of the patched app also go through MicroG-RE.
 | 4 | [**Hotukdeals**](PATCHES.md#hotukdeals-comtippingcanoehukd) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.hukd`](https://play.google.com/store/apps/details?id=com.tippingcanoe.hukd) |
 | 5 | [**Jakdojade**](PATCHES.md#jakdojade-comcitynavjakdojadeplandroid) | 4 | `7.3.9` | [`com.citynav.jakdojade.pl.android`](https://play.google.com/store/apps/details?id=com.citynav.jakdojade.pl.android) |
 | 6 | [**mydealz**](PATCHES.md#mydealz-comtippingcanoemydealz) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.mydealz`](https://play.google.com/store/apps/details?id=com.tippingcanoe.mydealz) |
-| 7 | [**Pepper**](PATCHES.md#pepper-comtippingcanoepepperpl) | 15 | `8.22.05`, `8.20.00` | [`com.tippingcanoe.pepperpl`](https://play.google.com/store/apps/details?id=com.tippingcanoe.pepperpl) |
+| 7 | [**Pepper**](PATCHES.md#pepper-comtippingcanoepepperpl) | 15 | `8.22.05` | [`com.tippingcanoe.pepperpl`](https://play.google.com/store/apps/details?id=com.tippingcanoe.pepperpl) |
 | 8 | [**Pepper**](PATCHES.md#pepper-compepperdeals) | 15 | `experimental 8.22.05` | [`com.pepperdeals`](https://play.google.com/store/apps/details?id=com.pepperdeals) |
 | 9 | [**Pepper**](PATCHES.md#pepper-sepepperdeals) | 15 | `experimental 8.22.05` | [`se.pepperdeals`](https://play.google.com/store/apps/details?id=se.pepperdeals) |
 | 10 | [**Pepper.com**](PATCHES.md#peppercom-comtippingcanoepeppernl) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.peppernl`](https://play.google.com/store/apps/details?id=com.tippingcanoe.peppernl) |

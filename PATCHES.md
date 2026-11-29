@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.0-dev.17** (`dev`) · **172 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.5.0-dev.18** (`dev`) · **172 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -126,7 +126,7 @@
 
 ## Pepper (com.tippingcanoe.pepperpl)
 
-**Supported versions:** `8.22.05` `8.20.00`
+**Supported versions:** `8.22.05`
 
 | Patch | Details |
 |---|---|

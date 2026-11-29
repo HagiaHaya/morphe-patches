@@ -1,3 +1,10 @@
+## [1.5.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.17...v1.5.0-dev.18) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **Pepper:** Keep a seasonal app icon after its sales event ([e3f9369](https://github.com/HagiaHaya/morphe-patches/commit/e3f9369846ae2ace857435e176a0e6190b187d6a))
+* **Slack:** Open the patch settings without crashing ([04172c1](https://github.com/HagiaHaya/morphe-patches/commit/04172c1ccd555b0ea85ed978523982730da16c44))
+
 ## [1.5.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.16...v1.5.0-dev.17) (2026-11-29)
 
 ### 🐛 Bug Fixes
