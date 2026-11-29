@@ -1,3 +1,9 @@
+## [1.5.0-dev.20](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.19...v1.5.0-dev.20) (2026-11-29)
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Location from Google Play services patch ([e1d3239](https://github.com/HagiaHaya/morphe-patches/commit/e1d3239aae5de9a6b39e6730937bbea6b1e881fa))
+
 ## [1.5.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.18...v1.5.0-dev.19) (2026-11-29)
 
 ### ✨ New Features
