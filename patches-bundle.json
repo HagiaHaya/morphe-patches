@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T07:38:00",
-  "description": "## [1.5.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.16...v1.5.0-dev.17) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **Slack:** Pass the member to Nicknames instead of a boolean ([7ad33ff](https://github.com/HagiaHaya/morphe-patches/commit/7ad33ff4c8f0a8e590b04d4ad5a2385dbd71d1fd))\n\n### ✨ New Features\n\n* **Jakdojade:** Add the Block tracking patch ([ddc95bb](https://github.com/HagiaHaya/morphe-patches/commit/ddc95bb3552af7f69adfae0a0c47b7e6aa43b569))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.17/patches-1.5.0-dev.17.mpp",
+  "created_at": "2026-11-29T08:05:21",
+  "description": "## [1.5.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.17...v1.5.0-dev.18) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **Pepper:** Keep a seasonal app icon after its sales event ([e3f9369](https://github.com/HagiaHaya/morphe-patches/commit/e3f9369846ae2ace857435e176a0e6190b187d6a))\n* **Slack:** Open the patch settings without crashing ([04172c1](https://github.com/HagiaHaya/morphe-patches/commit/04172c1ccd555b0ea85ed978523982730da16c44))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.5.0-dev.18/patches-1.5.0-dev.18.mpp",
   "signature_download_url": "",
-  "version": "1.5.0-dev.17"
+  "version": "1.5.0-dev.18"
 }
