@@ -12,6 +12,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.addFreeRegisters
 import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.findInstructionIndicesReversedOrThrow
+import app.morphe.patcher.util.p0Register
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
@@ -38,14 +39,20 @@ val nicknamesPatch = patch(
         // The member parameter (p1) is reused as a scratch register on every path before the
         // method returns, so the nickname is read once into a register the method's own code
         // never touches, then used at every return point instead of the member itself.
+        //
+        // addFreeRegisters() moves the parameters up by one register and copies them back to
+        // their original registers, so the pN names of the cloned method no longer point to the
+        // parameters (its p1 then holds the first boolean). The member is read from the register
+        // p1 had in the original method instead.
         GetDisplayNamesFingerprint.method.apply {
+            val memberRegister = p0Register + 1
             val nicknameRegister = implementation!!.registerCount
             val (method, addedInstructions) = addFreeRegisters(1)
 
             method.addInstructions(
                 addedInstructions,
                 """
-                    invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->getNickname(Lslack/model/Member;)Ljava/lang/String;
+                    invoke-static/range { v$memberRegister .. v$memberRegister }, $EXTENSION_CLASS->getNickname(Lslack/model/Member;)Ljava/lang/String;
                     move-result-object v$nicknameRegister
                 """
             )
