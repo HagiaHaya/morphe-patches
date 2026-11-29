@@ -36,3 +36,26 @@ internal object CustomAppIconListFingerprint : Fingerprint(
         string("custom_app_icon_tier3_tight"),
     ),
 )
+
+/**
+ * Checks on start if the app icon in use is a seasonal one whose sales event is over, and then
+ * asks to restore the default icon and restarts the app:
+ *
+ * ```
+ * val isEventIcon = EventTheming.entries.map { it.appIcon }.any { it == currentAppIcon(context) }
+ * if (shouldRestoreAppIcon(isEventIcon)) showRestoreAppIconDialog(ManifestAliasId.entries.first())
+ * ```
+ */
+internal object RestoreEventAppIconFingerprint : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    filters = listOf(
+        // The app icon in use.
+        methodCall(parameters = listOf("Landroid/content/Context;"), returnType = MANIFEST_ALIAS_ID_CLASS),
+        // The app icon of each sales event.
+        methodCall(parameters = listOf("L"), returnType = MANIFEST_ALIAS_ID_CLASS),
+        // shouldRestoreAppIcon(isEventIcon, continuation): true if the icon in use is a seasonal
+        // one and its sales event is over.
+        methodCall(parameters = listOf("Z", "L"), returnType = "Ljava/lang/Object;"),
+    ),
+)
