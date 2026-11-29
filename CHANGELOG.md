@@ -1,23 +1,3 @@
-## [1.5.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.15...v1.5.0-dev.16) (2026-11-29)
-
-### 🐛 Bug Fixes
-
-* **Jakdojade:** Sign in with Google on Android 14 and newer ([fa8c7da](https://github.com/HagiaHaya/morphe-patches/commit/fa8c7da2895f2b89b570702a7901cc3655928000))
-
-### ✨ New Features
-
-* **Pepper:** Add experimental support for the other apps built from the code of Pepper ([f84c399](https://github.com/HagiaHaya/morphe-patches/commit/f84c399f182981dc7abba4ff6ce6b2a2310b47c5))
-
-## [1.5.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.15...v1.5.0-dev.16) (2026-11-28)
-
-### 🐛 Bug Fixes
-
-* **Jakdojade:** Sign in with Google on Android 14 and newer ([fa8c7da](https://github.com/HagiaHaya/morphe-patches/commit/fa8c7da2895f2b89b570702a7901cc3655928000))
-
-### ✨ New Features
-
-* **Pepper:** Add experimental support for the other apps built from the code of Pepper ([f84c399](https://github.com/HagiaHaya/morphe-patches/commit/f84c399f182981dc7abba4ff6ce6b2a2310b47c5))
-
 ## [1.5.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.14...v1.5.0-dev.15) (2026-11-28)
 
 ### 🐛 Bug Fixes
