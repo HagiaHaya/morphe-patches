@@ -1,3 +1,9 @@
+## [1.5.0-dev.22](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.21...v1.5.0-dev.22) (2026-12-09)
+
+### 🚀 Updated App Support
+
+* **Jakdojade:** Support version 7.3.11 ([1310f7b](https://github.com/HagiaHaya/morphe-patches/commit/1310f7b06c28840b7b81c75a838df320b55b92c6))
+
 ## [1.5.0-dev.21](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.20...v1.5.0-dev.21) (2026-12-04)
 
 ### 🚀 Updated App Support
