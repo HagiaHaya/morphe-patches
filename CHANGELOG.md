@@ -1,3 +1,10 @@
+## [1.5.0-dev.24](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.23...v1.5.0-dev.24) (2026-12-10)
+
+### 🚀 Updated App Support
+
+* **Happy Color:** Re-derive Unlimited hints signature for 2.24.2 ([1daed9b](https://github.com/HagiaHaya/morphe-patches/commit/1daed9b663e454657a35135c59b4c554170383cc)), closes [#0x20](https://github.com/HagiaHaya/morphe-patches/issues/0x20)
+* **Happy Color:** Support version 2.24.2 ([e54fb34](https://github.com/HagiaHaya/morphe-patches/commit/e54fb34700656d36dfc803b6796d9447fdc1be89))
+
 ## [1.5.0-dev.23](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0-dev.22...v1.5.0-dev.23) (2026-12-09)
 
 ### 🚀 Updated App Support
