@@ -14,18 +14,20 @@ import app.morphe.patcher.util.returnEarly
  * which has a tile overlay, so opening Schedules crashes the app.
  *
  * No app patch can change MicroG-RE's renderer, so this works around the crash from the app side by
- * not applying the app's custom map style: the style is never reloaded, so the freed-layer path is
- * never reached. The map keeps MicroG-RE's default style; nothing else about the map changes. The
- * app sets the style through a single Maps-library proxy method, so skipping that method covers
- * every map in the app.
+ * not reloading the map style after the map has content: it skips both of the app's calls that make
+ * MicroG-RE reload the style, setMapStyle(options) and setMapType(type). MicroG-RE draws its normal
+ * base style either way (map type NONE and NORMAL use the same style), so the map still works; only
+ * a custom style or a non-default map type no longer takes effect. The app sends both through single
+ * Maps-library proxy methods, so returning from them early covers every map in the app.
  */
 @Suppress("unused")
 val fixMapCrashPatch = patch(
     name = "Fix map crash",
-    description = "Stops the app from applying its own map style, which crashes the MicroG-RE map " +
-        "renderer when a map that also has a tile overlay reloads its style, such as the map shown " +
-        "when opening Schedules. The map then keeps MicroG-RE's default style. Only the look of the " +
-        "map changes, and it is needed only because the maps are drawn by MicroG-RE.",
+    description = "Stops the app from changing the map style or the map type, which makes the " +
+        "MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, " +
+        "such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. " +
+        "Only the look of the map changes, and it is needed only because the maps are drawn by " +
+        "MicroG-RE.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_JAKDOJADE)
@@ -35,6 +37,11 @@ val fixMapCrashPatch = patch(
     dependsOn(gmsCoreSupportPatch)
 
     execute {
+        // Both setMapStyle and setMapType make MicroG-RE reload the map style; once the map has
+        // annotations the reload frees their native layers and the reorderTileOverlays() that runs
+        // after it reads a freed layer, crashing the app (opening Schedules does this). Skipping both
+        // means the style is never reloaded, so the freed-layer path is never reached.
         SetMapStyleFingerprint.method.returnEarly()
+        SetMapTypeFingerprint.method.returnEarly()
     }
 }
