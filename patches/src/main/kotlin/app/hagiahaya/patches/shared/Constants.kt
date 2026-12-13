@@ -116,7 +116,7 @@ object Constants {
             // Version the patches were developed against. Unlimited hints edits the compiled
             // Dart code of this exact build, so other versions are not supported.
             AppTarget(
-                version = "2.24.2",
+                version = "2.24.3",
                 isExperimental = true
             )
         )
