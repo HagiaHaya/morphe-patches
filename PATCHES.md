@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.1** (`main`) · **174 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.5.2-dev.1** (`dev`) · **174 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -53,7 +53,7 @@
 
 ## Happy Color (com.pixel.art.coloring.color.number)
 
-**Supported versions:** `experimental 2.24.2`
+**Supported versions:** `experimental 2.24.3`
 
 | Patch | Details |
 |---|---|
