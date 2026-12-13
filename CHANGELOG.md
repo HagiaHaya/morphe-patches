@@ -1,3 +1,9 @@
+## [1.6.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.2-dev.1...v1.6.0-dev.1) (2026-12-13)
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Fix map crash patch ([5a532f4](https://github.com/HagiaHaya/morphe-patches/commit/5a532f469f0ee9b5c64eada416133b765619b37a))
+
 ## [1.5.2-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.1...v1.5.2-dev.1) (2026-12-13)
 
 ### 🚀 Updated App Support
