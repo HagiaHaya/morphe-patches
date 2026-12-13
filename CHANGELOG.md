@@ -1,3 +1,9 @@
+## [1.6.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-13)
+
+### 🐛 Bug Fixes
+
+* **Jakdojade:** Also skip setMapType in the Fix map crash patch ([94a018f](https://github.com/HagiaHaya/morphe-patches/commit/94a018f8cea02efdd06541838b1743dc1159b84d))
+
 ## [1.6.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.2-dev.1...v1.6.0-dev.1) (2026-12-13)
 
 ### ✨ New Features

@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0-dev.1",
+  "version": "1.6.0-dev.2",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -1328,7 +1328,7 @@
     },
     {
       "name": "Fix map crash",
-      "description": "Stops the app from applying its own map style, which crashes the MicroG-RE map renderer when a map that also has a tile overlay reloads its style, such as the map shown when opening Schedules. The map then keeps MicroG-RE's default style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE.",
+      "description": "Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE.",
       "default": true,
       "category": null,
       "compatiblePackages": [
