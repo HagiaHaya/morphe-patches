@@ -1,3 +1,9 @@
+## [1.6.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-14)
+
+### 🚀 Updated App Support
+
+* **Slack:** Support version 26.12.30.0 ([507aa20](https://github.com/HagiaHaya/morphe-patches/commit/507aa20938fce881bcc6c0088f4b89ed53997862))
+
 ## [1.6.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-13)
 
 ### 🐛 Bug Fixes

@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.2** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.3** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -273,7 +273,7 @@
 
 ## Slack (com.Slack)
 
-**Supported versions:** `26.12.20.0`
+**Supported versions:** `26.12.30.0`
 
 | Patch | Details |
 |---|---|
