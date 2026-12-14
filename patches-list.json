@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.5.1",
+  "version": "1.6.0-dev.3",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -234,7 +234,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -268,7 +268,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -896,7 +896,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1308,7 +1308,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1318,6 +1318,33 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Fix map crash",
+      "description": "Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.citynav.jakdojade.pl.android",
+          "name": "Jakdojade",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#0A9F6A",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "7.3.11",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
@@ -1376,7 +1403,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "2.24.2",
+              "version": "2.24.3",
               "versionCodes": null,
               "isExperimental": true,
               "minSdk": null,
@@ -1619,7 +1646,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1687,7 +1714,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1755,7 +1782,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1816,7 +1843,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -1850,7 +1877,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -2073,7 +2100,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "2.24.2",
+              "version": "2.24.3",
               "versionCodes": null,
               "isExperimental": true,
               "minSdk": null,
@@ -2494,7 +2521,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -3095,7 +3122,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -3345,7 +3372,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "26.12.20.0",
+              "version": "26.12.30.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
@@ -3379,7 +3406,7 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "2.24.2",
+              "version": "2.24.3",
               "versionCodes": null,
               "isExperimental": true,
               "minSdk": null,

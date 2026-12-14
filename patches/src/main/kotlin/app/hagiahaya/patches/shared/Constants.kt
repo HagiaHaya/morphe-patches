@@ -83,7 +83,7 @@ object Constants {
         targets = listOf(
             // Version the patches were developed and verified against.
             AppTarget(
-                version = "26.12.20.0"
+                version = "26.12.30.0"
             ),
             // Slack is not obfuscated and the patches find its classes by name,
             // so they are expected to keep working with future app versions.
@@ -116,7 +116,7 @@ object Constants {
             // Version the patches were developed against. Unlimited hints edits the compiled
             // Dart code of this exact build, so other versions are not supported.
             AppTarget(
-                version = "2.24.2",
+                version = "2.24.3",
                 isExperimental = true
             )
         )

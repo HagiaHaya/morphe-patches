@@ -1,3 +1,28 @@
+## [1.6.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-14)
+
+### 🚀 Updated App Support
+
+* **Slack:** Support version 26.12.30.0 ([507aa20](https://github.com/HagiaHaya/morphe-patches/commit/507aa20938fce881bcc6c0088f4b89ed53997862))
+
+## [1.6.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-13)
+
+### 🐛 Bug Fixes
+
+* **Jakdojade:** Also skip setMapType in the Fix map crash patch ([94a018f](https://github.com/HagiaHaya/morphe-patches/commit/94a018f8cea02efdd06541838b1743dc1159b84d))
+
+## [1.6.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.2-dev.1...v1.6.0-dev.1) (2026-12-13)
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Fix map crash patch ([5a532f4](https://github.com/HagiaHaya/morphe-patches/commit/5a532f469f0ee9b5c64eada416133b765619b37a))
+
+## [1.5.2-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.1...v1.5.2-dev.1) (2026-12-13)
+
+### 🚀 Updated App Support
+
+* **Happy Color:** Re-derive Unlimited hints signature for 2.24.3 ([0418e01](https://github.com/HagiaHaya/morphe-patches/commit/0418e01d0a814530caad845bf26897f3f00a80e2))
+* **Happy Color:** Support version 2.24.3 ([4d37741](https://github.com/HagiaHaya/morphe-patches/commit/4d37741254a8ef2c539df21e2064ccd4b5513308))
+
 ## [1.5.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-10)
 
 ### 🚀 Updated App Support

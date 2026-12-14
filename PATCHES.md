@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.1** (`main`) · **174 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.3** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -53,7 +53,7 @@
 
 ## Happy Color (com.pixel.art.coloring.color.number)
 
-**Supported versions:** `experimental 2.24.2`
+**Supported versions:** `experimental 2.24.3`
 
 | Patch | Details |
 |---|---|
@@ -95,6 +95,7 @@
 |---|---|
 | **Add mini-game shortcut** | Adds the built-in mini-game to the menu shown when you long-press the Jakdojade icon. Open Jakdojade once to add the shortcut. |
 | **Block tracking** | Blocks the analytics, crash reports and performance traces Jakdojade sends to Firebase, Facebook app events, the advertising ID, the start of the Google Mobile Ads SDK, the Onet ad server and the trackers Gemius, Koala Metrics, Proxi.cloud and Piano, whatever was chosen in the consent form. Route planning, timetables and navigation do not depend on them. |
+| **Fix map crash** | Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE. |
 | **GmsCore support** | Allows signing in with Google, finding the location and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Location from Google Play services** | Gets the location from Google Play services, when it is installed and turned on, instead of from MicroG-RE. Google Play services also finds the location from Wi-Fi networks and cell towers, so it finds it where GPS does not, such as indoors. Signing in with Google and notifications still use MicroG-RE. |
 | **Skip consent form** | Skips the consent form that Jakdojade opens on start until a choice is saved, and continues as if no consent was given. Where the page of the form cannot load, such as on networks that block ad domains, the form shows only a loading spinner for 10 seconds or more on every start. Opening the consent settings from the app still shows the form. |
@@ -272,7 +273,7 @@
 
 ## Slack (com.Slack)
 
-**Supported versions:** `26.12.20.0`
+**Supported versions:** `26.12.30.0`
 
 | Patch | Details |
 |---|---|
