@@ -45,8 +45,8 @@
     ensureGlobal('shouldPartyBattle', false);
     ensureGlobal('partyBattleType', 0);
     ensureGlobal('partyBattleMob', null);
-    ensureGlobal('autoBattleMinHpPercent', 85);
-    ensureGlobal('autoBattleMinManaPercent', 70);
+    ensureGlobal('autoBattleMinHpPercent', 20);
+    ensureGlobal('autoBattleMinManaPercent', 0);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('lastAttackBattleInstance', 0);
@@ -272,8 +272,8 @@
         if (!u || !u.hp || !u.mana) return true;
         var hp = (u.current_hp / u.hp) * 100;
         var mana = (u.current_mana / u.mana) * 100;
-        var minHp = typeof window.autoBattleMinHpPercent === 'number' ? window.autoBattleMinHpPercent : 85;
-        var minMana = typeof window.autoBattleMinManaPercent === 'number' ? window.autoBattleMinManaPercent : 70;
+        var minHp = typeof window.autoBattleMinHpPercent === 'number' ? window.autoBattleMinHpPercent : 20;
+        var minMana = typeof window.autoBattleMinManaPercent === 'number' ? window.autoBattleMinManaPercent : 0;
         return hp >= minHp && mana >= minMana;
     }
 
@@ -839,10 +839,10 @@
         ], function () { return !!window.battleAttack; }, function (value) { window.battleAttack = value; }));
         wrap.appendChild(makeStepper('Minimum HP', 'Stop starting fights below this HP', function () {
             return window.autoBattleMinHpPercent;
-        }, function (v) { window.autoBattleMinHpPercent = v; }, 5, 0, 100, function (v) { return v + '%'; }));
+        }, function (v) { window.autoBattleMinHpPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
         wrap.appendChild(makeStepper('Minimum Mana', 'Stop starting fights below this mana', function () {
             return window.autoBattleMinManaPercent;
-        }, function (v) { window.autoBattleMinManaPercent = v; }, 5, 0, 100, function (v) { return v + '%'; }));
+        }, function (v) { window.autoBattleMinManaPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();
