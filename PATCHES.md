@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.4** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.5** (`dev`) · **177 patches** across **15 apps** · back to [README](README.md)
 
 ---
 
@@ -220,6 +220,17 @@
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
 | **Spoof contributor level** | Adds a setting to show Silver, Gold or Platinum in the app, such as on the profile, instead of the contributor level earned. It unlocks the app icons of the level, but rewards granted by Pepper, such as more deal stats, are not unlocked. |
 | **Unlock custom app icons** | Unlocks all app icons regardless of the contributor level, and offers the seasonal icons, such as the Black Friday one, all year round. |
+
+---
+
+## Pixel Art (com.europosit.pixelcoloring)
+
+**Supported versions:** `10.10.0`
+
+| Patch | Details |
+|---|---|
+| **Remove ads** | Stops banner, interstitial and app-open ads (Easybrain mediation). Rewarded ads for earning hints are left working. |
+| **Unlock premium** | Unlocks every premium feature of the game (premium pictures and books, no-ads state, trial perks) by making IAPWrapper.get_Subscribed return true in libil2cpp.so. Works on arm64-v8a and armeabi-v7a builds. |
 
 ---
 

@@ -1,3 +1,10 @@
+## [1.6.0-dev.5](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.4...v1.6.0-dev.5) (2026-12-19)
+
+### ✨ New Features
+
+* **Pixel Art:** Add support with Remove ads ([cd8d08d](https://github.com/HagiaHaya/morphe-patches/commit/cd8d08dc5f1eae22ae07bb1d599de0bd2127402a))
+* **Pixel Art:** Add Unlock premium ([952a199](https://github.com/HagiaHaya/morphe-patches/commit/952a1996a317b85c79c3a3d25c43d71183db92d2)), closes [#1](https://github.com/HagiaHaya/morphe-patches/issues/1)
+
 ## [1.6.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.3...v1.6.0-dev.4) (2026-12-19)
 
 ### ✨ New Features

@@ -19,7 +19,7 @@ Push notifications of the patched app also go through MicroG-RE.
 ## 🩹 Patches list
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.6.0-dev.4](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.4)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**175 patches** across **14 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.6.0-dev.5](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.5)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**177 patches** across **15 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
@@ -33,10 +33,11 @@ Push notifications of the patched app also go through MicroG-RE.
 | 8 | [**Pepper**](PATCHES.md#pepper-compepperdeals) | 15 | `experimental 8.22.05` | [`com.pepperdeals`](https://play.google.com/store/apps/details?id=com.pepperdeals) |
 | 9 | [**Pepper**](PATCHES.md#pepper-sepepperdeals) | 15 | `experimental 8.22.05` | [`se.pepperdeals`](https://play.google.com/store/apps/details?id=se.pepperdeals) |
 | 10 | [**Pepper.com**](PATCHES.md#peppercom-comtippingcanoepeppernl) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.peppernl`](https://play.google.com/store/apps/details?id=com.tippingcanoe.peppernl) |
-| 11 | [**Preisjäger**](PATCHES.md#preisjäger-compreisjaeger) | 15 | `experimental 8.22.05` | [`com.preisjaeger`](https://play.google.com/store/apps/details?id=com.preisjaeger) |
-| 12 | [**PromoDescuentos**](PATCHES.md#promodescuentos-comtippingcanoepromodescuentos) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.promodescuentos`](https://play.google.com/store/apps/details?id=com.tippingcanoe.promodescuentos) |
-| 13 | [**Slack**](PATCHES.md#slack-comslack) | 12 | `26.12.30.0` | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
-| 14 | [**Wykop.pl**](PATCHES.md#wykoppl-plwykopdroid) | 4 | `5.1.3` | [`pl.wykop.droid`](https://play.google.com/store/apps/details?id=pl.wykop.droid) |
+| 11 | [**Pixel Art**](PATCHES.md#pixel-art-comeuropositpixelcoloring) | 2 | `10.10.0` | [`com.europosit.pixelcoloring`](https://play.google.com/store/apps/details?id=com.europosit.pixelcoloring) |
+| 12 | [**Preisjäger**](PATCHES.md#preisjäger-compreisjaeger) | 15 | `experimental 8.22.05` | [`com.preisjaeger`](https://play.google.com/store/apps/details?id=com.preisjaeger) |
+| 13 | [**PromoDescuentos**](PATCHES.md#promodescuentos-comtippingcanoepromodescuentos) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.promodescuentos`](https://play.google.com/store/apps/details?id=com.tippingcanoe.promodescuentos) |
+| 14 | [**Slack**](PATCHES.md#slack-comslack) | 12 | `26.12.30.0` | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
+| 15 | [**Wykop.pl**](PATCHES.md#wykoppl-plwykopdroid) | 4 | `5.1.3` | [`pl.wykop.droid`](https://play.google.com/store/apps/details?id=pl.wykop.droid) |
 <!-- PATCHES_END -->
 
 ### 🛠️ Building locally

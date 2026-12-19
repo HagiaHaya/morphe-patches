@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0-dev.4",
+  "version": "1.6.0-dev.5",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -2284,6 +2284,33 @@
     },
     {
       "name": "Remove ads",
+      "description": "Stops banner, interstitial and app-open ads (Easybrain mediation). Rewarded ads for earning hints are left working.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.europosit.pixelcoloring",
+          "name": "Pixel Art",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#1B2447",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "10.10.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove ads",
       "description": "Hides ads and blocks ad networks on the website shown by the app.",
       "default": true,
       "category": null,
@@ -3623,6 +3650,33 @@
           "targets": [
             {
               "version": "7.3.11",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Unlock premium",
+      "description": "Unlocks every premium feature of the game (premium pictures and books, no-ads state, trial perks) by making IAPWrapper.get_Subscribed return true in libil2cpp.so. Works on arm64-v8a and armeabi-v7a builds.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.europosit.pixelcoloring",
+          "name": "Pixel Art",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#1B2447",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "10.10.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
