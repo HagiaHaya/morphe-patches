@@ -36826,6 +36826,11 @@ let Za = class extends ne {
         this.finished = !0, t.won ? (this.hasWon = !0, ue.play("win"), ue.play("buzz"), this.signals.send(Ie), (s = t.items) != null && s.some(i => i.is_stackable) && this.signals.send(ck)) : (this.hasLost = !0, ue.play("lose"), ue.play("long_buzz"), this.signals.send(Ie)), t.needs_quest_refresh && this.signals.send(Dl), this.result = t
         //GIGA: Feed information of battle results
         window.lastBattleResult = t
+        //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
+        if (window.autoContinue && !this.replay) {
+            var gigaSelf = this;
+            setTimeout(function () { try { gigaSelf.closeBattle() } catch (gigaErr) {} }, 500);
+        }
     }
     openSpells() {
         this.spellsOpen = !0

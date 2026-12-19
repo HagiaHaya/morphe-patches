@@ -6487,7 +6487,7 @@ var Ac = Ti((Kc, Ie) => {
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
                             const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
-                            ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].dispatchEvent(window.mouseUpEvent);
+                            ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
                         });
                         document.getElementsByClassName('playerbar-top-left')[0].appendChild(div);
                     }
@@ -6529,7 +6529,7 @@ var Ac = Ti((Kc, Ie) => {
                                 codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
                                 codexDiv.addEventListener('click', () => {
                                     const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
-                                    ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].dispatchEvent(window.mouseUpEvent);
+                                    ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
                                 });
                                 topLeft.appendChild(codexDiv);
                             }
@@ -6569,7 +6569,7 @@ var Ac = Ti((Kc, Ie) => {
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
                             const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
-                            ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].dispatchEvent(window.mouseUpEvent);
+                            ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
                         });
                         rightBar.appendChild(div);
                     });
