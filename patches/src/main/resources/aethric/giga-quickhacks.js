@@ -147,6 +147,11 @@
     }
 
     function findGameScene() {
+        var gs = window.gigaScene;
+        if (gs && typeof gs.mapClicked === 'function' &&
+            (typeof gs.forceLocation === 'function' || typeof gs.setDestination === 'function')) {
+            return gs;
+        }
         var app = document.getElementById('app');
         if (!app) return null;
         var seen = typeof Set !== 'undefined' ? new Set() : null;
