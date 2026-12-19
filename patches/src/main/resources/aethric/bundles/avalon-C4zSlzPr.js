@@ -6528,8 +6528,8 @@ var Ac = Ti((Kc, Ie) => {
                                 codexText.classList.add('playerbar-activity-name');
                                 codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
                                 codexDiv.addEventListener('click', () => {
-                                    const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
-                                    ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
+                                    //GIGA: Engage the codex mob directly (range-independent)
+                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
                                 });
                                 topLeft.appendChild(codexDiv);
                             }
@@ -6568,8 +6568,8 @@ var Ac = Ti((Kc, Ie) => {
                         text.classList.add('playerbar-activity-name');
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
-                            const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
-                            ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
+                            //GIGA: Engage the mob directly (range-independent) instead of tapping its out-of-range marker
+                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
                         });
                         rightBar.appendChild(div);
                     });
