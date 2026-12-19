@@ -1,3 +1,9 @@
+## [1.6.0-dev.11](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.10...v1.6.0-dev.11) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle engages mobs directly instead of tapping markers ([61352b6](https://github.com/HagiaHaya/morphe-patches/commit/61352b690ea59ffbc73f99de9e6636f3155753dd))
+
 ## [1.6.0-dev.10](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.9...v1.6.0-dev.10) (2026-12-19)
 
 ### 🐛 Bug Fixes
