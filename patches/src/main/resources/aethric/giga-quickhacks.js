@@ -178,6 +178,12 @@
     function findVueComponentWithMethod(methodName) {
         var cached = componentCache[methodName];
         if (cached && typeof cached[methodName] === 'function') return cached;
+        var exposed = [window.gigaPlayer, window.gigaScene];
+        for (var k = 0; k < exposed.length; k++) {
+            if (exposed[k] && typeof exposed[k][methodName] === 'function') {
+                return exposed[k];
+            }
+        }
         var app = document.getElementById('app');
         if (!app) return null;
         var nodes = app.querySelectorAll('*');
