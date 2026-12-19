@@ -1,57 +1,31 @@
 package app.hagiahaya.patches.aethric
 
 import app.hagiahaya.patches.shared.Constants
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.resourceXml
-import app.morphe.patcher.util.returnEarly
 import java.util.logging.Logger
 
-private const val SIGNATURE_CHECK_CLASS = "Lcom/pairip/SignatureCheck;"
-private const val LICENSE_CLIENT_CLASS = "Lcom/pairip/licensecheck/LicenseClient;"
-private const val PAIRIP_LIB_PATH = "lib/arm64-v8a/libpairipcore.so"
+private const val ORIGINAL_APPLICATION = "com.avalon.rpg.OrnaApplication"
+private const val PAIRIP_PREFIX = "com.pairip."
 
 private object PairipBypassResources
 
 /**
- * Compares the signature of the installed APK with the one of the original Play build and throws
- * when the APK was signed with another key.
- */
-internal object SignatureCheckFingerprint : Fingerprint(
-    definingClass = SIGNATURE_CHECK_CLASS,
-    name = "verifyIntegrity",
-    parameters = listOf("Landroid/content/Context;"),
-    returnType = "V",
-    isStatic = true,
-)
-
-/**
- * Connects to the Play licensing service and shows the PairIP license activity when the app was
- * not installed from Play.
- */
-internal object LicenseCheckFingerprint : Fingerprint(
-    definingClass = LICENSE_CLIENT_CLASS,
-    name = "checkLicense",
-    parameters = listOf("Landroid/content/Context;"),
-    returnType = "V",
-    isStatic = true,
-)
-
-/**
- * PairIP wraps the original Application, checks the APK signature and the Play license, and runs
- * some app methods from a native VM whose bytecode is stored in the APK assets.
+ * PairIP wraps the app in its own Application, checks the APK signature and Play license, and
+ * keeps the app's strings and extracted methods in 36 field-only classes that its native VM fills
+ * at startup. The VM assets are bound to the original Play signature, so on a re-signed APK the VM
+ * crashes before it populates those classes.
  *
- * The signature and license checks are bypassed here while the VM is left intact, so the
- * virtualized methods keep running. The VM needs `libpairipcore.so`, which Play ships in the
- * arm64-v8a config split; it is added when the APK is patched without its split.
+ * The bundled dex files are the app's dex with PairIP removed, its extracted methods restored from
+ * the VM assets, and all 1,528 strings and 7 methods recovered from a run of the original
+ * Play-signed build, as produced by RePairip for version 4.0.11. Replacing the dex and restoring
+ * the manifest Application lets the app start without PairIP.
  */
 @Suppress("unused")
 val pairipBypassPatch = patch(
     name = "PairIP bypass",
-    description = "Bypasses the PairIP signature and Play licensing checks so the modified APK " +
-        "starts without a Play Store license.",
+    description = "Removes the PairIP protection so the modified APK starts without the Play Store.",
     default = true,
 ) {
     compatibleWith(Constants.COMPATIBILITY_AETHRIC)
@@ -59,26 +33,29 @@ val pairipBypassPatch = patch(
     execute {
         val logger = Logger.getLogger("PairIPBypass")
 
-        SignatureCheckFingerprint.method.returnEarly()
-        logger.info("Bypassed the PairIP signature check")
-
-        LicenseCheckFingerprint.method.returnEarly()
-        logger.info("Bypassed the PairIP license check")
-
-        if (PAIRIP_LIB_PATH !in listApkEntries("lib/arm64-v8a/")) {
+        listOf("classes.dex", "classes2.dex").forEach { name ->
             val resource = PairipBypassResources::class.java
-                .getResourceAsStream("/aethric/libpairipcore.so")
-                ?: error("Missing bundled libpairipcore.so")
-            val lib = resourceFile(PAIRIP_LIB_PATH, copy = false)
-            lib.parentFile.mkdirs()
-            resource.use { lib.writeBytes(it.readBytes()) }
-            // Added files are compressed. Let the installer extract the library, as the manifest
-            // requires uncompressed page-aligned libraries otherwise.
-            resourceXml("AndroidManifest.xml").use { xml ->
-                xml.root.children("application").first()
-                    .setAttribute("android:extractNativeLibs", "true")
+                .getResourceAsStream("/aethric/$name")
+                ?: error("Missing bundled $name")
+            val target = resourceFile(name, copy = false)
+            resource.use { target.writeBytes(it.readBytes()) }
+            logger.info("Replaced $name with the restored build")
+        }
+
+        resourceXml("AndroidManifest.xml").use { xml ->
+            xml.root.children("application").first().let { application ->
+                val name = application.attribute("android:name")
+                if (name != null && name.startsWith(PAIRIP_PREFIX)) {
+                    application.setAttribute("android:name", ORIGINAL_APPLICATION)
+                    logger.info("Restored the Application to $ORIGINAL_APPLICATION")
+                }
             }
-            logger.info("Added $PAIRIP_LIB_PATH")
+            xml.elements("activity").toList()
+                .filter { it.attribute("android:name")?.startsWith(PAIRIP_PREFIX) == true }
+                .forEach { activity ->
+                    logger.info("Removed activity ${activity.attribute("android:name")}")
+                    activity.remove()
+                }
         }
     }
 }
