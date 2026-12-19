@@ -125,8 +125,9 @@ object Constants {
     val COMPATIBILITY_PIXEL_ART = Compatibility(
         name = "Pixel Art", // App name as it appears in the Android launcher.
         packageName = "com.europosit.pixelcoloring",
-        // Distributed as a split XAPK (base APK plus an ABI config split).
-        apkFileType = ApkFileType.XAPK,
+        // APKMirror distributes it as a split APKM (base.apk plus one arm64-v8a config split);
+        // APKPure's version is an armeabi-v7a XAPK. Both are supported by the Unlock premium patch.
+        apkFileType = ApkFileType.APKM,
         // The launcher icon is a white cat on a dark background, use that same dark navy.
         appIconColor = 0x1B2447,
         targets = listOf(
