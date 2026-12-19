@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.5** (`dev`) · **177 patches** across **15 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.6** (`dev`) · **178 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -60,6 +60,16 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Remove ads** | Stops banner, interstitial and app-open ads from loading (AppLovin MAX). Rewarded ads for hints are left working. |
 | **Unlimited hints** | Enables the game's built-in unlimited hints mode, so using a hint never lowers the hint balance. Works only on arm64-v8a devices. |
+
+---
+
+## Hero of Aethric (com.avalon.rpg)
+
+**Supported versions:** `4.0.11`
+
+| Patch | Details |
+|---|---|
+| **GigaAethric** | Adds Quick Hacks UI with teleport, automation, and gameplay mods. |
 
 ---
 

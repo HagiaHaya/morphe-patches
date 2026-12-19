@@ -1,3 +1,10 @@
+## [1.6.0-dev.6](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.5...v1.6.0-dev.6) (2026-12-19)
+
+### ✨ New Features
+
+* **Aethric:** Add GigaAethric mod patch ([8531ddf](https://github.com/HagiaHaya/morphe-patches/commit/8531ddf8431685ac80fba3ac3f2eac44039ad9dd))
+* **Aethric:** Import complete GigaAethric bundle mods ([5e1decd](https://github.com/HagiaHaya/morphe-patches/commit/5e1decd8d8feca1aae05b2e643a47dce676f658f))
+
 ## [1.6.0-dev.5](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.4...v1.6.0-dev.5) (2026-12-19)
 
 ### ✨ New Features

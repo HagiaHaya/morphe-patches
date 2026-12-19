@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0-dev.5",
+  "version": "1.6.0-dev.6",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -1379,6 +1379,33 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "GigaAethric",
+      "description": "Adds Quick Hacks UI with teleport, automation, and gameplay mods.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.avalon.rpg",
+          "name": "Hero of Aethric",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#1A1A2E",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "4.0.11",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }
