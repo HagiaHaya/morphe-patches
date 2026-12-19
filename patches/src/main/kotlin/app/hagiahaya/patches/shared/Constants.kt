@@ -148,12 +148,6 @@ object Constants {
             // Version the patch was developed against.
             AppTarget(
                 version = "4.0.11"
-            ),
-            // The patch modifies only JS assets (no obfuscated class names), so it may work
-            // on future versions until the game's bundle hash changes.
-            AppTarget(
-                version = null,
-                isExperimental = true
             )
         )
     )

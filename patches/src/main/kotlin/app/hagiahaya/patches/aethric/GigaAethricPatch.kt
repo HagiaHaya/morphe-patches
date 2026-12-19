@@ -5,8 +5,10 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import java.util.logging.Logger
 
+private object GigaAethricResources
+
 /**
- * GigaAethric: a mod overlay for Hero of Aethric that adds Quick Hacks UI, automation tools,
+ * GigaAethric: a mod overlay
  * and gameplay modifications. Works by injecting JavaScript into the game's WebView assets.
  *
  * The game is a Vite-built Vue 3 app served from `assets/bundle.idx` (HTML entry point) with
@@ -35,7 +37,7 @@ val gigaAethricPatch = patch(
         logger.info("Wrote giga-globals.js (${GIGA_GLOBALS_JS.length} chars)")
 
         // Write giga-quickhacks.js (the Quick Hacks UI)
-        val quickhacksResource = javaClass.classLoader.getResourceAsStream("aethric/giga-quickhacks.js")
+        val quickhacksResource = GigaAethricResources::class.java.getResourceAsStream("/aethric/giga-quickhacks.js")
         if (quickhacksResource != null) {
             val quickhacksJs = resourceFile("assets/giga-quickhacks.js", copy = false)
             quickhacksJs.writeBytes(quickhacksResource.readBytes())
@@ -64,98 +66,27 @@ val gigaAethricPatch = patch(
             logger.warning("Could not find module script insertion point in bundle.idx")
         }
 
-        // --- Step 3: Apply inline JS modifications ---
-
-        // Modify itemids (API layer) - SID/Version tracking
-        applyJsReplacements("assets/itemids-BSym0T5E.js", logger, listOf(
-            // Track SID and version in the GET request wrapper
-            JsReplacement(
-                anchor = """s = R.get();""",
-                replacement = """s = R.get();
-        //GIGA: Update SID and Version
-        window.currentSID = s;
-        window.currentVersion = window.CONTENT_VERSION;""",
-                description = "SID/Version tracking"
-            ),
-            // Add quickhacksOpen to viewState
-            JsReplacement(
-                anchor = "quickhealOpen: !1,",
-                replacement = "quickhealOpen: !1, quickhacksOpen: !1,",
-                description = "quickhacksOpen viewState flag"
-            ),
-        ))
-
-        // Modify touch-manager (map, movement)
-        applyJsReplacements("assets/touch-manager-CPhBd-t0.js", logger, listOf(
-            // Fast movement inside cities - replace speed denominator
-            JsReplacement(
-                anchor = "/ e.speed;",
-                replacement = "/ (window.citiesRangeAndSpeed ? 20 : e.speed);",
-                description = "Cities speed hack"
-            ),
-        ))
-
-        // Modify common (battle system, UI)
-        applyJsReplacements("assets/common-BNp8PKS7.js", logger, listOf(
-            // Enable flee in every battle
-            JsReplacement(
-                anchor = "disabled: !e.battle.fleeEnabled,",
-                replacement = "disabled: !(window.alwaysAllowFlee || e.battle.fleeEnabled),",
-                description = "Always allow flee"
-            ),
-            // Track battle results
-            JsReplacement(
-                anchor = "this.result = t",
-                replacement = "this.result = t;\n    //GIGA: Feed information of battle results\n    window.lastBattleResult = t",
-                description = "Battle results tracking",
-                // Only replace the first occurrence (in finish())
-                replaceFirst = true
-            ),
-        ))
-
-        // Modify avalon (overworld)
-        applyJsReplacements("assets/avalon-C4zSlzPr.js", logger, listOf(
-            // Teleport cheat - allow always-teleport override
-            JsReplacement(
-                anchor = """s ? this.forceLocation(i) : this.setDestination""",
-                replacement = """(window.alwaysTeleport || s) ? this.forceLocation(i) : this.setDestination""",
-                description = "Teleport cheat"
-            ),
-        ))
+        // --- Step 3: Replace the four versioned game bundles with the verified GIGA build ---
+        // The APK ships minified Vite chunks. The repository's verified GIGA chunks contain
+        // all mapped modifications, so replacing the complete chunks avoids fragile formatting-
+        // dependent anchors and keeps the 48-mod port atomic for v4.0.11.
+        listOf(
+            "itemids-BSym0T5E.js",
+            "common-BNp8PKS7.js",
+            "touch-manager-CPhBd-t0.js",
+            "avalon-C4zSlzPr.js",
+        ).forEach { fileName ->
+            val source = GigaAethricResources::class.java.getResourceAsStream("/aethric/bundles/$fileName")
+                ?: error("Missing bundled GIGA asset: $fileName")
+            source.use {
+                val target = resourceFile("assets/$fileName", copy = false)
+                target.writeBytes(it.readBytes())
+            }
+            logger.info("Replaced $fileName with the complete GIGA bundle")
+        }
 
         logger.info("GigaAethric patch applied successfully")
     }
-}
-
-// --- Helpers ---
-
-private data class JsReplacement(
-    val anchor: String,
-    val replacement: String,
-    val description: String,
-    val replaceFirst: Boolean = false,
-)
-
-private fun applyJsReplacements(path: String, logger: Logger, replacements: List<JsReplacement>) {
-    val file = resourceFile(path)
-    if (!file.exists()) {
-        logger.warning("$path not found, skipping modifications")
-        return
-    }
-    var content = file.readText()
-    for (r in replacements) {
-        if (content.contains(r.anchor)) {
-            content = if (r.replaceFirst) {
-                content.replaceFirst(r.anchor, r.replacement)
-            } else {
-                content.replace(r.anchor, r.replacement)
-            }
-            logger.info("Applied: ${r.description} in $path")
-        } else {
-            logger.warning("Anchor not found for '${r.description}' in $path")
-        }
-    }
-    file.writeText(content)
 }
 
 // --- Inline JS content ---
