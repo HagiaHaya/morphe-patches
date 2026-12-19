@@ -5907,6 +5907,7 @@ var Ac = Ti((Kc, Ie) => {
             }
         }
         mounted() {
+            window.gigaScene = this;
             if (!j.location) {
                 let e = null;
                 if (this.user.location) {
@@ -5953,6 +5954,7 @@ var Ac = Ti((Kc, Ie) => {
             this.setWindowRatio()
         }
         unmounted() {
+            window.gigaScene = null;
             var e, t;
             if ((e = this.player) == null || e.stop(), (t = this.player) == null || t.clearSpeech(), ne.detach(), this.clock != null && window.clearInterval(this.clock), this.signals.off(bs, this.onWorldEntityDefeated), this.signals.off(ks, this.onHuntingSiteCleared), this.signals.off(ws, this.onPlayerDefeated), this.signals.off(dt, this.populate), this.signals.off($s, this.populate), this.signals.off(Ts, this.populate), ce.off(Cs, this.onPartyChatSpoken), ce.off(Ss, this.onPartyChatReacted), Ot.clearScope(Rs), ee.off("member:entered-scene", this.partyMemberEnteredOverworld), ee.off("member:left-scene", this.partyMemberLeftOverworld), ee.off("member:moved", this.partyMemberMoved), ee.off("member:metadata", this.partyMemberMetadataChanged), ee.off("member:state-change", this.partyMemberStateChanged), this.populations)
                 for (let s of Object.values(this.populations)) s.destroy();

@@ -204,6 +204,8 @@ window.saveProfile = function() {
         ignoreBerserk: window.ignoreBerserk,
         onlyQuest: window.onlyQuest,
         onlyBosses: window.onlyBosses,
+        autoBattleMinHpPercent: window.autoBattleMinHpPercent,
+        autoBattleMinManaPercent: window.autoBattleMinManaPercent,
         alwaysAllowFlee: window.alwaysAllowFlee
     }));
 };
@@ -227,6 +229,8 @@ window.loadProfile = function() {
         window.ignoreBerserk = config.ignoreBerserk;
         window.onlyQuest = config.onlyQuest;
         window.onlyBosses = config.onlyBosses;
+        if (config.autoBattleMinHpPercent != null) window.autoBattleMinHpPercent = config.autoBattleMinHpPercent;
+        if (config.autoBattleMinManaPercent != null) window.autoBattleMinManaPercent = config.autoBattleMinManaPercent;
         window.alwaysAllowFlee = config.alwaysAllowFlee;
     }
 };

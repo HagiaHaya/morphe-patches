@@ -41507,11 +41507,13 @@ let JKe = 0,
             this.quickableItems = [], Vq(this.user)
         }
         mounted() {
+            window.gigaPlayer = this;
             gp.push(this.bagId), this.signals.on(dk, this.onAutoHealIntent), this.signals.on(C1, this.useItemHandler), this.signals.on(lt, this.onInventoryUpdate), this.signals.on(ck, this.onInventoryDirtied), this.clock = window.setInterval(() => {
                 this.dirty && this.load()
             }, 6e4), this.load()
         }
         unmounted() {
+            window.gigaPlayer = null;
             gp.splice(gp.indexOf(this.bagId), 1), this.signals.off(dk, this.onAutoHealIntent), this.signals.off(C1, this.useItemHandler), this.signals.off(lt, this.onInventoryUpdate), this.signals.off(ck, this.onInventoryDirtied), window.clearInterval(this.clock)
         }
         setQuickableItems() {
