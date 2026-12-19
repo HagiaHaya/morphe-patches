@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.6** (`dev`) · **178 patches** across **16 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.7** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -70,6 +70,7 @@
 | Patch | Details |
 |---|---|
 | **GigaAethric** | Adds Quick Hacks UI with teleport, automation, and gameplay mods. |
+| **PairIP bypass** | Removes the PairIP protection so the modified APK starts without the Play Store. |
 
 ---
 

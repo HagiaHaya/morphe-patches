@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0-dev.6",
+  "version": "1.6.0-dev.7",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -1914,6 +1914,33 @@
               "version": null,
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "PairIP bypass",
+      "description": "Removes the PairIP protection so the modified APK starts without the Play Store.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.avalon.rpg",
+          "name": "Hero of Aethric",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#1A1A2E",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "4.0.11",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }

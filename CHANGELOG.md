@@ -1,3 +1,13 @@
+## [1.6.0-dev.7](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.6...v1.6.0-dev.7) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Restore PairIP strings and methods in bypass ([29f8e84](https://github.com/HagiaHaya/morphe-patches/commit/29f8e847b810d871cdb217bb8b21949e528e4623))
+
+### ✨ New Features
+
+* **Aethric:** Add PairIP bypass patch ([22caec7](https://github.com/HagiaHaya/morphe-patches/commit/22caec79aac7d9d6d3302927745320debc2f9ad5))
+
 ## [1.6.0-dev.6](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.5...v1.6.0-dev.6) (2026-12-19)
 
 ### ✨ New Features
