@@ -1,3 +1,9 @@
+## [1.6.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.3...v1.6.0-dev.4) (2026-12-19)
+
+### ✨ New Features
+
+* **Pepper:** Sanitize the links of deal descriptions and comments ([e4085b2](https://github.com/HagiaHaya/morphe-patches/commit/e4085b2b5adee1618710dc6e30db84b596ff4e13)), closes [#57](https://github.com/HagiaHaya/morphe-patches/issues/57)
+
 ## [1.6.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-14)
 
 ### 🚀 Updated App Support

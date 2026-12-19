@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.6.0-dev.3",
+  "version": "1.6.0-dev.4",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -2318,7 +2318,7 @@
     },
     {
       "name": "Sanitize deal links",
-      "description": "Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links.",
+      "description": "Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links.",
       "default": true,
       "category": null,
       "compatiblePackages": [

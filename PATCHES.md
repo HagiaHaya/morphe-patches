@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.3** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.4** (`dev`) · **175 patches** across **14 apps** · back to [README](README.md)
 
 ---
 
@@ -18,7 +18,7 @@
 | **Filter deals** | Adds settings to hide deals and discussions from all lists by keyword, store, member, category, highest price or lowest temperature. |
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -42,7 +42,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -78,7 +78,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -118,7 +118,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -142,7 +142,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -166,7 +166,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -190,7 +190,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -214,7 +214,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -238,7 +238,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -262,7 +262,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
