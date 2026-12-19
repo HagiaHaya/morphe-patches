@@ -1,36 +1,21 @@
 /*!
- * GigaAethric — Quick Hacks UI (standalone, Vue-free)
+ * GigaAethric - Quick Hacks UI (standalone, Vue-free)
  * -----------------------------------------------------------------------
- * Replaces the old 400-line Vue 2 render function for the Quick Hacks menu,
- * which cannot be ported to the game's new Vue 3 / Vite build. This file is
- * pure DOM + CSS with zero framework dependency, so it can be dropped in as
- * a plain <script> tag alongside the game's ES modules.
- *
- * Open the menu:  window.gigaQuickhacksOpen = true   (or window.openGigaQuickHacks())
- * Close the menu: window.gigaQuickhacksOpen = false  (or window.closeGigaQuickHacks())
- *
- * All mod state lives on window.* so every other GIGA-patched module can
- * read/write it directly, exactly like the rest of the mod.
+ * Pure DOM + CSS with zero framework dependency. Loaded before the game's
+ * ES modules; opens from the floating side button or window.openGigaQuickHacks().
  * -----------------------------------------------------------------------
  */
 (function () {
     'use strict';
 
-    if (window.__gigaQuickHacksLoaded) return; // guard against double-inclusion
+    if (window.__gigaQuickHacksLoaded) return;
     window.__gigaQuickHacksLoaded = true;
 
-    /* ======================================================================
-     * 0. Safe global defaults
-     *    itemids-BSym0T5E.js already defines most of these at boot. We only
-     *    fill in the ones that are missing so loading this script never
-     *    clobbers state set up by the rest of the mod (or by a saved
-     *    profile loaded via window.loadProfile()).
-     * ==================================================================== */
     function ensureGlobal(name, def) {
         if (typeof window[name] === 'undefined') window[name] = def;
     }
 
-    // Hacks (section 2)
+    // Hacks
     ensureGlobal('alwaysTeleport', false);
     ensureGlobal('removeInteraction', true);
     ensureGlobal('removeAnimations', true);
@@ -40,24 +25,64 @@
     ensureGlobal('citiesRangeAndSpeed', true);
     ensureGlobal('alwaysAllowFlee', true);
 
-    // Automation (section 3)
+    // Automation and automation configuration
     ensureGlobal('autoGather', false);
-    ensureGlobal('battleAttack', true);
     ensureGlobal('autoArena', false);
+    ensureGlobal('autoContinue', false);
+    ensureGlobal('autoRefresh', false);
+    ensureGlobal('autoWalk', 0);
+    ensureGlobal('walkFrequency', 0);
+    ensureGlobal('walkDelay', 10000);
+    ensureGlobal('allowWalk', false);
     ensureGlobal('activateAutoBattle', false);
     ensureGlobal('autoBattle', false);
+    ensureGlobal('battleAttack', true);
     ensureGlobal('inBattle', false);
+    ensureGlobal('autoExit', true);
+    ensureGlobal('runOutOfMana', true);
+    ensureGlobal('forceExitBattle', false);
+    ensureGlobal('onlyAttack', false);
+    ensureGlobal('shouldPartyBattle', false);
+    ensureGlobal('partyBattleType', 0);
+    ensureGlobal('partyBattleMob', null);
+    ensureGlobal('autoBattleMinHpPercent', 85);
+    ensureGlobal('autoBattleMinManaPercent', 70);
+    ensureGlobal('lastWalk', Date.now());
+    ensureGlobal('refreshLastWalk', false);
+    ensureGlobal('lastAttackBattleInstance', 0);
+    ensureGlobal('uneffectiveBattleAttempts', 0);
+    ensureGlobal('battleToIgnore', []);
 
-    // Internal thresholds used by the auto-battle loop (not exposed as their
-    // own toggle, but kept on window.* so they can be tuned from devtools).
-    ensureGlobal('autoBattleMinHpPercent', 20);
-    ensureGlobal('autoBattleMinManaPercent', 0);
+    // Filters and misc
+    ensureGlobal('hideMobs', false);
+    ensureGlobal('showImmuneMobs', false);
+    ensureGlobal('ignoreBerserk', true);
+    ensureGlobal('onlyQuest', 0);
+    ensureGlobal('onlyBosses', 0);
+    ensureGlobal('minBelow', 0);
+    ensureGlobal('maxAbove', 0);
+    ensureGlobal('immuneMobs', [
+        'Greater Demon', 'Lost Pharaoh', 'Lizarr Lord', 'Ghost', 'Gheist',
+        'Spooky Ghost', 'Ancient Mimic', 'Orichalcum Golem', 'Terrifying Ghost',
+        'Knight Sirus', 'Mighty Mimic', 'Arisen Great Gazer'
+    ]);
+    ensureGlobal('mobsToIgnore', window.immuneMobs);
+    ensureGlobal('codexMobList', ['Tower Guardian']);
+    ensureGlobal('blackMobList', []);
+    ensureGlobal('currentUser', null);
+    ensureGlobal('totalExperience', 0);
+    ensureGlobal('totalGold', 0);
+    ensureGlobal('totalOrns', 0);
+    ensureGlobal('sessionStarted', Date.now());
+    ensureGlobal('currentZoom', 1.0);
+    ensureGlobal('startPosition', null);
+    ensureGlobal('attackOrder', ['Volley']);
+    ensureGlobal('spellToUse', ['summon chimera', 'summon garm', 'summon warg']);
+    ensureGlobal('availableSpells', null);
 
-    // Menu open/close state
+    // Menu state
     ensureGlobal('gigaQuickhacksOpen', false);
 
-    // Fallback no-op so toggles never throw if the main mod script hasn't
-    // finished loading yet.
     if (typeof window.saveProfile !== 'function') {
         window.saveProfile = function () {};
     }
@@ -66,9 +91,6 @@
         return Math.floor(Math.random() * (max - min + 1) + min);
     }
 
-    /* ======================================================================
-     * 1. City data — instant teleport targets
-     * ==================================================================== */
     var CITIES = [
         { name: 'Origin Town', x: 184, y: 249, img: 'img/origin_town/house_tile_2.png' },
         { name: 'Loton', x: 194, y: 260, img: 'img/origin_town/house_tile_2.png' },
@@ -93,38 +115,44 @@
         { name: 'Tower of Themis', x: 18, y: 118, img: 'img/bosses/titan_themis.png' }
     ];
 
-    /* ======================================================================
-     * 2. Hacks (toggles) config — section 2
-     * ==================================================================== */
     var HACKS = [
         { key: 'alwaysTeleport', label: 'Teleport Hack', desc: 'Instantly move to any tapped tile instead of walking' },
         { key: 'removeInteraction', label: 'Interaction Range', desc: 'Interact with anything regardless of distance' },
-        { key: 'removeAnimations', label: 'Battle Animations', desc: 'Skip/speed up battle animations' },
+        { key: 'removeAnimations', label: 'Battle Animations', desc: 'Skip battle animations' },
         { key: 'removeTurul', label: 'Bird Collision', desc: 'Disable collision in the Turul mini-game' },
-        { key: 'removeFishing', label: 'Fishing Hack', desc: "Catch fish without using the rod" },
+        { key: 'removeFishing', label: 'Fishing Hack', desc: 'Catch fish without using the rod' },
         { key: 'removeRenderingRange', label: 'Render Distance', desc: 'Render every mob in the area, regardless of distance' },
-        { key: 'citiesRangeAndSpeed', label: 'Cities Speedhack', desc: 'Faster movement & bigger range inside cities/towers' },
+        { key: 'citiesRangeAndSpeed', label: 'Cities Speedhack', desc: 'Faster movement and larger range in cities and towers' },
         { key: 'alwaysAllowFlee', label: 'Always Flee', desc: 'Allow the Flee option in every battle' }
     ];
 
     /* ======================================================================
-     * 3. Scene lookup + teleport mechanism
-     *
-     * The game mounts its Vue 3 app on #app. Vue 3 attaches an internal
-     * component instance to every element it rendered via the non-enumerable
-     * `__vueParentComponent` property. We walk the DOM looking for a
-     * component instance whose public proxy exposes `mapClicked` (and,
-     * ideally, `forceLocation`) — that is the overworld/avalon scene.
+     * 1. Toasts and Vue helpers
      * ==================================================================== */
+    var toastTimer = null;
+
+    function notify(message) {
+        injectStyles();
+        var el = document.getElementById('giga-qh-toast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'giga-qh-toast';
+            el.className = 'giga-qh-toast';
+            document.body.appendChild(el);
+        }
+        el.textContent = message;
+        el.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
+    }
+
     function findGameScene() {
         var app = document.getElementById('app');
         if (!app) return null;
-
         var seen = typeof Set !== 'undefined' ? new Set() : null;
         var nodes = app.querySelectorAll('*');
         for (var i = 0; i < nodes.length; i++) {
-            var el = nodes[i];
-            var comp = el.__vueParentComponent;
+            var comp = nodes[i].__vueParentComponent;
             while (comp) {
                 var proxy = comp.proxy || comp.ctx || comp;
                 if (proxy && !(seen && seen.has(proxy))) {
@@ -140,34 +168,35 @@
         return null;
     }
 
-    /**
-     * Instantly teleports the player to {x, y}, mirroring the behaviour of
-     * the old `mapClicked({ location: { x, y }, force: true })` call.
-     *
-     * The live game's `mapClicked` expects a real pointer event (it reads
-     * `layerX`/`layerY` or `targetTouches` to work out the tapped tile) and
-     * decides whether to force-move or walk based on `window.alwaysTeleport`.
-     * We still attempt the documented call shape first for forward
-     * compatibility, then fall back to calling `forceLocation()` directly
-     * (the same method the scene uses internally once it has decided to
-     * force-teleport) which is the reliable path on the current build.
-     */
+    var componentCache = {};
+
+    function findVueComponentWithMethod(methodName) {
+        var cached = componentCache[methodName];
+        if (cached && typeof cached[methodName] === 'function') return cached;
+        var app = document.getElementById('app');
+        if (!app) return null;
+        var nodes = app.querySelectorAll('*');
+        for (var i = 0; i < nodes.length; i++) {
+            var comp = nodes[i].__vueParentComponent;
+            while (comp) {
+                var proxy = comp.proxy || comp.ctx || comp;
+                if (proxy && typeof proxy[methodName] === 'function') {
+                    componentCache[methodName] = proxy;
+                    return proxy;
+                }
+                comp = comp.parent;
+            }
+        }
+        return null;
+    }
+
     function teleportTo(x, y) {
         var scene = findGameScene();
         if (!scene) {
-            console.warn('[GigaQuickHacks] Could not find the game scene to teleport. Is the map open?');
-            if (typeof window.sendToast === 'function') window.sendToast('Open the map first.');
+            notify('Open the world map first.');
             return false;
         }
-
         var location = { x: x, y: y };
-
-        try {
-            scene.mapClicked({ location: location, force: true });
-        } catch (e) {
-            /* ignore — current build's mapClicked() takes a pointer event, not a location object */
-        }
-
         try {
             if (typeof scene.forceLocation === 'function') {
                 scene.forceLocation(location);
@@ -176,152 +205,362 @@
             }
             if (typeof scene.populate === 'function') scene.populate();
             if (typeof scene.findPlace === 'function') scene.findPlace();
+            return true;
         } catch (e) {
             console.warn('[GigaQuickHacks] Teleport failed:', e);
+            notify('Teleport failed.');
             return false;
         }
-        return true;
     }
 
     /* ======================================================================
-     * 4. Battle / automation helpers
+     * 2. Automation helpers
      * ==================================================================== */
     function getAttackButton() {
         return document.querySelector('.orna-arena-command-menu-attack');
     }
 
-    // The default spell / weapon-skill slot renders as the sibling right
-    // before the Attack button inside the same command-menu row.
     function getSpellSlotButton() {
         var atk = getAttackButton();
-        if (!atk || !atk.parentElement) return atk;
+        if (!atk || !atk.parentElement) return null;
         var siblings = Array.prototype.filter.call(atk.parentElement.children, function (el) { return el !== atk; });
-        return siblings[0] || atk;
+        return siblings[0] || null;
     }
 
     function getRightBar() {
         return document.getElementById('giga-right-bar') || document.getElementById('mega-right-bar');
     }
 
-    function getMobElements() {
-        var bar = getRightBar();
-        if (!bar) return [];
-        return Array.prototype.slice.call(bar.children);
-    }
-
-    function clickRandomMob() {
-        var mobs = getMobElements();
-        if (!mobs.length) return false;
-        mobs[randomIntFromInterval(0, mobs.length - 1)].click();
+    function isUsableElement(el) {
+        if (!el || el.disabled) return false;
+        if (el.closest && el.closest('#giga-quickhacks-overlay, #giga-fab')) return false;
+        if (!el.getClientRects || el.getClientRects().length === 0) return false;
         return true;
     }
 
-    function readBarPercent(selector) {
-        var el = document.querySelector(selector);
-        if (!el) return 100; // assume ok if we can't find the bar (e.g. not in-game yet)
-        var val = parseFloat(el.style.width);
-        return isNaN(val) ? 100 : val;
-    }
-
-    function healthManaOk() {
-        var hp = readBarPercent('.playerbar-item.player .hp-bar-inner-bar');
-        var mana = readBarPercent('.playerbar-item.player .mana-bar-inner-bar');
-        var minHp = typeof window.autoBattleMinHpPercent === 'number' ? window.autoBattleMinHpPercent : 20;
-        var minMana = typeof window.autoBattleMinManaPercent === 'number' ? window.autoBattleMinManaPercent : 0;
-        return hp >= minHp && mana >= minMana;
-    }
-
-    function findButtonByText(text) {
-        var candidates = document.querySelectorAll('button, .button, [class*="button"]');
+    function findClickableByText(text) {
+        var candidates = document.querySelectorAll('a, button, .button, [class*="button"]');
         text = text.toLowerCase();
         for (var i = 0; i < candidates.length; i++) {
-            var content = (candidates[i].textContent || '').trim().toLowerCase();
-            if (content === text || content.indexOf(text) !== -1) return candidates[i];
+            var el = candidates[i];
+            if (!isUsableElement(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            if (content === text || content.indexOf(text) !== -1) return el;
         }
         return null;
     }
 
+    function clickActionByText(texts) {
+        if (!Array.isArray(texts)) texts = [texts];
+        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions a, .orna-arena-command-menu-quick-actions button, .orna-arena-command-menu-quick-actions .button');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!isUsableElement(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            for (var j = 0; j < texts.length; j++) {
+                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) {
+                    el.click();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function healthManaOk() {
+        var u = window.currentUser;
+        if (!u || !u.hp || !u.mana) return true;
+        var hp = (u.current_hp / u.hp) * 100;
+        var mana = (u.current_mana / u.mana) * 100;
+        var minHp = typeof window.autoBattleMinHpPercent === 'number' ? window.autoBattleMinHpPercent : 85;
+        var minMana = typeof window.autoBattleMinManaPercent === 'number' ? window.autoBattleMinManaPercent : 70;
+        return hp >= minHp && mana >= minMana;
+    }
+
+    function pickMobElement() {
+        var bar = getRightBar();
+        if (!bar) return null;
+        var mobs = Array.prototype.slice.call(bar.children);
+        if (!mobs.length) return null;
+        if (window.shouldPartyBattle && window.partyBattleMob) {
+            for (var i = 0; i < mobs.length; i++) {
+                if (mobs[i].getAttribute('id') == window.partyBattleMob) {
+                    window.partyBattleMob = null;
+                    return mobs[i];
+                }
+            }
+            if (window.partyBattleType == 2) return null;
+        }
+        if (window.partyBattleType == 2) return null;
+        return mobs[randomIntFromInterval(0, mobs.length - 1)];
+    }
+
+    var gatherTimer = null;
+    var arenaTimer = null;
+    var battleTimer = null;
+    var continueTimer = null;
+    var healTimer = null;
+    var walkTimer = null;
+    var battleReadyAt = 0;
+    var lastHealAt = 0;
+
     /* ---- Auto Gather -------------------------------------------------- */
-    function repeatGather() {
-        if (!window.autoGather) return;
+    function performGather() {
         try {
-            // Chest markers are injected into the top-left activity bar by
-            // the GIGA population-update patch (white label text == chest).
             var markers = document.querySelectorAll('.playerbar-top-left .playerbar-activity[giga]');
             for (var i = 0; i < markers.length; i++) {
                 var nameEl = markers[i].querySelector('.playerbar-activity-name');
                 var color = nameEl ? getComputedStyle(nameEl).color : '';
                 if (color === 'rgb(255, 255, 255)' || color === 'white') {
                     markers[i].click();
-                    break;
+                    return;
                 }
             }
         } catch (e) {
             console.warn('[GigaQuickHacks] autoGather error:', e);
         }
-        setTimeout(repeatGather, randomIntFromInterval(2000, 4000));
+    }
+
+    function autoGatherTick() {
+        if (!window.autoGather) { gatherTimer = null; return; }
+        performGather();
+        gatherTimer = setTimeout(autoGatherTick, randomIntFromInterval(2000, 4000));
+    }
+
+    function syncAutoGather() {
+        if (window.autoGather && !gatherTimer) autoGatherTick();
+        if (!window.autoGather && gatherTimer) { clearTimeout(gatherTimer); gatherTimer = null; }
     }
 
     /* ---- Auto Rematch (arena) ------------------------------------------ */
-    function repeatArena() {
-        if (!window.autoArena) return;
+    function performArena() {
         try {
-            var btn = findButtonByText('Rematch');
-            if (btn && !btn.disabled) btn.click();
+            var btn = findClickableByText('Rematch');
+            if (btn) btn.click();
         } catch (e) {
             console.warn('[GigaQuickHacks] autoArena error:', e);
         }
-        if (window.autoArena) setTimeout(repeatArena, randomIntFromInterval(1500, 2800));
     }
 
-    /* ---- Auto Battle ----------------------------------------------------
-     * 1. If not currently in battle and HP/mana are above the configured
-     *    thresholds, pick a random mob from the right-hand mob bar to
-     *    start a fight.
-     * 2. If in battle, repeatedly hit Attack or the slot-1 spell/skill,
-     *    depending on window.battleAttack.
-     * 3. Reschedule itself with a randomized delay so it doesn't look like
-     *    a perfectly-timed bot and keeps running while activateAutoBattle
-     *    stays true.
-     * -------------------------------------------------------------------- */
-    function repeatBattle() {
-        if (!window.activateAutoBattle) return;
-        try {
-            if (!window.inBattle) {
-                if (healthManaOk()) clickRandomMob();
-            } else {
-                var btn = window.battleAttack ? getAttackButton() : getSpellSlotButton();
-                if (btn && !btn.disabled) btn.click();
+    function autoArenaTick() {
+        if (!window.autoArena) { arenaTimer = null; return; }
+        performArena();
+        arenaTimer = setTimeout(autoArenaTick, randomIntFromInterval(1500, 2800));
+    }
+
+    function syncAutoArena() {
+        if (window.autoArena && !arenaTimer) autoArenaTick();
+        if (!window.autoArena && arenaTimer) { clearTimeout(arenaTimer); arenaTimer = null; }
+    }
+
+    /* ---- Auto Continue -------------------------------------------------- */
+    function performContinue() {
+        var btn = findClickableByText('Continue') || findClickableByText('Next') || findClickableByText('Open');
+        if (btn) btn.click();
+    }
+
+    function autoContinueTick() {
+        if (!window.autoContinue) { continueTimer = null; return; }
+        try { performContinue(); } catch (e) { console.warn('[GigaQuickHacks] autoContinue error:', e); }
+        continueTimer = setTimeout(autoContinueTick, 350);
+    }
+
+    function syncAutoContinue() {
+        if (window.autoContinue && !continueTimer) autoContinueTick();
+        if (!window.autoContinue && continueTimer) { clearTimeout(continueTimer); continueTimer = null; }
+    }
+
+    /* ---- Auto Heal ------------------------------------------------------ */
+    function performAutoHeal() {
+        if (Date.now() - lastHealAt < 2500) return;
+        var u = window.currentUser;
+        if (!u || !u.hp || !u.mana || window.inBattle) return;
+        if (u.current_hp >= u.hp * 0.9 && u.current_mana >= u.mana * 0.9) return;
+        var proxy = findVueComponentWithMethod('autoHeal');
+        if (!proxy) return;
+        var items = null;
+        try { items = proxy.useableHealItems; } catch (e) { items = null; }
+        if (!items || !items.length) {
+            notify('No healing items left');
+            return;
+        }
+        lastHealAt = Date.now();
+        try { proxy.autoHeal(); } catch (e) { console.warn('[GigaQuickHacks] autoHeal error:', e); }
+    }
+
+    function autoHealTick() {
+        if (!window.autoRefresh) { healTimer = null; return; }
+        try { performAutoHeal(); } catch (e) { console.warn('[GigaQuickHacks] autoRefresh error:', e); }
+        healTimer = setTimeout(autoHealTick, 1200);
+    }
+
+    function syncAutoHeal() {
+        if (window.autoRefresh && !healTimer) autoHealTick();
+        if (!window.autoRefresh && healTimer) { clearTimeout(healTimer); healTimer = null; }
+    }
+
+    /* ---- Auto Walk ------------------------------------------------------ */
+    function ensureStartPosition() {
+        if (window.startPosition != null) return true;
+        var u = window.currentUser;
+        if (u && u.location) {
+            window.startPosition = [u.location.longitude, u.location.latitude];
+            return true;
+        }
+        return false;
+    }
+
+    function performWalk() {
+        if (!window.autoWalk) return;
+        if (!ensureStartPosition()) return;
+        var scene = findGameScene();
+        if (!scene || typeof scene.setDestination !== 'function') return;
+        var bar = getRightBar();
+        window.allowWalk = !bar || bar.children.length === 0;
+        var now = Date.now();
+        if (window.autoWalk == 3) {
+            if ((window.refreshLastWalk && now > window.lastWalk + window.walkDelay / 2 && window.walkFrequency < 1) ||
+                (window.walkFrequency > 1 && window.allowWalk)) {
+                window.lastWalk = now;
+                window.refreshLastWalk = false;
+                scene.setDestination({ x: window.startPosition[0], y: window.startPosition[1] });
             }
+        } else if (!window.inBattle && now > window.lastWalk + window.walkDelay) {
+            if (window.walkFrequency < 1 || (window.walkFrequency > 1 && window.allowWalk)) {
+                window.lastWalk = now;
+                var range = window.autoWalk == 1 ? 5 : 8;
+                var walkTo = {
+                    x: window.startPosition[0] + randomIntFromInterval(-range, range),
+                    y: window.startPosition[1] + randomIntFromInterval(-range, range)
+                };
+                scene.setDestination(walkTo);
+            }
+        }
+    }
+
+    function autoWalkTick() {
+        if (!window.autoWalk) { walkTimer = null; return; }
+        try { performWalk(); } catch (e) { console.warn('[GigaQuickHacks] autoWalk error:', e); }
+        walkTimer = setTimeout(autoWalkTick, 250);
+    }
+
+    function syncAutoWalk() {
+        if (window.autoWalk && !walkTimer) autoWalkTick();
+        if (!window.autoWalk && walkTimer) { clearTimeout(walkTimer); walkTimer = null; }
+    }
+
+    /* ---- Auto Battle ---------------------------------------------------- */
+    function doStartBattle() {
+        if (window.inBattle) return;
+        if (Date.now() < battleReadyAt) return;
+        if (!healthManaOk()) return;
+        var target = pickMobElement();
+        if (!target) return;
+        battleReadyAt = Date.now() + 2500;
+        target.click();
+    }
+
+    function doBattleTurn() {
+        if (window.forceExitBattle) return;
+        var attacked = false;
+        if (!window.battleAttack || window.onlyAttack) {
+            var atk = getAttackButton();
+            if (isUsableElement(atk)) { atk.click(); attacked = true; }
+        } else {
+            attacked = clickActionByText(window.attackOrder || []) || clickActionByText(window.spellToUse || []);
+            if (!attacked) {
+                var spell = getSpellSlotButton();
+                if (isUsableElement(spell)) { spell.click(); attacked = true; }
+            }
+            if (!attacked) {
+                var attack = getAttackButton();
+                if (isUsableElement(attack)) { attack.click(); attacked = true; }
+            }
+        }
+        if (!attacked) return;
+
+        if (window.battleInstanceTimestamp === window.lastAttackBattleInstance) {
+            window.uneffectiveBattleAttempts = (window.uneffectiveBattleAttempts || 0) + 1;
+            if (window.uneffectiveBattleAttempts >= 5) {
+                window.uneffectiveBattleAttempts = 0;
+                if (window.runOutOfMana) {
+                    window.forceExitBattle = true;
+                } else {
+                    window.onlyAttack = true;
+                    var attack2 = getAttackButton();
+                    if (isUsableElement(attack2)) attack2.click();
+                }
+            }
+        } else {
+            window.lastAttackBattleInstance = window.battleInstanceTimestamp;
+            window.uneffectiveBattleAttempts = 0;
+        }
+    }
+
+    function autoBattleTick() {
+        if (!window.activateAutoBattle) { battleTimer = null; return; }
+        try {
+            if (!window.inBattle) doStartBattle();
+            else doBattleTurn();
         } catch (e) {
             console.warn('[GigaQuickHacks] autoBattle error:', e);
         }
-        if (window.activateAutoBattle) setTimeout(repeatBattle, randomIntFromInterval(800, 1700));
+        if (window.activateAutoBattle) battleTimer = setTimeout(autoBattleTick, randomIntFromInterval(500, 800));
+        else battleTimer = null;
+    }
+
+    function syncAutoBattle() {
+        if (window.activateAutoBattle && !battleTimer) autoBattleTick();
+        if (!window.activateAutoBattle && battleTimer) { clearTimeout(battleTimer); battleTimer = null; }
+    }
+
+    function setAutoBattle(active) {
+        window.activateAutoBattle = !!active;
+        window.autoBattle = !!active;
+        syncAutoBattle();
+    }
+
+    function syncAllLoops() {
+        syncAutoGather();
+        syncAutoArena();
+        syncAutoContinue();
+        syncAutoHeal();
+        syncAutoWalk();
+        syncAutoBattle();
+    }
+
+    function saveSettings() {
+        try { window.saveProfile(); } catch (e) { console.warn('[GigaQuickHacks] saveProfile failed:', e); }
     }
 
     /* ======================================================================
-     * 5. Styles
+     * 3. Styles
      * ==================================================================== */
     function injectStyles() {
         if (document.getElementById('giga-quickhacks-style')) return;
         var style = document.createElement('style');
         style.id = 'giga-quickhacks-style';
         style.textContent =
-            '.giga-qh-outer{position:fixed;inset:0;z-index:99999;overflow-y:auto;' +
-            'background:rgba(10,8,14,.88);display:flex;align-items:flex-start;justify-content:center;' +
-            'padding:2rem 1rem 4rem;font-family:Merriweather,Inter,Arial,Helvetica,sans-serif;}' +
-            '.giga-qh-inner{width:min(640px,96vw);background:linear-gradient(160deg,#20203a,#121122);' +
-            'border:2px solid rgba(255,196,97,.55);border-radius:10px;box-shadow:0 10px 30px #000a;color:#f1e6d8;}' +
-            '.giga-qh-heading{display:flex;align-items:center;justify-content:space-between;padding:1.2rem 1.5rem;' +
-            'border-bottom:1px solid rgba(255,196,97,.35);background:#1a1a2e;border-radius:8px 8px 0 0;}' +
-            '.giga-qh-heading h2{margin:0;color:#f6c453;letter-spacing:.05em;text-transform:uppercase;font-size:1.1rem;}' +
+            '.giga-qh-outer{position:fixed;inset:0;z-index:99999;overflow:hidden;' +
+            'background:rgba(8,7,12,.88);display:flex;align-items:center;justify-content:center;' +
+            'padding:1rem;font-family:Merriweather,Inter,Arial,Helvetica,sans-serif;}' +
+            '.giga-qh-inner{width:min(660px,96vw);max-height:88vh;display:flex;flex-direction:column;' +
+            'background:linear-gradient(160deg,#20203a,#121122);border:2px solid rgba(255,196,97,.6);' +
+            'border-radius:10px;box-shadow:0 10px 34px #000c;color:#f1e6d8;overflow:hidden;}' +
+            '.giga-qh-heading{display:flex;align-items:center;justify-content:space-between;padding:1rem 1.2rem;' +
+            'border-bottom:1px solid rgba(255,196,97,.35);background:#1a1a2e;flex:0 0 auto;gap:.75rem;}' +
+            '.giga-qh-heading h2{margin:0;color:#f6c453;letter-spacing:.05em;text-transform:uppercase;font-size:1.05rem;}' +
             '.giga-qh-close{cursor:pointer;color:#f6c453;border:1px solid #f6c453;border-radius:50%;width:2rem;height:2rem;' +
-            'display:flex;align-items:center;justify-content:center;font-size:1.1rem;line-height:1;background:transparent;' +
-            'transition:background .15s,color .15s;}' +
+            'display:flex;align-items:center;justify-content:center;font-size:1.05rem;line-height:1;background:transparent;' +
+            'transition:background .15s,color .15s;flex:0 0 auto;}' +
             '.giga-qh-close:hover{background:#f6c453;color:#1a1a2e;}' +
-            '.giga-qh-body{padding:1.25rem 1.5rem 1.5rem;}' +
-            '.giga-qh-section-title{color:#f6c453;text-transform:uppercase;font-size:.85rem;letter-spacing:.08em;' +
-            'margin:1.4rem 0 .6rem;border-bottom:1px solid rgba(255,196,97,.25);padding-bottom:.35rem;}' +
+            '.giga-qh-tabs{display:flex;border-bottom:1px solid rgba(255,196,97,.25);background:#161628;flex:0 0 auto;}' +
+            '.giga-qh-tab{flex:1;background:transparent;border:none;border-bottom:2px solid transparent;color:#9e9488;' +
+            'padding:.7rem .4rem;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}' +
+            '.giga-qh-tab.active{color:#f6c453;border-bottom-color:#f6c453;background:rgba(246,196,83,.08);}' +
+            '.giga-qh-body{padding:1rem 1.2rem 1.4rem;overflow-y:auto;flex:1 1 auto;}' +
+            '.giga-qh-section-title{color:#f6c453;text-transform:uppercase;font-size:.8rem;letter-spacing:.08em;' +
+            'margin:1.15rem 0 .55rem;border-bottom:1px solid rgba(255,196,97,.25);padding-bottom:.3rem;}' +
             '.giga-qh-section-title:first-child{margin-top:0;}' +
             '.giga-qh-city-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:.5rem;}' +
             '.giga-qh-city{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:.3rem;' +
@@ -330,38 +569,98 @@
             '.giga-qh-city:hover{background:rgba(246,196,83,.15);border-color:#f6c453;}' +
             '.giga-qh-city img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated;' +
             'border-radius:4px;background:rgba(0,0,0,.35);}' +
-            '.giga-qh-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;' +
-            'padding:.55rem .25rem;border-bottom:1px solid rgba(255,255,255,.06);}' +
-            '.giga-qh-toggle-row:last-child{border-bottom:none;}' +
-            '.giga-qh-toggle-label{display:flex;flex-direction:column;}' +
-            '.giga-qh-toggle-label strong{color:#f1e6d8;font-size:.85rem;}' +
-            '.giga-qh-toggle-label span{color:#a99d8c;font-size:.72rem;}' +
-            '.giga-qh-switch{position:relative;display:inline-block;width:42px;height:24px;flex:0 0 auto;}' +
+            '.giga-qh-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;' +
+            'padding:.6rem .15rem;border-bottom:1px solid rgba(255,255,255,.07);}' +
+            '.giga-qh-row:last-child{border-bottom:none;}' +
+            '.giga-qh-label{display:flex;flex-direction:column;min-width:0;}' +
+            '.giga-qh-label strong{color:#f1e6d8;font-size:.84rem;font-weight:600;}' +
+            '.giga-qh-label span{color:#a99d8c;font-size:.7rem;line-height:1.3;}' +
+            '.giga-qh-switch{position:relative;display:inline-block;width:44px;height:24px;flex:0 0 auto;}' +
             '.giga-qh-switch input{opacity:0;width:0;height:0;}' +
             '.giga-qh-slider{position:absolute;inset:0;cursor:pointer;background:#45405a;border-radius:24px;' +
             'transition:background .15s;border:1px solid rgba(255,196,97,.3);}' +
             '.giga-qh-slider:before{content:"";position:absolute;height:16px;width:16px;left:3px;top:3px;' +
             'background:#cabfb6;border-radius:50%;transition:transform .15s,background .15s;}' +
             '.giga-qh-switch input:checked + .giga-qh-slider{background:#8a5a1f;}' +
-            '.giga-qh-switch input:checked + .giga-qh-slider:before{transform:translateX(18px);background:#f6c453;}' +
-            '.giga-qh-battle-select{display:flex;border:1px solid rgba(255,196,97,.4);border-radius:6px;overflow:hidden;}' +
-            '.giga-qh-battle-select button{flex:1;padding:.4rem .6rem;background:transparent;color:#cabfb6;' +
-            'border:none;cursor:pointer;font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;}' +
-            '.giga-qh-battle-select button.active{background:#f6c453;color:#1a1a2e;font-weight:bold;}';
+            '.giga-qh-switch input:checked + .giga-qh-slider:before{transform:translateX(20px);background:#f6c453;}' +
+            '.giga-qh-seg{display:flex;border:1px solid rgba(255,196,97,.4);border-radius:6px;overflow:hidden;flex:0 0 auto;}' +
+            '.giga-qh-seg button{padding:.42rem .65rem;background:transparent;color:#cabfb6;border:none;' +
+            'cursor:pointer;font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;}' +
+            '.giga-qh-seg button.active{background:#f6c453;color:#1a1a2e;font-weight:bold;}' +
+            '.giga-qh-cycle{border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
+            'color:#f6c453;padding:.42rem .65rem;font-size:.72rem;cursor:pointer;text-align:center;' +
+            'min-width:5.2rem;max-width:11rem;}' +
+            '.giga-qh-cycle:active{transform:translateY(1px);}' +
+            '.giga-qh-stepper{display:flex;align-items:center;gap:.35rem;flex:0 0 auto;}' +
+            '.giga-qh-step-btn{width:28px;height:28px;border:1px solid rgba(255,196,97,.5);border-radius:50%;' +
+            'background:rgba(246,196,83,.1);color:#f6c453;font-size:1rem;line-height:1;cursor:pointer;}' +
+            '.giga-qh-step-btn:disabled{opacity:.35;cursor:default;}' +
+            '.giga-qh-step-val{min-width:2.8rem;text-align:center;color:#f1e6d8;font-size:.76rem;}' +
+            '.giga-qh-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.5rem 0 .8rem;}' +
+            '.giga-qh-stat{background:rgba(0,0,0,.25);border:1px solid rgba(255,196,97,.2);border-radius:6px;padding:.55rem .65rem;}' +
+            '.giga-qh-stat span{display:block;color:#a99d8c;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;}' +
+            '.giga-qh-stat strong{display:block;color:#f6c453;font-size:.86rem;margin-top:.15rem;}' +
+            '.giga-qh-reset{width:100%;border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
+            'color:#f6c453;padding:.55rem .7rem;font-size:.74rem;cursor:pointer;margin-top:.5rem;}' +
+            '.giga-qh-hint{color:#8e8478;font-size:.68rem;line-height:1.35;margin:.5rem 0 0;}' +
+            '.giga-qh-fab{position:fixed;left:0;top:40%;z-index:9000;width:46px;height:54px;' +
+            'border:1px solid rgba(255,196,97,.7);border-left:none;border-radius:0 27px 27px 0;' +
+            'background:linear-gradient(150deg,#262442,#151425);box-shadow:0 4px 14px #000b;' +
+            'display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px 0 1px;' +
+            'transition:transform .15s,filter .15s;}' +
+            '.giga-qh-fab:active{transform:translateX(2px);filter:brightness(1.3);}' +
+            '.giga-qh-fab img{width:30px;height:30px;object-fit:contain;pointer-events:none;}' +
+            '.giga-qh-fab.giga-qh-fab-hidden{display:none;}' +
+            '.giga-qh-toast{position:fixed;left:50%;bottom:8rem;transform:translate(-50%,10px);z-index:120000;' +
+            'background:#1b1a30;border:1px solid #f6c453;color:#f6c453;padding:.55rem .9rem;border-radius:6px;' +
+            'font-size:.78rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;}' +
+            '.giga-qh-toast.show{opacity:1;transform:translate(-50%,0);}';
         document.head.appendChild(style);
     }
 
     /* ======================================================================
-     * 6. UI construction
+     * 4. Floating button
+     * ==================================================================== */
+    var fabEl = null;
+    var fabVisibilityTimer = null;
+
+    function ensureFab() {
+        injectStyles();
+        if (!fabEl || !fabEl.isConnected) {
+            fabEl = document.createElement('div');
+            fabEl.id = 'giga-fab';
+            fabEl.className = 'giga-qh-fab';
+            fabEl.title = 'Quick Hacks';
+            var img = document.createElement('img');
+            img.src = 'img/npcs/wise_man1.png';
+            img.alt = 'Quick Hacks';
+            fabEl.appendChild(img);
+            fabEl.addEventListener('click', function () { window.openGigaQuickHacks(); });
+            document.body.appendChild(fabEl);
+        }
+        if (!fabVisibilityTimer) {
+            fabVisibilityTimer = setInterval(function () {
+                if (!fabEl) return;
+                var inGame = !!document.querySelector('.playerbar');
+                fabEl.classList.toggle('giga-qh-fab-hidden', !inGame);
+            }, 1000);
+        }
+    }
+
+    /* ======================================================================
+     * 5. UI construction
      * ==================================================================== */
     var rootEl = null;
+    var bodyEl = null;
+    var tabsEl = null;
+    var currentTab = 'hacks';
+    var statsTimer = null;
 
-    function makeToggleRow(label, desc, checked, onChange) {
+    function makeRow(label, desc, rightEl) {
         var row = document.createElement('div');
-        row.className = 'giga-qh-toggle-row';
-
+        row.className = 'giga-qh-row';
         var labelWrap = document.createElement('div');
-        labelWrap.className = 'giga-qh-toggle-label';
+        labelWrap.className = 'giga-qh-label';
         var strong = document.createElement('strong');
         strong.textContent = label;
         labelWrap.appendChild(strong);
@@ -370,7 +669,12 @@
             span.textContent = desc;
             labelWrap.appendChild(span);
         }
+        row.appendChild(labelWrap);
+        if (rightEl) row.appendChild(rightEl);
+        return row;
+    }
 
+    function makeToggle(label, desc, checked, onChange) {
         var switchLabel = document.createElement('label');
         switchLabel.className = 'giga-qh-switch';
         var input = document.createElement('input');
@@ -380,137 +684,359 @@
         slider.className = 'giga-qh-slider';
         switchLabel.appendChild(input);
         switchLabel.appendChild(slider);
-
-        input.addEventListener('change', function () {
-            onChange(input.checked);
-        });
-
-        row.appendChild(labelWrap);
-        row.appendChild(switchLabel);
-        return row;
+        input.addEventListener('change', function () { onChange(input.checked); });
+        return makeRow(label, desc, switchLabel);
     }
 
-    function buildCitySection() {
+    function makeCycle(label, desc, options, getValue, setValue) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'giga-qh-cycle';
+        function currentIndex() {
+            var value = getValue();
+            for (var i = 0; i < options.length; i++) {
+                if (options[i].value === value) return i;
+            }
+            return 0;
+        }
+        function refresh() {
+            btn.textContent = options[currentIndex()].label;
+        }
+        btn.addEventListener('click', function () {
+            var index = (currentIndex() + 1) % options.length;
+            setValue(options[index].value);
+            refresh();
+            saveSettings();
+        });
+        refresh();
+        return makeRow(label, desc, btn);
+    }
+
+    function makeStepper(label, desc, getValue, setValue, step, min, max, formatter) {
         var wrap = document.createElement('div');
-        var title = document.createElement('div');
-        title.className = 'giga-qh-section-title';
-        title.textContent = 'Instant Teleport';
-        wrap.appendChild(title);
+        wrap.className = 'giga-qh-stepper';
+        var minus = document.createElement('button');
+        minus.type = 'button';
+        minus.className = 'giga-qh-step-btn';
+        minus.textContent = '-';
+        var val = document.createElement('div');
+        val.className = 'giga-qh-step-val';
+        var plus = document.createElement('button');
+        plus.type = 'button';
+        plus.className = 'giga-qh-step-btn';
+        plus.textContent = '+';
+        function refresh() {
+            var v = getValue();
+            if (typeof v !== 'number' || isNaN(v)) v = min;
+            val.textContent = formatter ? formatter(v) : String(v);
+            minus.disabled = v <= min;
+            plus.disabled = v >= max;
+        }
+        minus.addEventListener('click', function () {
+            var v = Math.max(min, getValue() - step);
+            setValue(v);
+            refresh();
+            saveSettings();
+        });
+        plus.addEventListener('click', function () {
+            var v = Math.min(max, getValue() + step);
+            setValue(v);
+            refresh();
+            saveSettings();
+        });
+        refresh();
+        wrap.appendChild(minus);
+        wrap.appendChild(val);
+        wrap.appendChild(plus);
+        return makeRow(label, desc, wrap);
+    }
 
+    function makeSegmented(label, desc, options, getValue, setValue) {
+        var seg = document.createElement('div');
+        seg.className = 'giga-qh-seg';
+        var buttons = [];
+        function refresh() {
+            var v = getValue();
+            buttons.forEach(function (b) { b.classList.toggle('active', b._value === v); });
+        }
+        options.forEach(function (opt) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = opt.label;
+            b._value = opt.value;
+            b.addEventListener('click', function () {
+                setValue(opt.value);
+                refresh();
+                saveSettings();
+            });
+            buttons.push(b);
+            seg.appendChild(b);
+        });
+        refresh();
+        return makeRow(label, desc, seg);
+    }
+
+    function sectionTitle(text) {
+        var el = document.createElement('div');
+        el.className = 'giga-qh-section-title';
+        el.textContent = text;
+        return el;
+    }
+
+    function buildTeleportTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Instant Teleport'));
         var grid = document.createElement('div');
-        grid.className = 'giga-qh-city-grid itembag-inner-section';
-
+        grid.className = 'giga-qh-city-grid';
         CITIES.forEach(function (city) {
             var btn = document.createElement('div');
-            btn.className = 'giga-qh-city item-tile';
+            btn.className = 'giga-qh-city';
             btn.title = city.name + ' (' + city.x + ', ' + city.y + ')';
-
             var img = document.createElement('img');
             img.src = city.img;
             img.alt = city.name;
             img.loading = 'lazy';
-
             var name = document.createElement('div');
             name.textContent = city.name;
-
             btn.appendChild(img);
             btn.appendChild(name);
-
             btn.addEventListener('click', function () {
-                teleportTo(city.x, city.y);
+                if (teleportTo(city.x, city.y)) window.gigaQuickhacksOpen = false;
             });
-
             grid.appendChild(btn);
         });
-
         wrap.appendChild(grid);
+        var hint = document.createElement('p');
+        hint.className = 'giga-qh-hint';
+        hint.textContent = 'Teleport closes the menu and moves you to the chosen place. Open the world map first.';
+        wrap.appendChild(hint);
         return wrap;
     }
 
-    function buildHacksSection() {
+    function buildHacksTab() {
         var wrap = document.createElement('div');
-        var title = document.createElement('div');
-        title.className = 'giga-qh-section-title';
-        title.textContent = 'Hacks';
-        wrap.appendChild(title);
-
+        wrap.appendChild(sectionTitle('Hacks'));
         HACKS.forEach(function (hack) {
-            var row = makeToggleRow(hack.label, hack.desc, window[hack.key], function (checked) {
+            wrap.appendChild(makeToggle(hack.label, hack.desc, window[hack.key], function (checked) {
                 window[hack.key] = checked;
-                window.saveProfile();
-            });
-            wrap.appendChild(row);
+                saveSettings();
+            }));
         });
-
         return wrap;
     }
 
-    function buildAutomationSection() {
+    function buildAutomationTab() {
         var wrap = document.createElement('div');
-        var title = document.createElement('div');
-        title.className = 'giga-qh-section-title';
-        title.textContent = 'Automation';
-        wrap.appendChild(title);
+        wrap.appendChild(sectionTitle('Battle'));
 
-        // Auto Gather
-        wrap.appendChild(makeToggleRow('Auto Gather', 'Automatically collect nearby chests', window.autoGather, function (checked) {
+        wrap.appendChild(makeToggle('Auto Battle', 'Find and fight mobs automatically', window.activateAutoBattle, function (checked) {
+            setAutoBattle(checked);
+            saveSettings();
+        }));
+        wrap.appendChild(makeSegmented('Battle Action', 'Default action for every turn', [
+            { label: 'Attack', value: true },
+            { label: 'Slot 1', value: false }
+        ], function () { return !!window.battleAttack; }, function (value) { window.battleAttack = value; }));
+        wrap.appendChild(makeStepper('Minimum HP', 'Stop starting fights below this HP', function () {
+            return window.autoBattleMinHpPercent;
+        }, function (v) { window.autoBattleMinHpPercent = v; }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeStepper('Minimum Mana', 'Stop starting fights below this mana', function () {
+            return window.autoBattleMinManaPercent;
+        }, function (v) { window.autoBattleMinManaPercent = v; }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
+            window.autoExit = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Leave a battle that cannot be won with attacks', window.runOutOfMana, function (checked) {
+            window.runOutOfMana = checked;
+            saveSettings();
+        }));
+
+        wrap.appendChild(sectionTitle('Automation'));
+        wrap.appendChild(makeToggle('Auto Gather', 'Collect nearby chests from the left activity bar', window.autoGather, function (checked) {
             window.autoGather = checked;
-            if (checked) repeatGather();
+            syncAutoGather();
+            saveSettings();
         }));
-
-        // Battle Attack selector (Attack vs Slot 1 spell)
-        var attackRow = document.createElement('div');
-        attackRow.className = 'giga-qh-toggle-row';
-        var attackLabel = document.createElement('div');
-        attackLabel.className = 'giga-qh-toggle-label';
-        var attackStrong = document.createElement('strong');
-        attackStrong.textContent = 'Battle Attack';
-        var attackDesc = document.createElement('span');
-        attackDesc.textContent = 'Which action auto-battle uses each turn';
-        attackLabel.appendChild(attackStrong);
-        attackLabel.appendChild(attackDesc);
-
-        var selectWrap = document.createElement('div');
-        selectWrap.className = 'giga-qh-battle-select';
-        var attackBtn = document.createElement('button');
-        attackBtn.type = 'button';
-        attackBtn.textContent = 'Attack';
-        var spellBtn = document.createElement('button');
-        spellBtn.type = 'button';
-        spellBtn.textContent = 'Spell 1';
-
-        function refreshBattleSelect() {
-            attackBtn.classList.toggle('active', !!window.battleAttack);
-            spellBtn.classList.toggle('active', !window.battleAttack);
-        }
-        attackBtn.addEventListener('click', function () { window.battleAttack = true; refreshBattleSelect(); });
-        spellBtn.addEventListener('click', function () { window.battleAttack = false; refreshBattleSelect(); });
-        refreshBattleSelect();
-
-        selectWrap.appendChild(attackBtn);
-        selectWrap.appendChild(spellBtn);
-        attackRow.appendChild(attackLabel);
-        attackRow.appendChild(selectWrap);
-        wrap.appendChild(attackRow);
-
-        // Auto Rematch
-        wrap.appendChild(makeToggleRow('Auto Rematch', 'Automatically click Rematch in the Arena', window.autoArena, function (checked) {
+        wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
             window.autoArena = checked;
-            if (checked) repeatArena();
+            syncAutoArena();
+            saveSettings();
         }));
-
-        // Auto Battle
-        wrap.appendChild(makeToggleRow('Auto Battle', 'Find, fight and clear mobs automatically', window.activateAutoBattle, function (checked) {
-            window.activateAutoBattle = checked;
-            if (checked) repeatBattle();
+        wrap.appendChild(makeToggle('Auto Continue', 'Click Continue, Next and Open prompts', window.autoContinue, function (checked) {
+            window.autoContinue = checked;
+            syncAutoContinue();
+            saveSettings();
         }));
-
+        wrap.appendChild(makeToggle('Auto Heal', 'Use health and mana items above 90%', window.autoRefresh, function (checked) {
+            window.autoRefresh = checked;
+            syncAutoHeal();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Auto Walk', 'Walk around the current position when idle', [
+            { label: 'OFF', value: 0 },
+            { label: '5sq radius', value: 1 },
+            { label: '8sq radius', value: 2 },
+            { label: 'Refresh pos', value: 3 }
+        ], function () { return Number(window.autoWalk) || 0; }, function (v) {
+            window.autoWalk = v;
+            if (v !== 0 && ensureStartPosition()) notify('Auto Walk starting');
+            syncAutoWalk();
+        }));
+        wrap.appendChild(makeCycle('Walk Frequency', 'How often Auto Walk moves you', [
+            { label: '10s', value: 0 },
+            { label: '20s', value: 1 },
+            { label: 'After mobs', value: 2 }
+        ], function () { return Number(window.walkFrequency) || 0; }, function (v) {
+            window.walkFrequency = v;
+            window.walkDelay = v === 1 ? 20000 : 10000;
+            window.allowWalk = false;
+        }));
+        wrap.appendChild(makeCycle('Party Battle', 'When Auto Battle should start a party battle', [
+            { label: 'Never', value: 0 },
+            { label: 'Always', value: 1 },
+            { label: 'Only', value: 2 }
+        ], function () { return Number(window.partyBattleType) || 0; }, function (v) {
+            window.partyBattleType = v;
+            window.shouldPartyBattle = v > 0;
+        }));
         return wrap;
+    }
+
+    function buildFiltersTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Monster Filters'));
+
+        wrap.appendChild(makeCycle('Bosses', 'How bosses are shown in the mob bar', [
+            { label: 'Show bosses', value: 0 },
+            { label: 'Only bosses', value: 1 },
+            { label: 'Hide bosses', value: 2 },
+            { label: 'Always show', value: 3 }
+        ], function () { return Number(window.onlyBosses) || 0; }, function (v) { window.onlyBosses = v; }));
+
+        wrap.appendChild(makeCycle('Quest Mobs', 'How quest monsters are shown', [
+            { label: 'Show all mobs', value: 0 },
+            { label: 'Only quest', value: 1 },
+            { label: 'Hide quest', value: 2 },
+            { label: 'Always show', value: 3 }
+        ], function () { return Number(window.onlyQuest) || 0; }, function (v) { window.onlyQuest = v; }));
+
+        wrap.appendChild(makeToggle('Hide Berserk Mobs', 'Ignore berserk monsters in the mob bar', window.ignoreBerserk, function (checked) {
+            window.ignoreBerserk = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Show Immune Mobs', 'Show monsters that are immune to melee', window.showImmuneMobs, function (checked) {
+            window.showImmuneMobs = checked;
+            window.mobsToIgnore = checked ? [] : (window.immuneMobs || []);
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Hide Mob Bar', 'Hide the right-side monster list completely', window.hideMobs, function (checked) {
+            window.hideMobs = checked;
+            var bar = getRightBar();
+            if (checked && bar) bar.replaceChildren();
+            saveSettings();
+        }));
+
+        wrap.appendChild(makeStepper('Show Below Level', 'Include monsters this many levels below you', function () {
+            return Number(window.minBelow) || 0;
+        }, function (v) { window.minBelow = v; }, 5, 0, 100, function (v) { return v + ' lv'; }));
+        wrap.appendChild(makeStepper('Show Above Level', 'Include monsters this many levels above you', function () {
+            return Number(window.maxAbove) || 0;
+        }, function (v) { window.maxAbove = v; }, 5, 0, 100, function (v) { return v + ' lv'; }));
+
+        var resetFilters = document.createElement('button');
+        resetFilters.type = 'button';
+        resetFilters.className = 'giga-qh-reset';
+        resetFilters.textContent = 'Reset Filters';
+        resetFilters.addEventListener('click', function () {
+            window.minBelow = 0;
+            window.maxAbove = 0;
+            window.ignoreBerserk = true;
+            window.mobsToIgnore = window.immuneMobs || [];
+            window.showImmuneMobs = false;
+            window.onlyBosses = 0;
+            window.onlyQuest = 0;
+            if (window.hideMobs) window.hideMobs = false;
+            saveSettings();
+            renderTab();
+            notify('Filters reset');
+        });
+        wrap.appendChild(resetFilters);
+
+        wrap.appendChild(sectionTitle('Display'));
+        wrap.appendChild(makeStepper('Zoom', 'Scale the game interface', function () {
+            return Number(window.currentZoom) || 1;
+        }, function (v) {
+            window.currentZoom = v;
+            if (document.body) document.body.style.zoom = v;
+        }, 0.1, 0.6, 1.4, function (v) { return Math.round(v * 100) + '%'; }));
+
+        wrap.appendChild(sectionTitle('Session'));
+        var stats = document.createElement('div');
+        stats.className = 'giga-qh-stat-grid';
+        stats.innerHTML =
+            '<div class="giga-qh-stat"><span>Experience</span><strong id="giga-stat-exp">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Gold</span><strong id="giga-stat-gold">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Orns</span><strong id="giga-stat-orns">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Session</span><strong id="giga-stat-time">0m</strong></div>';
+        wrap.appendChild(stats);
+        updateStats();
+        var resetStats = document.createElement('button');
+        resetStats.type = 'button';
+        resetStats.className = 'giga-qh-reset';
+        resetStats.textContent = 'Reset Statistics';
+        resetStats.addEventListener('click', function () {
+            window.totalExperience = 0;
+            window.totalGold = 0;
+            window.totalOrns = 0;
+            window.sessionStarted = Date.now();
+            updateStats();
+        });
+        wrap.appendChild(resetStats);
+        return wrap;
+    }
+
+    function formatNumber(v) {
+        v = Number(v) || 0;
+        try { return v.toLocaleString(); } catch (e) { return String(v); }
+    }
+
+    function updateStats() {
+        var expEl = document.getElementById('giga-stat-exp');
+        if (!expEl) return;
+        var gold = document.getElementById('giga-stat-gold');
+        var orns = document.getElementById('giga-stat-orns');
+        var time = document.getElementById('giga-stat-time');
+        if (expEl) expEl.textContent = formatNumber(window.totalExperience);
+        if (gold) gold.textContent = formatNumber(window.totalGold);
+        if (orns) orns.textContent = formatNumber(window.totalOrns);
+        if (time) {
+            var seconds = Math.max(0, Math.floor((Date.now() - (window.sessionStarted || Date.now())) / 1000));
+            var hours = Math.floor(seconds / 3600);
+            var minutes = Math.floor((seconds % 3600) / 60);
+            time.textContent = hours > 0 ? hours + 'h ' + minutes + 'm' : minutes + 'm';
+        }
+    }
+
+    function renderTab() {
+        if (!bodyEl) return;
+        bodyEl.replaceChildren();
+        var content;
+        if (currentTab === 'teleport') content = buildTeleportTab();
+        else if (currentTab === 'automation') content = buildAutomationTab();
+        else if (currentTab === 'filters') content = buildFiltersTab();
+        else content = buildHacksTab();
+        bodyEl.appendChild(content);
+        if (tabsEl) {
+            Array.prototype.forEach.call(tabsEl.children, function (btn) {
+                btn.classList.toggle('active', btn._tab === currentTab);
+            });
+        }
+        if (currentTab === 'filters') updateStats();
     }
 
     function buildUI() {
         injectStyles();
-
         var outer = document.createElement('div');
         outer.className = 'itembag-outer inventory giga-qh-outer';
         outer.id = 'giga-quickhacks-overlay';
@@ -524,25 +1050,34 @@
         h2.textContent = 'Quick Hacks';
         var closeBtn = document.createElement('div');
         closeBtn.className = 'giga-qh-close';
-        closeBtn.textContent = '✕';
-        closeBtn.addEventListener('click', function () {
-            window.gigaQuickhacksOpen = false;
-        });
+        closeBtn.textContent = '\u2715';
+        closeBtn.addEventListener('click', function () { window.gigaQuickhacksOpen = false; });
         heading.appendChild(h2);
         heading.appendChild(closeBtn);
 
-        var body = document.createElement('div');
-        body.className = 'itembag-inner-inner giga-qh-body';
-        body.appendChild(buildCitySection());
-        body.appendChild(buildHacksSection());
-        body.appendChild(buildAutomationSection());
+        tabsEl = document.createElement('div');
+        tabsEl.className = 'giga-qh-tabs';
+        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['filters', 'Filters']].forEach(function (entry) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'giga-qh-tab';
+            btn.textContent = entry[1];
+            btn._tab = entry[0];
+            btn.addEventListener('click', function () {
+                currentTab = entry[0];
+                renderTab();
+            });
+            tabsEl.appendChild(btn);
+        });
+
+        bodyEl = document.createElement('div');
+        bodyEl.className = 'itembag-inner-inner giga-qh-body';
 
         inner.appendChild(heading);
-        inner.appendChild(body);
+        inner.appendChild(tabsEl);
+        inner.appendChild(bodyEl);
         outer.appendChild(inner);
 
-        // Click outside the inner panel closes the menu, same convention as
-        // the game's other full-screen overlays.
         outer.addEventListener('click', function (evt) {
             if (evt.target === outer) window.gigaQuickhacksOpen = false;
         });
@@ -558,23 +1093,24 @@
             document.body.appendChild(rootEl);
         }
         rootEl.style.display = 'flex';
+        renderTab();
+        if (statsTimer) clearInterval(statsTimer);
+        statsTimer = setInterval(function () {
+            if (window.gigaQuickhacksOpen) updateStats();
+        }, 1000);
     }
 
     function closeMenu() {
         if (rootEl) rootEl.style.display = 'none';
+        if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
     }
 
-    /* ======================================================================
-     * 7. Open/close watcher for window.gigaQuickhacksOpen
-     * ==================================================================== */
     (function setupWatcher() {
         var internal = !!window.gigaQuickhacksOpen;
-
         function applyState(value) {
             internal = !!value;
             if (internal) openMenu(); else closeMenu();
         }
-
         try {
             Object.defineProperty(window, 'gigaQuickhacksOpen', {
                 configurable: true,
@@ -587,22 +1123,23 @@
                 }
             });
         } catch (e) {
-            // Property couldn't be redefined (e.g. non-configurable from another
-            // script) — fall back to polling so the menu still works.
             setInterval(function () {
                 if (!!window.gigaQuickhacksOpen !== internal) applyState(window.gigaQuickhacksOpen);
             }, 200);
         }
-
         if (internal) applyState(true);
     })();
 
     window.openGigaQuickHacks = function () { window.gigaQuickhacksOpen = true; };
     window.closeGigaQuickHacks = function () { window.gigaQuickhacksOpen = false; };
 
-    // Resume automation loops across a page refresh / script re-init if the
-    // toggles were already on (e.g. restored from a saved profile).
-    if (window.autoGather) repeatGather();
-    if (window.autoArena) repeatArena();
-    if (window.activateAutoBattle) repeatBattle();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            ensureFab();
+            syncAllLoops();
+        });
+    } else {
+        ensureFab();
+        syncAllLoops();
+    }
 })();
