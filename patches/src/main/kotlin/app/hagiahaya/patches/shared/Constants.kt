@@ -137,4 +137,18 @@ object Constants {
             )
         )
     )
+
+    val COMPATIBILITY_AETHRIC = Compatibility(
+        name = "Hero of Aethric",
+        packageName = "com.avalon.rpg",
+        apkFileType = ApkFileType.XAPK,
+        // The game icon has a dark fantasy theme, use a deep blue-purple.
+        appIconColor = 0x1A1A2E,
+        targets = listOf(
+            // Version the patch was developed against.
+            AppTarget(
+                version = "4.0.11"
+            )
+        )
+    )
 }
