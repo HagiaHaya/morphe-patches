@@ -1,3 +1,9 @@
+## [1.6.0-dev.8](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.7...v1.6.0-dev.8) (2026-12-19)
+
+### ✨ New Features
+
+* build standalone quick hacks menu ([ce1575b](https://github.com/HagiaHaya/morphe-patches/commit/ce1575bfd3cfeb130926a3116a684cb7c7be3648))
+
 ## [1.6.0-dev.7](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.6...v1.6.0-dev.7) (2026-12-19)
 
 ### 🐛 Bug Fixes
