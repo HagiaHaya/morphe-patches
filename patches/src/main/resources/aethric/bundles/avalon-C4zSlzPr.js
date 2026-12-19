@@ -6559,6 +6559,8 @@ var Ac = Ti((Kc, Ie) => {
                         div.setAttribute('isMob', true);
                         div.setAttribute('data-name', value.name || 'Monster');
                         div.setAttribute('data-level', value.level || '');
+                        //GIGA: Store distance from the player (tiles) so auto-battle can pick the nearest mob
+                        try { if (value.location && j.location) { var gdx = value.location[1] - j.location.x, gdy = value.location[0] - j.location.y; div.setAttribute('data-dist', Math.round(Math.sqrt(gdx * gdx + gdy * gdy))); } } catch (gigaDistErr) {}
                         const img = document.createElement('img');
                         img.src = value.sprite;
                         const text = document.createElement('div');
