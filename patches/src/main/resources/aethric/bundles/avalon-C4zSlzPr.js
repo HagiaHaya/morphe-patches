@@ -600,10 +600,8 @@ var Ac = Ti((Kc, Ie) => {
         openQuickHeal() {
             te.pushIntent("open_quickheal"), G.play("click"), R.quickhealOpen = !0
         }
-        openGigaQuickHacks() { //GIGA: Implement function to open quick hacks menu
-            window.activateAutoBattle = window.autoBattle;
-            window.autoBattle = false;
-            G.play("click"), R.quickhacksOpen = !0
+        openGigaQuickHacks() { //GIGA: Open standalone Quick Hacks menu
+            G.play("click"), window.openGigaQuickHacks && window.openGigaQuickHacks()
         }
         resetCamera() {
             ne.resetOffset()
@@ -1091,19 +1089,7 @@ var Ac = Ti((Kc, Ie) => {
             ref: "autohealButton"
         }, [h(v, {
             src: "img/playerbar/items.png"
-        }), o("div", Wo, d(e.$t("Items")), 1)], 34), o("div", {
-            class: "playerbar-item"
-        }, [o("div", {
-            ref: "gigaButton",
-            class: ["inner with-bg", {
-                "orna-ui-unavailable": e.autohealing
-            }],
-            onClick: () => e.openGigaQuickHacks()
-        }, [h(v, {
-            src: "img/npcs/wise_man1.png"
-        })]), o("div", {
-            class: "playerbar-item-name"
-        }, "Quick Hacks")]), e.inTower ? (a(), u("div", {
+        }), o("div", Wo, d(e.$t("Items")), 1)], 34), e.inTower ? (a(), u("div", {
             key: 2,
             class: "playerbar-item tower",
             onClick: t[20] || (t[20] = (...b) => e.openTower && e.openTower(...b))
@@ -1207,21 +1193,8 @@ var Ac = Ti((Kc, Ie) => {
             ref: "autohealButton"
         }, [h(v, {
             src: "img/playerbar/items.png"
-        }), o("div", ta, d(e.$t("Items")), 1)], 34), o("div", {
-            class: "playerbar-item"
-        }, [o("div", {
-            ref: "gigaButton",
-            class: ["inner with-bg", {
-                "orna-ui-unavailable": e.autohealing
-            }],
-            onClick: () => e.openGigaQuickHacks()
-        }, [h(v, {
-            src: "img/npcs/wise_man1.png"
-        })]), o("div", {
-            class: "playerbar-item-name"
-        }, "Quick Hacks")]), e.inTower ? (a(), u("div", {
+        }), o("div", ta, d(e.$t("Items")), 1)], 34), e.inTower ? (a(), u("div", {
             key: 2,
-            class: "playerbar-item",
             onClick: t[33] || (t[33] = (...b) => e.openTower && e.openTower(...b))
         }, [h(v, {
             src: "img/icons/tower.png"
@@ -6521,25 +6494,73 @@ var Ac = Ti((Kc, Ie) => {
                 if (t.data.monsters != null && t.data.bosses != null && !window.hideMobs) {
                     let rightBar = document.getElementById('giga-right-bar');
                     if (rightBar != null) rightBar.replaceChildren();
+                    const topLeft = document.getElementsByClassName('playerbar-top-left')[0];
+                    const level = window.currentUser ? window.currentUser.level : null;
                     [...Object.keys(t.data.monsters), ...Object.keys(t.data.bosses)].forEach(key => {
                         const value = t.data.monsters[key] ? t.data.monsters[key] : t.data.bosses[key];
                         const timeNow = Date.now();
                         let ignore = false;
-                        window.battleToIgnore.forEach((mob, index) => {
+                        (window.battleToIgnore || []).forEach((mob, index) => {
                             if (mob.uuid == key && window.autoExit) {
                                 if (timeNow - mob.timestamp > 3600000) window.battleToIgnore.splice(index, 1);
                                 else ignore = true;
                             }
                         });
-                        if (ignore || rightBar == null) return;
+                        const forceSkip = (window.blackMobList || []).includes(value.name);
+                        const forceAdd = (window.codexMobList || []).includes(value.name);
+                        if (forceSkip) return;
+                        if (forceAdd) {
+                            window.shouldPartyBattle = true;
+                            window.partyBattleMob = key;
+                            if (topLeft && document.getElementById(key) == null) {
+                                const codexDiv = document.createElement('div');
+                                codexDiv.classList.add('playerbar-activity');
+                                codexDiv.setAttribute('id', key);
+                                codexDiv.setAttribute('giga', true);
+                                const codexImg = document.createElement('img');
+                                codexImg.src = value.sprite;
+                                const codexText = document.createElement('div');
+                                codexText.innerHTML = `${value.name} lv${value.level}`;
+                                codexText.style.fontWeight = 'bold';
+                                codexText.style.color = 'chartreuse';
+                                codexText.classList.add('playerbar-activity-name');
+                                codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
+                                codexDiv.addEventListener('click', () => {
+                                    const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
+                                    ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].dispatchEvent(window.mouseUpEvent);
+                                });
+                                topLeft.appendChild(codexDiv);
+                            }
+                        }
+                        if ((ignore && !forceAdd) || rightBar == null) return;
+                        if (!forceAdd && (window.mobsToIgnore || []).includes(value.name)) return;
+                        const isMob = (value.battlespec || '').includes("monster");
+                        const isBoss = (value.battlespec || '').includes("boss");
+                        let allowed = false;
+                        if ((isMob && window.onlyQuest != 1) || (isMob && value.is_quest && window.onlyQuest == 1)) allowed = true;
+                        if (isBoss && window.onlyBosses < 2) allowed = true;
+                        if (level != null) {
+                            if (window.minBelow != 0 && value.level < level - parseInt(window.minBelow)) allowed = false;
+                            if (window.maxAbove != 0 && value.level > level + parseInt(window.maxAbove)) allowed = false;
+                        }
+                        if (window.onlyBosses == 3 && isBoss) allowed = true;
+                        if (!isBoss && window.onlyQuest == 3 && value.is_quest) allowed = true;
+                        if (window.onlyBosses == 2 && isBoss) allowed = false;
+                        if (!isBoss && window.onlyQuest == 2 && value.is_quest) allowed = false;
+                        if (!isBoss && window.onlyBosses == 1) allowed = false;
+                        if (value.is_berserk && window.ignoreBerserk) allowed = false;
+                        if (!allowed && !forceAdd) return;
                         const div = document.createElement('div');
                         div.classList.add('playerbar-activity');
                         div.setAttribute('id', key);
                         div.setAttribute('giga', true);
+                        div.setAttribute('isMob', true);
+                        div.setAttribute('data-name', value.name || 'Monster');
+                        div.setAttribute('data-level', value.level || '');
                         const img = document.createElement('img');
                         img.src = value.sprite;
                         const text = document.createElement('div');
-                        text.innerHTML = value.name || 'Monster';
+                        text.innerHTML = `${value.name || 'Monster'} lv${value.level || ''}`;
                         text.style.fontWeight = 'bold';
                         text.style.color = 'red';
                         text.classList.add('playerbar-activity-name');

@@ -30190,10 +30190,8 @@ let dg = class extends ne {
     openQuickHeal() {
         ue.play("click"), Ve.quickhealOpen = !0
     }
-    openGigaQuickHacks() { //GIGA: Implement function to open quick hacks menu
-        window.activateAutoBattle = window.autoBattle;
-        window.autoBattle = false;
-        ue.play("click"), Ve.quickhacksOpen = !0
+    openGigaQuickHacks() { //GIGA: Open standalone Quick Hacks menu
+        ue.play("click"), window.openGigaQuickHacks && window.openGigaQuickHacks()
     }
     openTower() {
         Ve.towerStatusOpen = !0
@@ -30363,11 +30361,6 @@ function oMe(e, t, s, i, r, l) {
     }, [c(p, {
         src: "img/icons/story.png"
     }), n("div", nMe, a(e.$t("Quests")), 1)]), n("div", {
-        class: "playerbar-item",
-        onClick: () => e.openGigaQuickHacks && e.openGigaQuickHacks()
-    }, [c(p, {
-        src: "img/npcs/wise_man1.png"
-    }), n("div", {class: "playerbar-item-name"}, "Quick Hacks")]), n("div", {
         class: M(["playerbar-item items", {
             "orna-ui-unavailable": e.autohealing
         }]),
@@ -41783,12 +41776,7 @@ function OXe(e, t, s, i, r, l) {
     })) : h("", !0), e.viewState.quickhealOpen ? (o(), I(y, {
         key: 1,
         onOnClick: t[4] || (t[4] = S => e.viewState.quickhealOpen = !1)
-    })) : h("", !0), e.viewState.quickhacksOpen ? (o(), d("div", {
-        class: "itembag-outer inventory"
-    }, [n("div", {class: "placeholder"}, "Quick Hacks - Coming Soon"), n("div", {
-        class: "button",
-        onClick: () => e.viewState.quickhacksOpen = !1
-    }, "Close")])) : h("", !0), c(B, {
+    })) : h("", !0), h("", !0), c(B, {
         name: "quick-fade"
     }, {
         default: f(() => [e.itemSelectMenuOpen ? (o(), d("div", yXe, [c(w, {
