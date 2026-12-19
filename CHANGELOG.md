@@ -1,3 +1,9 @@
+## [1.6.0-dev.12](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.11...v1.6.0-dev.12) (2026-12-19)
+
+### ✨ New Features
+
+* **Aethric:** Auto Battle targets the nearest mob, with a distance cap ([f4d2e2e](https://github.com/HagiaHaya/morphe-patches/commit/f4d2e2ead7569df2d73f5b95a060ff306a30a5eb))
+
 ## [1.6.0-dev.11](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.10...v1.6.0-dev.11) (2026-12-19)
 
 ### 🐛 Bug Fixes
