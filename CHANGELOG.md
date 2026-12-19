@@ -1,3 +1,11 @@
+## [1.6.0-dev.9](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.8...v1.6.0-dev.9) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle never starts a fight ([b3f1cf2](https://github.com/HagiaHaya/morphe-patches/commit/b3f1cf20007b584a7ba7d4aacc9b0237c7c381bc))
+* **Aethric:** Auto Heal never finds its HUD component ([9823dd3](https://github.com/HagiaHaya/morphe-patches/commit/9823dd32b310e0aa8f672e25efbc76f52619a6d8))
+* **Aethric:** Teleport and Auto Walk never find the game scene ([85a7a92](https://github.com/HagiaHaya/morphe-patches/commit/85a7a92fcd747cae5912a39b54903141f1b5a44c))
+
 ## [1.6.0-dev.8](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.7...v1.6.0-dev.8) (2026-12-19)
 
 ### ✨ New Features
