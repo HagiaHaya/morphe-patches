@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-19T22:00:33",
-  "description": "## [1.6.0-dev.10](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.9...v1.6.0-dev.10) (2026-12-19)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Battle never travels to the tapped mob ([c96766c](https://github.com/HagiaHaya/morphe-patches/commit/c96766c3ee5954e6a9acb9951b16ec10d235f4d5))\n* **Aethric:** Auto Continue doesn't dismiss the battle result screen ([cb125fb](https://github.com/HagiaHaya/morphe-patches/commit/cb125fb7f37b1e2506ef1f9807928368989b9c3e))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.10/patches-1.6.0-dev.10.mpp",
+  "created_at": "2026-12-19T22:30:39",
+  "description": "## [1.6.0-dev.11](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.10...v1.6.0-dev.11) (2026-12-19)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Battle engages mobs directly instead of tapping markers ([61352b6](https://github.com/HagiaHaya/morphe-patches/commit/61352b690ea59ffbc73f99de9e6636f3155753dd))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.11/patches-1.6.0-dev.11.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.10"
+  "version": "1.6.0-dev.11"
 }
