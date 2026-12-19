@@ -47,6 +47,7 @@
     ensureGlobal('partyBattleMob', null);
     ensureGlobal('autoBattleMinHpPercent', 20);
     ensureGlobal('autoBattleMinManaPercent', 0);
+    ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('lastAttackBattleInstance', 0);
@@ -303,6 +304,21 @@
             if (window.partyBattleType == 2) return null;
         }
         if (window.partyBattleType == 2) return null;
+        // Prefer the nearest mob by stored tile distance; honor an optional max-distance cap.
+        // Falls back to a random mob when distance data is unavailable.
+        var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
+        var nearest = null, nearestDist = Infinity, haveDist = false;
+        for (var k = 0; k < mobs.length; k++) {
+            var d = parseFloat(mobs[k].getAttribute('data-dist'));
+            if (isNaN(d)) continue;
+            haveDist = true;
+            if (maxDist > 0 && d > maxDist) continue;
+            if (d < nearestDist) { nearestDist = d; nearest = mobs[k]; }
+        }
+        if (nearest) return nearest;
+        // No mob within range (or no distance data). If a max distance is set and we had
+        // distances, skip this tick rather than fighting a far-away mob.
+        if (haveDist && maxDist > 0) return null;
         return mobs[randomIntFromInterval(0, mobs.length - 1)];
     }
 
@@ -854,6 +870,9 @@
         wrap.appendChild(makeStepper('Minimum Mana', 'Stop starting fights below this mana', function () {
             return window.autoBattleMinManaPercent;
         }, function (v) { window.autoBattleMinManaPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeStepper('Max Distance', 'Only fight mobs within this many tiles (0 = anywhere, nearest first)', function () {
+            return window.autoBattleMaxDistance;
+        }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();
