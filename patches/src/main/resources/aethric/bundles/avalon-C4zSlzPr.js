@@ -996,6 +996,7 @@ var Ac = Ti((Kc, Ie) => {
                 left: "unset",
                 right: "0.5rem",
                 opacity: 0,
+                "pointer-events": "none",
                 "text-align": "right",
                 "max-width": "40vw"
             }
