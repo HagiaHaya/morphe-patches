@@ -41590,7 +41590,11 @@ let JKe = 0,
                         this.showMessage(this.$i18n.t("Used:") + " " + r)
                     } else this.showError(this.$i18n.t("There is no need to heal"));
                     this.user.current_hp = s.data.current_hp, this.user.current_mana = s.data.current_mana, this.loading = !1, t && t()
-                }
+                } else this.loading = !1
+            }).catch(error => {
+                // A failed refill must not leave the bag or Auto Battle waiting forever.
+                this.loading = !1;
+                console.warn('[GigaQuickHacks] autoHeal error:', error)
             })
         }
     };

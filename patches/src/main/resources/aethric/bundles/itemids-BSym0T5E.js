@@ -100,50 +100,10 @@ function randomIntFromInterval(min, max) {
 	return Math.floor(Math.random() * (max - min + 1) + min)
 }
 
-window.saveProfile = function saveProfile() {
-	localStorage.setItem('gigaConfig', JSON.stringify({
-		alwaysTeleport: window.alwaysTeleport,
-		removeInteraction: window.removeInteraction,
-		removeAnimations: window.removeAnimations,
-		removeTurul: window.removeTurul,
-		removeFishing: window.removeFishing,
-		removeRenderingRange: window.removeRenderingRange,
-		citiesRangeAndSpeed: window.citiesRangeAndSpeed,
-		autoExit: window.autoExit,
-		runOutOfMana: window.runOutOfMana,
-		maxAbove: window.maxAbove,
-		minBelow: window.minBelow,
-		showImmuneMobs: window.showImmuneMobs,
-		ignoreBerserk: window.ignoreBerserk,
-		onlyQuest: window.onlyQuest,
-		onlyBosses: window.onlyBosses,
-		alwaysAllowFlee: window.alwaysAllowFlee
-	}));
-};
-
-window.loadProfile = function loadProfile() {
-	let config = localStorage.getItem('gigaConfig');
-	if (config != null) {
-		config = JSON.parse(config)
-		window.alwaysTeleport = config.alwaysTeleport
-		window.removeInteraction = config.removeInteraction
-		window.removeAnimations = config.removeAnimations
-		window.removeTurul = config.removeTurul
-		window.removeFishing = config.removeFishing
-		window.removeRenderingRange = config.removeRenderingRange
-		window.citiesRangeAndSpeed = config.citiesRangeAndSpeed
-		window.autoExit = config.autoExit
-		window.runOutOfMana = config.runOutOfMana
-		window.maxAbove = config.maxAbove
-		window.minBelow = config.minBelow
-		window.showImmuneMobs = config.showImmuneMobs
-		window.ignoreBerserk = config.ignoreBerserk
-		window.onlyQuest = config.onlyQuest
-		window.onlyBosses = config.onlyBosses
-		window.alwaysAllowFlee = config.alwaysAllowFlee
-	}
-};
+// Reapply the injected profile after the defaults above. Do not replace its
+// save/load functions with a second schema that drops Auto Battle settings.
 window.loadProfile();
+window.mobsToIgnore = window.showImmuneMobs ? [] : window.immuneMobs;
 
 window.purchaseCart = function purchaseCart() {
 	var curPurchase = window.purchaseList.pop(0);

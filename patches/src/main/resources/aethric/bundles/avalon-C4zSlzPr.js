@@ -5464,14 +5464,40 @@ var Ac = Ti((Kc, Ie) => {
                 this.sprite.src = s
             })
         }
+        //GIGA: The monster panel lists each objective, including completed guild quests
+        // that are absent from story hints. The map caption is output, not quest state.
+        needsQuestKill() {
+            if (!this.entity.is_quest) return false;
+            const quests = this.entity.quests;
+            const counts = [];
+            for (const label of Array.isArray(quests) ? quests : [quests]) {
+                if (typeof label !== "string") continue;
+                for (const [, done, total] of label.matchAll(/\(\s*(\d+)\s*\/\s*(\d+)\s*\)/g)) {
+                    if (Number(total) > 0) counts.push({ done: Number(done), required: Number(total) })
+                }
+            }
+            if (counts.length) return counts.some(({ done, required }) => {
+                if (done >= required) return false;
+                // A last-kill event precedes the next map snapshot. Its goal alone
+                // cannot identify the quest if two objectives have the same goal.
+                if (done + 1 !== required || !this.gigaCompleted?.has(required)) return true;
+                return counts.filter(count => count.required === required).length > 1
+            });
+            // No readable counts: prefer any open matching hint, then the server flag.
+            let completed = !!this.gigaCompleted;
+            for (const hint of W.metaHints ?? []) {
+                const meta = hint?.req_meta_hint;
+                if (hint?.req_key !== "monsters" || meta?.cls_key !== "monsters" || meta.amount?.thing != this.entity.type_id) continue;
+                if (!xi(meta.amount)) return true;
+                completed = true
+            }
+            return !completed
+        }
         setCaption() {
             let t = "";
             if (this.entity.has_active_quests) t = "?";
             else if (this.entity.has_new_quests) t = "!";
-            else if (this.entity.is_quest) {
-                const s = W.metaHints ?? [];
-                window.DEBUG && W.metaHints == null && console.warn("no metahints in the storystore"), t = s.find(r => r.req_key == "monsters" && r.req_meta_hint && r.req_meta_hint.cls_key == "monsters" && r.req_meta_hint.amount.thing == this.entity.type_id && xi(r.req_meta_hint.amount)) != null ? "" : "!"
-            }
+            else if (this.needsQuestKill()) t = "!";
             this.caption ? this.caption.innerText = t : console.warn(`caption element, is null. cant set caption: '${t}'`)
         }
         setIcon(t) {
@@ -5503,7 +5529,13 @@ var Ac = Ti((Kc, Ie) => {
             t.location_hash != this.entity.location_hash && (this.location = {
                 x: t.location[1],
                 y: t.location[0]
-            }, this.setPath([this.location])), t.sprite != this.entity.sprite && this.setSprite(t.sprite), this.entity = t
+            }, this.setPath([this.location])), t.sprite != this.entity.sprite && this.setSprite(t.sprite);
+            const refreshQuest = this.entity.is_quest || t.is_quest;
+            this.entity = t;
+            if (refreshQuest) {
+                this.gigaCompleted = null;
+                if (this.caption) this.setCaption()
+            }
         }
         unrender() {
             this.clearSpeech(), this.hasRendered = !1, this.element != null && this.config.element.removeChild(this.element)
@@ -5531,16 +5563,15 @@ var Ac = Ti((Kc, Ie) => {
             }, 3e3), this.onPartyBattle = this.onPartyBattle.bind(this), this.onRefreshMonsterQuestStatus = this.onRefreshMonsterQuestStatus.bind(this), ce.on(fs, this.onPartyBattle), ce.on(gs, this.onRefreshMonsterQuestStatus)
         }
         onRefreshMonsterQuestStatus(t) {
-            const {
-                amount: s
-            } = t, {
-                thing: i,
-                num_required: n,
-                num_acquired: r
-            } = s, l = r >= n ? "" : "!";
-            Object.values(this.nodes).filter(c => c.entity.type_id == i).forEach(c => {
-                c.caption != null && (c.caption.innerText = l)
-            })
+            const { amount } = t;
+            for (const node of Object.values(this.nodes)) {
+                if (!node.entity.is_quest || node.entity.type_id != amount.thing) continue;
+                if (xi(amount)) {
+                    node.gigaCompleted ??= new Set();
+                    node.gigaCompleted.add(Number(amount.num_required))
+                }
+                if (node.caption) node.setCaption()
+            }
         }
         cullWalkAndAgress() {
             const t = Object.values(this.nodes),
@@ -5932,16 +5963,13 @@ var Ac = Ti((Kc, Ie) => {
                     const gn = gigaNode(id);
                     if (!gn || !gn.entity.battlespec) { fail && fail(); return }
                     // Same request as the Battle button (an ambush makes the server send a whole pack)
-                    gigaSelf.populate(() => Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid }, () => { setTimeout(() => { x.monster = null }, 500), St.battleLoading = !1, ok && ok() }, () => { St.battleLoading = !1, fail && fail() }))
+                    gigaSelf.populate(() => {
+                        // The refresh may be the first snapshot reflecting the last kill.
+                        if (window.autoBattleQuestOnly && !gigaNode(id)?.needsQuestKill()) return;
+                        Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid }, () => { setTimeout(() => { x.monster = null }, 500), St.battleLoading = !1, ok && ok() }, () => { St.battleLoading = !1, fail && fail() })
+                    })
                 },
-                // A mob a quest still needs: the "!" over it. Same rule as the marker caption: the
-                // server marks quest mobs, and a finished quest hint for that monster clears it.
-                questNeeds: id => {
-                    const gn = gigaNode(id);
-                    if (!gn || !gn.entity.is_quest) return !1;
-                    if (gn.caption) return gn.caption.innerText == "!";
-                    return !(W.metaHints ?? []).some(gh => gh && gh.req_key == "monsters" && gh.req_meta_hint && gh.req_meta_hint.cls_key == "monsters" && gh.req_meta_hint.amount.thing == gn.entity.type_id && xi(gh.req_meta_hint.amount))
-                },
+                questNeeds: id => !!gigaNode(id)?.needsQuestKill(),
                 chests: () => {
                     const gc = gigaSelf.populations && gigaSelf.populations.chests;
                     return gc ? Object.entries(gc.nodes).filter(([, gn]) => !gn.removed && !gn.animating && gn.location).map(([gid, gn]) => ({ id: gid, x: gn.location.x, y: gn.location.y })) : []
@@ -6559,92 +6587,99 @@ var Ac = Ti((Kc, Ie) => {
                         document.getElementsByClassName('playerbar-top-left')[0].appendChild(div);
                     }
                 });
-                //GIGA: Add monsters to right side
-                if (t.data.monsters != null && t.data.bosses != null && !window.hideMobs) {
-                    let rightBar = document.getElementById('giga-right-bar');
-                    if (rightBar != null) rightBar.replaceChildren();
-                    const topLeft = document.getElementsByClassName('playerbar-top-left')[0];
-                    const level = window.currentUser ? window.currentUser.level : null;
-                    [...Object.keys(t.data.monsters), ...Object.keys(t.data.bosses)].forEach(key => {
-                        const value = t.data.monsters[key] ? t.data.monsters[key] : t.data.bosses[key];
-                        const timeNow = Date.now();
-                        let ignore = false;
-                        (window.battleToIgnore || []).forEach((mob, index) => {
-                            if (mob.uuid == key && window.autoExit) {
-                                if (timeNow - mob.timestamp > 3600000) window.battleToIgnore.splice(index, 1);
-                                else ignore = true;
-                            }
-                        });
-                        const forceSkip = (window.blackMobList || []).includes(value.name);
-                        const forceAdd = (window.codexMobList || []).includes(value.name);
-                        if (forceSkip) return;
-                        if (forceAdd) {
-                            window.shouldPartyBattle = true;
-                            window.partyBattleMob = key;
-                            if (topLeft && document.getElementById(key) == null) {
-                                const codexDiv = document.createElement('div');
-                                codexDiv.classList.add('playerbar-activity');
-                                codexDiv.setAttribute('id', key);
-                                codexDiv.setAttribute('giga', true);
-                                const codexImg = document.createElement('img');
-                                codexImg.src = value.sprite;
-                                const codexText = document.createElement('div');
-                                codexText.innerHTML = `${value.name} lv${value.level}`;
-                                codexText.style.fontWeight = 'bold';
-                                codexText.style.color = 'chartreuse';
-                                codexText.classList.add('playerbar-activity-name');
-                                codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
-                                codexDiv.addEventListener('click', () => {
-                                    //GIGA: Fight the codex mob (the server still wants the hero next to it)
-                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
-                                });
-                                topLeft.appendChild(codexDiv);
-                            }
-                        }
-                        if ((ignore && !forceAdd) || rightBar == null) return;
-                        if (!forceAdd && (window.mobsToIgnore || []).includes(value.name)) return;
-                        const isMob = (value.battlespec || '').includes("monster");
-                        const isBoss = (value.battlespec || '').includes("boss");
-                        let allowed = false;
-                        if ((isMob && window.onlyQuest != 1) || (isMob && value.is_quest && window.onlyQuest == 1)) allowed = true;
-                        if (isBoss && window.onlyBosses < 2) allowed = true;
-                        if (level != null) {
-                            if (window.minBelow != 0 && value.level < level - parseInt(window.minBelow)) allowed = false;
-                            if (window.maxAbove != 0 && value.level > level + parseInt(window.maxAbove)) allowed = false;
-                        }
-                        if (window.onlyBosses == 3 && isBoss) allowed = true;
-                        if (!isBoss && window.onlyQuest == 3 && value.is_quest) allowed = true;
-                        if (window.onlyBosses == 2 && isBoss) allowed = false;
-                        if (!isBoss && window.onlyQuest == 2 && value.is_quest) allowed = false;
-                        if (!isBoss && window.onlyBosses == 1) allowed = false;
-                        if (value.is_berserk && window.ignoreBerserk) allowed = false;
-                        if (!allowed && !forceAdd) return;
-                        const div = document.createElement('div');
-                        div.classList.add('playerbar-activity');
-                        div.setAttribute('id', key);
-                        div.setAttribute('giga', true);
-                        div.setAttribute('isMob', true);
-                        div.setAttribute('data-name', value.name || 'Monster');
-                        div.setAttribute('data-level', value.level || '');
-                        //GIGA: Store distance from the player (tiles) so auto-battle can pick the nearest mob
-                        try { if (value.location && j.location) { var gdx = value.location[1] - j.location.x, gdy = value.location[0] - j.location.y; div.setAttribute('data-dist', Math.round(Math.sqrt(gdx * gdx + gdy * gdy))); } } catch (gigaDistErr) {}
-                        const img = document.createElement('img');
-                        img.src = value.sprite;
-                        const text = document.createElement('div');
-                        text.innerHTML = `${value.name || 'Monster'} lv${value.level || ''}`;
-                        text.style.fontWeight = 'bold';
-                        text.style.color = 'red';
-                        text.classList.add('playerbar-activity-name');
-                        div.appendChild(img); div.appendChild(text);
-                        div.addEventListener('click', () => {
-                            //GIGA: Fight the mob (the server still wants the hero next to it; Auto Battle walks there first)
-                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
-                        });
-                        rightBar.appendChild(div);
-                    });
-                }
+                this.refreshMobBar();
                 e == null || e()
             })
+        }
+        //GIGA: Apply changed filters to the current map without moving or querying the server.
+        refreshMobBar() {
+            const rightBar = document.getElementById('giga-right-bar');
+            if (rightBar) rightBar.replaceChildren();
+            if (window.hideMobs || !this.populations) return;
+            const { monsters, bosses } = this.populations;
+            if (!monsters || !bosses) return;
+            const topLeft = document.getElementsByClassName('playerbar-top-left')[0];
+            const level = window.currentUser ? window.currentUser.level : null;
+            for (const population of [monsters, bosses]) {
+                Object.entries(population.nodes).forEach(([key, node]) => {
+                    if (node.removed) return;
+                    const value = node.entity;
+                    const timeNow = Date.now();
+                    let ignore = false;
+                    (window.battleToIgnore || []).forEach((mob, index) => {
+                        if (mob.uuid == key && window.autoExit) {
+                            if (timeNow - mob.timestamp > 3600000) window.battleToIgnore.splice(index, 1);
+                            else ignore = true;
+                        }
+                    });
+                    const forceSkip = (window.blackMobList || []).includes(value.name);
+                    const forceAdd = (window.codexMobList || []).includes(value.name);
+                    if (forceSkip) return;
+                    if (forceAdd) {
+                        window.shouldPartyBattle = true;
+                        window.partyBattleMob = key;
+                        if (topLeft && document.getElementById(key) == null) {
+                            const codexDiv = document.createElement('div');
+                            codexDiv.classList.add('playerbar-activity');
+                            codexDiv.setAttribute('id', key);
+                            codexDiv.setAttribute('giga', true);
+                            const codexImg = document.createElement('img');
+                            codexImg.src = value.sprite;
+                            const codexText = document.createElement('div');
+                            codexText.innerHTML = `${value.name} lv${value.level}`;
+                            codexText.style.fontWeight = 'bold';
+                            codexText.style.color = 'chartreuse';
+                            codexText.classList.add('playerbar-activity-name');
+                            codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
+                            codexDiv.addEventListener('click', () => {
+                                //GIGA: Fight the codex mob (the server still wants the hero next to it)
+                                if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
+                            });
+                            topLeft.appendChild(codexDiv);
+                        }
+                    }
+                    if ((ignore && !forceAdd) || rightBar == null) return;
+                    if (!forceAdd && (window.mobsToIgnore || []).includes(value.name)) return;
+                    const isMob = (value.battlespec || '').includes("monster");
+                    const isBoss = (value.battlespec || '').includes("boss");
+                    let allowed = false;
+                    if ((isMob && window.onlyQuest != 1) || (isMob && value.is_quest && window.onlyQuest == 1)) allowed = true;
+                    if (isBoss && window.onlyBosses < 2) allowed = true;
+                    if (level != null) {
+                        if (window.minBelow != 0 && value.level < level - parseInt(window.minBelow)) allowed = false;
+                        if (window.maxAbove != 0 && value.level > level + parseInt(window.maxAbove)) allowed = false;
+                    }
+                    if (window.onlyBosses == 3 && isBoss) allowed = true;
+                    if (!isBoss && window.onlyQuest == 3 && value.is_quest) allowed = true;
+                    if (window.onlyBosses == 2 && isBoss) allowed = false;
+                    if (!isBoss && window.onlyQuest == 2 && value.is_quest) allowed = false;
+                    if (!isBoss && window.onlyBosses == 1) allowed = false;
+                    if (value.is_berserk && window.ignoreBerserk) allowed = false;
+                    if (!allowed && !forceAdd) return;
+                    const div = document.createElement('div');
+                    div.classList.add('playerbar-activity');
+                    div.setAttribute('id', key);
+                    div.setAttribute('giga', true);
+                    div.setAttribute('isMob', true);
+                    div.setAttribute('data-name', value.name || 'Monster');
+                    div.setAttribute('data-level', value.level || '');
+                    //GIGA: Store distance from the player (tiles) so auto-battle can pick the nearest mob
+                    try { if (value.location && j.location) { var gdx = value.location[1] - j.location.x, gdy = value.location[0] - j.location.y; div.setAttribute('data-dist', Math.round(Math.sqrt(gdx * gdx + gdy * gdy))); } } catch (gigaDistErr) {}
+                    const img = document.createElement('img');
+                    img.src = value.sprite;
+                    const text = document.createElement('div');
+                    text.innerHTML = `${value.name || 'Monster'} lv${value.level || ''}`;
+                    text.style.fontWeight = 'bold';
+                    text.style.color = 'red';
+                    text.classList.add('playerbar-activity-name');
+                    div.appendChild(img); div.appendChild(text);
+                    div.addEventListener('click', () => {
+                        //GIGA: Fight the mob (the server still wants the hero next to it; Auto Battle walks there first)
+                        if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
+                    });
+                    rightBar.appendChild(div);
+                });
+            }
         }
         getPixelPosFromTouch(e) {
             let t = e;

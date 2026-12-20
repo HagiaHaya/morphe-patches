@@ -206,6 +206,7 @@ window.saveProfile = function() {
         onlyBosses: window.onlyBosses,
         autoBattleMinHpPercent: window.autoBattleMinHpPercent,
         autoBattleMinManaPercent: window.autoBattleMinManaPercent,
+        inBattlePotions: window.inBattlePotions,
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
         alwaysAllowFlee: window.alwaysAllowFlee
@@ -233,6 +234,7 @@ window.loadProfile = function() {
         window.onlyBosses = config.onlyBosses;
         if (config.autoBattleMinHpPercent != null) window.autoBattleMinHpPercent = config.autoBattleMinHpPercent;
         if (config.autoBattleMinManaPercent != null) window.autoBattleMinManaPercent = config.autoBattleMinManaPercent;
+        if (config.inBattlePotions != null) window.inBattlePotions = config.inBattlePotions;
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         window.alwaysAllowFlee = config.alwaysAllowFlee;

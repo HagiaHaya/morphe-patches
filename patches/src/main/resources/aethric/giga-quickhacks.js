@@ -46,6 +46,7 @@
     ensureGlobal('partyBattleMob', null);
     ensureGlobal('autoBattleMinHpPercent', 20);
     ensureGlobal('autoBattleMinManaPercent', 0);
+    ensureGlobal('inBattlePotions', false);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('lastWalk', Date.now());
@@ -290,16 +291,14 @@
         return null;
     }
 
-    function healthManaOk() {
+    function liveHero() {
         // The map's own hero object is updated after every fight; currentUser is the session copy.
         var api = window.gigaSceneApi;
-        var u = (api && typeof api.hero === 'function' && api.hero()) || window.currentUser;
-        if (!u || !u.hp || !u.mana) return true;
-        var hp = (u.current_hp / u.hp) * 100;
-        var mana = (u.current_mana / u.mana) * 100;
-        var minHp = typeof window.autoBattleMinHpPercent === 'number' ? window.autoBattleMinHpPercent : 20;
-        var minMana = typeof window.autoBattleMinManaPercent === 'number' ? window.autoBattleMinManaPercent : 0;
-        return hp >= minHp && mana >= minMana;
+        return (api && typeof api.hero === 'function' && api.hero()) || window.currentUser;
+    }
+
+    function belowMinimum(u, hp, mana) {
+        return u && (u.current_hp * 100 < u.hp * hp || u.current_mana * 100 < u.mana * mana);
     }
 
     // accept(id) optionally limits which mobs may be picked (Quest Kills Only).
@@ -358,6 +357,7 @@
     var walkTimer = null;
     var battleReadyAt = 0;
     var lastHealAt = 0;
+    var emptyBagNotified = false;
 
     /* ---- Walking to a map target (shared by Auto Gather and Auto Battle) - */
     // The server only lets the hero fight a mob or open a chest right next to it, judged from
@@ -524,20 +524,19 @@
 
     /* ---- Auto Heal ------------------------------------------------------ */
     function performAutoHeal() {
-        if (Date.now() - lastHealAt < 2500) return;
-        var u = window.currentUser;
-        if (!u || !u.hp || !u.mana || window.inBattle) return;
-        if (u.current_hp >= u.hp * 0.9 && u.current_mana >= u.mana * 0.9) return;
-        var proxy = findVueComponentWithMethod('autoHeal');
-        if (!proxy) return;
-        var items = null;
-        try { items = proxy.useableHealItems; } catch (e) { items = null; }
+        if (window.inBattle || Date.now() - lastHealAt < 2500) return;
+        if (!belowMinimum(liveHero(), 90, 90)) return;
+        var proxy = window.gigaPlayer || findVueComponentWithMethod('autoHeal');
+        if (!proxy || proxy.loading || typeof proxy.autoHeal !== 'function') return;
+        var items = proxy.useableHealItems;
         if (!items || !items.length) {
-            notify('No healing items left');
+            if (!emptyBagNotified) notify('No healing items left');
+            emptyBagNotified = true;
             return;
         }
+        emptyBagNotified = false;
         lastHealAt = Date.now();
-        try { proxy.autoHeal(); } catch (e) { console.warn('[GigaQuickHacks] autoHeal error:', e); }
+        proxy.autoHeal();
     }
 
     function autoHealTick() {
@@ -646,7 +645,10 @@
     function noteQuestMobs(found) {
         if (!window.autoBattleQuestOnly) { questDoneNotified = false; return; }
         if (found) { questDoneNotified = false; return; }
-        if (!questDoneNotified) { questDoneNotified = true; notify('No quest mobs nearby'); }
+        if (questDoneNotified) return;
+        questDoneNotified = true;
+        if (window.onlyBosses == 1) notify('No quest bosses nearby. Check Filters > Bosses.');
+        else notify('No quest mobs nearby');
     }
 
     function doStartBattle() {
@@ -656,7 +658,8 @@
         var now = Date.now();
         if (now < battleReadyAt) return;
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
-        if (!healthManaOk()) return;
+        if (window.gigaPlayer && window.gigaPlayer.loading) return;
+        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
         var target = pickMobElement(questFilter(api));
         noteQuestMobs(!!target);
         if (!target) { walkTarget = null; return; }
@@ -680,9 +683,49 @@
         });
     }
 
+    // The battle inventory uses localized names. Only match the game's standard potion icons.
+    function choosePotion(items, kind, missing) {
+        var enough = null, largest = null;
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var icon = /(?:^|\/)(?:small|large|greater|super|x)_(health|mana)_potion\.png(?:[?#].*)?$/i.exec(item.icon);
+            if (!icon || icon[1].toLowerCase() !== kind || !item.id || !(item.count > 0)) continue;
+            var power = Number(item.power);
+            if (!Number.isFinite(power) || power <= 0) continue;
+            if (power >= missing && (!enough || power < enough.power)) enough = item;
+            if (!largest || power > largest.power) largest = item;
+        }
+        return enough || largest;
+    }
+
+    var lastPotionBattle = null, lastPotionState = null;
+
+    function tryBattlePotion(view) {
+        var battle = view.battle;
+        if (!battle || !view.user || battle.turn !== view.user.uuid || !battle.itemsEnabled ||
+            !view.target || !view.hasUseables || typeof view.queueItem !== 'function') return false;
+        // Actors are replaced after each result. Read the current hero, never the map copy.
+        var actor = view.actor;
+        if (!actor || !(actor.hp > 0)) return false;
+        var hpLow = actor.hp * 100 < actor.total_hp * window.autoBattleMinHpPercent;
+        var manaLow = actor.has_mana && actor.mana * 100 < actor.total_mana * window.autoBattleMinManaPercent;
+        if (!hpLow && !manaLow) return false;
+        var items = view.availableItems;
+        var potion = hpLow && choosePotion(items, 'health', actor.total_hp - actor.hp);
+        if (!potion && manaLow) potion = choosePotion(items, 'mana', actor.total_mana - actor.mana);
+        if (!potion) return false;
+        view.queueItem(potion);
+        lastPotionBattle = battle.uuid;
+        lastPotionState = battle.stateId;
+        return true;
+    }
+
     function doBattleTurn() {
         if (window.forceExitBattle) return;
         if (isBattleBusy()) return;
+        var view = window.gigaBattle;
+        if (view && (view.replay || view.finished || view.loading || view.draining ||
+            view.callbackLoading || view.reconnectLoading || !view.ourTurn)) return;
         // The game updates battleInstanceTimestamp on every turn result. A turn that stays
         // open while we keep clicking means the clicks do not reach the server.
         if (window.battleInstanceTimestamp !== lastBattleProgress) {
@@ -696,6 +739,10 @@
             leaveBattle();
             return;
         }
+        // A potion is the entire turn, including ticks while waiting for the next state.
+        if (view && view.battle && view.battle.stateId != null &&
+            lastPotionBattle === view.battle.uuid && lastPotionState === view.battle.stateId) return;
+        if (window.inBattlePotions && view && tryBattlePotion(view)) return;
         var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
         if (!action) {
             if (window.battleAttack) {
@@ -716,7 +763,13 @@
         if (!window.activateAutoBattle) { battleTimer = null; return; }
         try {
             if (!window.inBattle) doStartBattle();
-            else doBattleTurn();
+            else {
+                // The 5s deadline is a watchdog for an unanswered engage request, not a
+                // cooldown between fights. Once combat opens, do not make a short fight
+                // wait out the remainder before walking to or engaging the next mob.
+                battleReadyAt = 0;
+                doBattleTurn();
+            }
         } catch (e) {
             console.warn('[GigaQuickHacks] autoBattle error:', e);
         }
@@ -1058,6 +1111,10 @@
         wrap.appendChild(makeStepper('Minimum Mana', 'Stop starting fights below this mana', function () {
             return window.autoBattleMinManaPercent;
         }, function (v) { window.autoBattleMinManaPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeToggle('In-Battle Potions', 'Spend a turn on a potion below Minimum HP or Mana. HP first. A 0% minimum disables that trigger.', window.inBattlePotions, function (checked) {
+            window.inBattlePotions = checked;
+            saveSettings();
+        }));
         wrap.appendChild(makeStepper('Max Distance', 'Only fight mobs within this many tiles (0 = anywhere, nearest first)', function () {
             return window.autoBattleMaxDistance;
         }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
@@ -1090,7 +1147,7 @@
             syncAutoContinue();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Heal', 'Use health and mana items above 90%', window.autoRefresh, function (checked) {
+        wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle', window.autoRefresh, function (checked) {
             window.autoRefresh = checked;
             syncAutoHeal();
             saveSettings();
@@ -1127,44 +1184,50 @@
 
     function buildFiltersTab() {
         var wrap = document.createElement('div');
+        function refreshMobs() {
+            questDoneNotified = false;
+            var scene = window.gigaScene;
+            if (scene && typeof scene.refreshMobBar === 'function') scene.refreshMobBar();
+        }
         wrap.appendChild(sectionTitle('Monster Filters'));
 
-        wrap.appendChild(makeCycle('Bosses', 'How bosses are shown in the mob bar', [
+        wrap.appendChild(makeCycle('Bosses', 'Only bosses excludes regular enemies from Auto Battle, even quest mobs', [
             { label: 'Show bosses', value: 0 },
             { label: 'Only bosses', value: 1 },
             { label: 'Hide bosses', value: 2 },
             { label: 'Always show', value: 3 }
-        ], function () { return Number(window.onlyBosses) || 0; }, function (v) { window.onlyBosses = v; }));
+        ], function () { return Number(window.onlyBosses) || 0; }, function (v) { window.onlyBosses = v; refreshMobs(); }));
 
         wrap.appendChild(makeCycle('Quest Mobs', 'How quest monsters are shown', [
             { label: 'Show all mobs', value: 0 },
             { label: 'Only quest', value: 1 },
             { label: 'Hide quest', value: 2 },
             { label: 'Always show', value: 3 }
-        ], function () { return Number(window.onlyQuest) || 0; }, function (v) { window.onlyQuest = v; }));
+        ], function () { return Number(window.onlyQuest) || 0; }, function (v) { window.onlyQuest = v; refreshMobs(); }));
 
         wrap.appendChild(makeToggle('Hide Berserk Mobs', 'Ignore berserk monsters in the mob bar', window.ignoreBerserk, function (checked) {
             window.ignoreBerserk = checked;
+            refreshMobs();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Show Immune Mobs', 'Show monsters that are immune to melee', window.showImmuneMobs, function (checked) {
             window.showImmuneMobs = checked;
             window.mobsToIgnore = checked ? [] : (window.immuneMobs || []);
+            refreshMobs();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Hide Mob Bar', 'Hide the right-side monster list completely', window.hideMobs, function (checked) {
             window.hideMobs = checked;
-            var bar = getRightBar();
-            if (checked && bar) bar.replaceChildren();
+            refreshMobs();
             saveSettings();
         }));
 
         wrap.appendChild(makeStepper('Show Below Level', 'Include monsters this many levels below you', function () {
             return Number(window.minBelow) || 0;
-        }, function (v) { window.minBelow = v; }, 5, 0, 100, function (v) { return v + ' lv'; }));
+        }, function (v) { window.minBelow = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));
         wrap.appendChild(makeStepper('Show Above Level', 'Include monsters this many levels above you', function () {
             return Number(window.maxAbove) || 0;
-        }, function (v) { window.maxAbove = v; }, 5, 0, 100, function (v) { return v + ' lv'; }));
+        }, function (v) { window.maxAbove = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));
 
         var resetFilters = document.createElement('button');
         resetFilters.type = 'button';
@@ -1179,6 +1242,7 @@
             window.onlyBosses = 0;
             window.onlyQuest = 0;
             if (window.hideMobs) window.hideMobs = false;
+            refreshMobs();
             saveSettings();
             renderTab();
             notify('Filters reset');
