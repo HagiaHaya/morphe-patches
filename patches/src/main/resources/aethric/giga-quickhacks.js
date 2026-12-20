@@ -91,14 +91,14 @@
     }
 
     var CITIES = [
-        { name: 'Origin Town', x: 184, y: 249, img: 'img/origin_town/house_tile_2.png' },
-        { name: 'Loton', x: 194, y: 260, img: 'img/origin_town/house_tile_2.png' },
-        { name: 'Svarga', x: 254, y: 259, img: 'img/origin_town/house_tile_1.png' },
-        { name: 'Vinland', x: 201, y: 142, img: 'img/origin_town/house_tile_3.png' },
-        { name: 'Lythryn', x: 254, y: 142, img: 'img/origin_town/house_tile_4.png' },
-        { name: 'Athantia', x: 359, y: 161, img: 'img/origin_town/house_tile_5.png' },
-        { name: 'Avalon', x: 505, y: 400, img: 'img/origin_town/house_tile_6.png' },
-        { name: 'Suddun', x: 314, y: 465, img: 'img/npcs/townfolk/suddun1.png' },
+        { name: 'Origin Town', x: 184, y: 249, img: 'img/npcs/townfolk/loton/girl2.png' },
+        { name: 'Loton', x: 194, y: 260, img: 'img/npcs/townfolk/loton/mayor1.png' },
+        { name: 'Svarga', x: 254, y: 259, img: 'img/npcs/townfolk/svarga/svargan1.png' },
+        { name: 'Vinland', x: 201, y: 142, img: 'img/npcs/townfolk/loton/man1.png' },
+        { name: 'Lythryn', x: 254, y: 142, img: 'img/npcs/townfolk/lythryn/elf1.png' },
+        { name: 'Athantia', x: 359, y: 161, img: 'img/npcs/townfolk/athantia/athantian1.png' },
+        { name: 'Avalon', x: 505, y: 400, img: 'img/npcs/townfolk/avalon/avalon1.png' },
+        { name: 'Suddun', x: 314, y: 465, img: 'img/npcs/townfolk/suddun/suddun1.png' },
         { name: 'Jotunheim', x: 178, y: 82, img: 'img/npcs/townfolk/jotunheim/jotunheim1.png' },
         { name: 'Nothren', x: 246, y: 289, img: 'img/npcs/townfolk/nothren/nothren1.png' },
         { name: 'Myrkheim', x: 34, y: 319, img: 'img/npcs/dwarf.png' },
@@ -291,7 +291,9 @@
     }
 
     function healthManaOk() {
-        var u = window.currentUser;
+        // The map's own hero object is updated after every fight; currentUser is the session copy.
+        var api = window.gigaSceneApi;
+        var u = (api && typeof api.hero === 'function' && api.hero()) || window.currentUser;
         if (!u || !u.hp || !u.mana) return true;
         var hp = (u.current_hp / u.hp) * 100;
         var mana = (u.current_mana / u.mana) * 100;
@@ -668,7 +670,9 @@
         walkTarget = null;
         battleReadyAt = now + 5000;
         api.engage(id, function () {
-            delete engageFails[id];
+            // Fought (won or fled): the server refuses it again until it respawns, and the map
+            // only drops it a little later, so do not pick it again.
+            skipMob(id);
         }, function () {
             engageFails[id] = (engageFails[id] || 0) + 1;
             if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);

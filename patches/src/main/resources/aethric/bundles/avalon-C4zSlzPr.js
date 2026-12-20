@@ -5356,6 +5356,8 @@ var Ac = Ti((Kc, Ie) => {
             const t = this.config.bridge.getOrigin();
             if (!this.animating && this.element) {
                 if (se(t, this.location) > this.getInteractionRange()) {
+                    //GIGA: Interaction Range hack: walk up to it, then long-press it
+                    if (window.removeInteraction && window.gigaSceneApi) { window.gigaSceneApi.interactFar(this, () => this.onLongPress()); return }
                     this.element && (this.element.style.opacity = "0.5", window.setTimeout(() => {
                         this.element && (this.element.style.opacity = "1.0")
                     }, 200)), this.config.bridge.onInteractionError();
@@ -5372,6 +5374,8 @@ var Ac = Ti((Kc, Ie) => {
                     return
                 }
                 if (se(t, this.location) > this.getInteractionRange()) {
+                    //GIGA: Interaction Range hack: walk up to it, then tap it
+                    if (window.removeInteraction && window.gigaSceneApi) { window.gigaSceneApi.interactFar(this, () => this.onClick()); return }
                     this.element.style.opacity = "0.5", window.setTimeout(() => {
                         this.element && (this.element.style.opacity = "1.0")
                     }, 200), this.config.bridge.onInteractionError();
@@ -5918,7 +5922,8 @@ var Ac = Ti((Kc, Ie) => {
             };
             window.gigaSceneApi = {
                 origin: () => j.location ? { x: j.location.x, y: j.location.y } : null,
-                mob: id => { const gn = gigaNode(id); return gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
+                // Where the server has the mob (markers wander on screen; the server checks this spot)
+                mob: id => { const gn = gigaNode(id), gl = gn && gn.entity.location; return gl ? { x: gl[1], y: gl[0] } : gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
                 walkTo: loc => gigaSelf.setDestination({ x: loc.x, y: loc.y }, !0),
                 teleportTo: loc => gigaSelf.forceLocation({ x: loc.x, y: loc.y }),
                 // The battle request carries no position: the server checks the one the last
@@ -5926,7 +5931,8 @@ var Ac = Ti((Kc, Ie) => {
                 engage: (id, ok, fail) => {
                     const gn = gigaNode(id);
                     if (!gn || !gn.entity.battlespec) { fail && fail(); return }
-                    gigaSelf.populate(() => Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid, params: { ambushed: !0 } }, () => { ok && ok() }, () => { fail && fail() }))
+                    // Same request as the Battle button (an ambush makes the server send a whole pack)
+                    gigaSelf.populate(() => Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid }, () => { setTimeout(() => { x.monster = null }, 500), St.battleLoading = !1, ok && ok() }, () => { St.battleLoading = !1, fail && fail() }))
                 },
                 // A mob a quest still needs: the "!" over it. Same rule as the marker caption: the
                 // server marks quest mobs, and a finished quest hint for that monster clears it.
@@ -5940,6 +5946,22 @@ var Ac = Ti((Kc, Ie) => {
                     const gc = gigaSelf.populations && gigaSelf.populations.chests;
                     return gc ? Object.entries(gc.nodes).filter(([, gn]) => !gn.removed && !gn.animating && gn.location).map(([gid, gn]) => ({ id: gid, x: gn.location.x, y: gn.location.y })) : []
                 },
+                // Interaction Range hack: walk (or teleport) next to a far map marker, tell the server
+                // where the hero is, then run the tap. The server only accepts it next to the target.
+                interactFar: (gn, act) => {
+                    if (!gn || !gn.location) return;
+                    const dest = { x: gn.location.x, y: gn.location.y };
+                    const done = () => gigaSelf.populate(() => { gn.removed || act() });
+                    window.clearInterval(window.gigaInteractTimer);
+                    if (window.alwaysTeleport) { gigaSelf.forceLocation(dest); window.setTimeout(done, 300); return }
+                    gigaSelf.setDestination(dest);
+                    const started = Date.now();
+                    window.gigaInteractTimer = window.setInterval(() => {
+                        if (gn.removed || Date.now() - started > 30000) { window.clearInterval(window.gigaInteractTimer); return }
+                        if (j.location && gn.location && se(j.location, gn.location) <= 1.5) { window.clearInterval(window.gigaInteractTimer); done() }
+                    }, 300)
+                },
+                hero: () => gigaSelf.user,
                 hasChest: id => { const gc = gigaSelf.populations && gigaSelf.populations.chests; return !!(gc && gc.nodes[id] && !gc.nodes[id].removed) },
                 // Same as tapping the chest; the server checks the last position sent, so send it first
                 openChest: id => {
@@ -6573,8 +6595,8 @@ var Ac = Ti((Kc, Ie) => {
                                 codexText.classList.add('playerbar-activity-name');
                                 codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
                                 codexDiv.addEventListener('click', () => {
-                                    //GIGA: Engage the codex mob directly (range-independent)
-                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
+                                    //GIGA: Fight the codex mob (the server still wants the hero next to it)
+                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
                                 });
                                 topLeft.appendChild(codexDiv);
                             }
@@ -6615,9 +6637,8 @@ var Ac = Ti((Kc, Ie) => {
                         text.classList.add('playerbar-activity-name');
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
-                            //GIGA: Engage the mob directly (range-independent) instead of tapping its out-of-range marker.
-                            // Only an ambush skips the server's range check ("You must move closer").
-                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
+                            //GIGA: Fight the mob (the server still wants the hero next to it; Auto Battle walks there first)
+                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
                         });
                         rightBar.appendChild(div);
                     });
