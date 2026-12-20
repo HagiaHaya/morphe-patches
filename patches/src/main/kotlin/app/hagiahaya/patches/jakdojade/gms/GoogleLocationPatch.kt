@@ -2,7 +2,7 @@ package app.hagiahaya.patches.jakdojade.gms
 
 import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_JAKDOJADE
 import app.hagiahaya.patches.shared.requireExtensionMethods
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.p0Register
@@ -43,7 +43,7 @@ val googleLocationPatch = patch(
             val index = action.index + 1
             val intentRegister = it.method.findFreeRegister(index, actionRegister, it.method.p0Register)
 
-            it.method.addInstructionsWithLabels(
+            it.method.addInstructions(
                 index,
                 """
                     invoke-static { p0, v$actionRegister }, $GOOGLE_LOCATION_EXTENSION_CLASS->getLocationServiceIntent(Landroid/content/Context;Ljava/lang/String;)Landroid/content/Intent;

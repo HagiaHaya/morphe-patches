@@ -6,7 +6,6 @@ import app.hagiahaya.patches.shared.Constants.COMPATIBILITY_PEPPER_SITES
 import app.hagiahaya.patches.shared.requireExtensionMethods
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.findFreeRegister
 
@@ -43,7 +42,7 @@ val sanitizeDealLinksPatch = patch(
             val register = opener.findFreeRegister(0)
             val returnHandled = if (opener.returnType == "V") "return-void" else "return v$register"
 
-            opener.addInstructionsWithLabels(
+            opener.addInstructions(
                 0,
                 """
                     invoke-static/range { p0 .. p1 }, $EXTENSION_CLASS->openLink$target(Landroid/content/Context;Ljava/lang/String;)Z
@@ -74,7 +73,7 @@ val sanitizeDealLinksPatch = patch(
             val index = it.instructionMatches.first().index + 1
             val register = it.method.findFreeRegister(index)
 
-            it.method.addInstructionsWithLabels(
+            it.method.addInstructions(
                 index,
                 """
                     invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->openDispatchedLink(Landroid/app/Activity;)Z
