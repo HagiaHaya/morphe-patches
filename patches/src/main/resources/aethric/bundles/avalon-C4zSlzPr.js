@@ -5909,6 +5909,26 @@ var Ac = Ti((Kc, Ie) => {
         }
         mounted() {
             window.gigaScene = this;
+            //GIGA: Map bridge for Auto Battle: live positions, walking and engaging a mob
+            const gigaSelf = this;
+            const gigaNode = id => {
+                const gp = gigaSelf.populations;
+                const gn = gp && (gp.monsters.nodes[id] || gp.bosses.nodes[id]);
+                return gn && !gn.removed ? gn : null
+            };
+            window.gigaSceneApi = {
+                origin: () => j.location ? { x: j.location.x, y: j.location.y } : null,
+                mob: id => { const gn = gigaNode(id); return gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
+                walkTo: loc => gigaSelf.setDestination({ x: loc.x, y: loc.y }, !0),
+                teleportTo: loc => gigaSelf.forceLocation({ x: loc.x, y: loc.y }),
+                // The battle request carries no position: the server checks the one the last
+                // populate sent, so send the current one first.
+                engage: (id, ok, fail) => {
+                    const gn = gigaNode(id);
+                    if (!gn || !gn.entity.battlespec) { fail && fail(); return }
+                    gigaSelf.populate(() => Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid, params: { ambushed: !0 } }, () => { ok && ok() }, () => { fail && fail() }))
+                }
+            };
             if (!j.location) {
                 let e = null;
                 if (this.user.location) {
@@ -5956,6 +5976,7 @@ var Ac = Ti((Kc, Ie) => {
         }
         unmounted() {
             window.gigaScene = null;
+            window.gigaSceneApi = null;
             var e, t;
             if ((e = this.player) == null || e.stop(), (t = this.player) == null || t.clearSpeech(), ne.detach(), this.clock != null && window.clearInterval(this.clock), this.signals.off(bs, this.onWorldEntityDefeated), this.signals.off(ks, this.onHuntingSiteCleared), this.signals.off(ws, this.onPlayerDefeated), this.signals.off(dt, this.populate), this.signals.off($s, this.populate), this.signals.off(Ts, this.populate), ce.off(Cs, this.onPartyChatSpoken), ce.off(Ss, this.onPartyChatReacted), Ot.clearScope(Rs), ee.off("member:entered-scene", this.partyMemberEnteredOverworld), ee.off("member:left-scene", this.partyMemberLeftOverworld), ee.off("member:moved", this.partyMemberMoved), ee.off("member:metadata", this.partyMemberMetadataChanged), ee.off("member:state-change", this.partyMemberStateChanged), this.populations)
                 for (let s of Object.values(this.populations)) s.destroy();
@@ -6529,8 +6550,8 @@ var Ac = Ti((Kc, Ie) => {
                                 codexText.classList.add('playerbar-activity-name');
                                 codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
                                 codexDiv.addEventListener('click', () => {
-                                    //GIGA: Engage the codex mob directly (range-independent), like long-pressing its marker
-                                    this.onBattleIntent(value);
+                                    //GIGA: Engage the codex mob directly (range-independent)
+                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
                                 });
                                 topLeft.appendChild(codexDiv);
                             }
@@ -6571,8 +6592,9 @@ var Ac = Ti((Kc, Ie) => {
                         text.classList.add('playerbar-activity-name');
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
-                            //GIGA: Engage the mob directly (range-independent), like long-pressing its marker
-                            this.onBattleIntent(value);
+                            //GIGA: Engage the mob directly (range-independent) instead of tapping its out-of-range marker.
+                            // Only an ambush skips the server's range check ("You must move closer").
+                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
                         });
                         rightBar.appendChild(div);
                     });

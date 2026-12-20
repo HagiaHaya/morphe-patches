@@ -302,8 +302,16 @@
     function pickMobElement() {
         var bar = getRightBar();
         if (!bar) return null;
-        var mobs = Array.prototype.slice.call(bar.children);
+        var mobs = Array.prototype.slice.call(bar.children).filter(function (el) {
+            return !isMobSkipped(el.getAttribute('id'));
+        });
         if (!mobs.length) return null;
+        // Keep walking to the mob we already chose.
+        if (walkTarget) {
+            for (var w = 0; w < mobs.length; w++) {
+                if (mobs[w].getAttribute('id') === walkTarget) return mobs[w];
+            }
+        }
         if (window.shouldPartyBattle && window.partyBattleMob) {
             for (var i = 0; i < mobs.length; i++) {
                 if (mobs[i].getAttribute('id') == window.partyBattleMob) {
@@ -314,12 +322,17 @@
             if (window.partyBattleType == 2) return null;
         }
         if (window.partyBattleType == 2) return null;
-        // Prefer the nearest mob by stored tile distance; honor an optional max-distance cap.
-        // Falls back to a random mob when distance data is unavailable.
+        // Prefer the nearest mob (live map positions, else the distance stored when the bar was
+        // filled); honor an optional max-distance cap.
+        var api = window.gigaSceneApi;
+        var me = api ? api.origin() : null;
         var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
         var nearest = null, nearestDist = Infinity, haveDist = false;
         for (var k = 0; k < mobs.length; k++) {
-            var d = parseFloat(mobs[k].getAttribute('data-dist'));
+            var d = NaN;
+            var pos = me ? api.mob(mobs[k].getAttribute('id')) : null;
+            if (pos) d = Math.sqrt((pos.x - me.x) * (pos.x - me.x) + (pos.y - me.y) * (pos.y - me.y));
+            else d = parseFloat(mobs[k].getAttribute('data-dist'));
             if (isNaN(d)) continue;
             haveDist = true;
             if (maxDist > 0 && d > maxDist) continue;
@@ -503,15 +516,69 @@
         window.forceExitBattle = true;
     }
 
+    // The server only starts a fight with a mob next to the hero, so walk (or teleport, with
+    // the Teleport Hack) up to the target first. A mob that refuses ENGAGE_MAX_FAILS times in
+    // a row is skipped for a while.
+    var ENGAGE_RANGE = 1.5;
+    var ENGAGE_MAX_FAILS = 3;
+    var ENGAGE_SKIP_MS = 120000;
+    var WALK_TIMEOUT_MS = 30000;
+    var skippedMobs = {};
+    var engageFails = {};
+    var walkTarget = null;
+    var walkDest = null;
+    var walkStartedAt = 0;
+
+    function isMobSkipped(id) {
+        var until = skippedMobs[id];
+        if (!until) return false;
+        if (Date.now() < until) return true;
+        delete skippedMobs[id];
+        return false;
+    }
+
+    function skipMob(id) {
+        skippedMobs[id] = Date.now() + ENGAGE_SKIP_MS;
+        delete engageFails[id];
+        if (walkTarget === id) walkTarget = null;
+    }
+
     function doStartBattle() {
         if (window.inBattle) return;
-        if (!window.gigaScene) return; // only from the world map
-        if (Date.now() < battleReadyAt) return;
+        var api = window.gigaSceneApi;
+        if (!api) return; // only on the world map
+        var now = Date.now();
+        if (now < battleReadyAt) return;
         if (!healthManaOk()) return;
         var target = pickMobElement();
         if (!target) return;
-        battleReadyAt = Date.now() + 2500;
-        target.click();
+        var id = target.getAttribute('id');
+        var me = api.origin();
+        var mob = api.mob(id);
+        if (!me || !mob) { skipMob(id); return; }
+        var dist = Math.sqrt((mob.x - me.x) * (mob.x - me.x) + (mob.y - me.y) * (mob.y - me.y));
+        if (dist > ENGAGE_RANGE) {
+            if (walkTarget !== id) { walkTarget = id; walkStartedAt = now; walkDest = null; }
+            else if (now - walkStartedAt > WALK_TIMEOUT_MS) { skipMob(id); return; }
+            // Re-path only when the mob moved away from where we are heading.
+            if (!walkDest || Math.abs(walkDest.x - mob.x) + Math.abs(walkDest.y - mob.y) > 1) {
+                walkDest = mob;
+                if (window.alwaysTeleport) api.teleportTo(mob);
+                else api.walkTo(mob);
+            }
+            battleReadyAt = now + 1000;
+            return;
+        }
+        walkTarget = null;
+        walkDest = null;
+        battleReadyAt = now + 5000;
+        api.engage(id, function () {
+            delete engageFails[id];
+        }, function () {
+            engageFails[id] = (engageFails[id] || 0) + 1;
+            if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);
+            battleReadyAt = Date.now() + 1500;
+        });
     }
 
     function doBattleTurn() {
