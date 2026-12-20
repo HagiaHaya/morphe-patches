@@ -41,7 +41,6 @@
     ensureGlobal('autoExit', true);
     ensureGlobal('runOutOfMana', true);
     ensureGlobal('forceExitBattle', false);
-    ensureGlobal('onlyAttack', false);
     ensureGlobal('shouldPartyBattle', false);
     ensureGlobal('partyBattleType', 0);
     ensureGlobal('partyBattleMob', null);
@@ -50,8 +49,6 @@
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
-    ensureGlobal('lastAttackBattleInstance', 0);
-    ensureGlobal('uneffectiveBattleAttempts', 0);
     ensureGlobal('battleToIgnore', []);
 
     // Filters and misc
@@ -232,11 +229,41 @@
         return document.querySelector('.orna-arena-command-menu-attack');
     }
 
-    function getSpellSlotButton() {
+    // First button of the row that holds Attack: the default spell when the hero has one
+    // ("Slot 1"), otherwise Attack itself.
+    function getSlotOneButton() {
         var atk = getAttackButton();
         if (!atk || !atk.parentElement) return null;
-        var siblings = Array.prototype.filter.call(atk.parentElement.children, function (el) { return el !== atk; });
-        return siblings[0] || null;
+        return atk.parentElement.querySelector('.button') || atk;
+    }
+
+    // Disabled game buttons (spells without mana) keep their click handler, so a click on
+    // one only shows "Not enough mana" and never ends the turn.
+    function isDisabledButton(el) {
+        return !el || (el.classList && (el.classList.contains('button-disabled') ||
+            el.classList.contains('orna-ui-unavailable')));
+    }
+
+    // The command menu is greyed out while a turn is in flight, during the enemy turn
+    // and after the battle is over.
+    function isBattleBusy() {
+        var menu = document.querySelector('.orna-arena-command-menu');
+        return !menu || menu.classList.contains('orna-arena-command-menu-loading');
+    }
+
+    // Usable weapon ability (e.g. "Volley") or quick-action spell matching one of the texts.
+    function findBattleAction(texts) {
+        if (!texts || !texts.length) return null;
+        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions .button, .orna-arena-command-menu-defend');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!isUsableElement(el) || isDisabledButton(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            for (var j = 0; j < texts.length; j++) {
+                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) return el;
+            }
+        }
+        return null;
     }
 
     function getRightBar() {
@@ -260,23 +287,6 @@
             if (content === text || content.indexOf(text) !== -1) return el;
         }
         return null;
-    }
-
-    function clickActionByText(texts) {
-        if (!Array.isArray(texts)) texts = [texts];
-        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions a, .orna-arena-command-menu-quick-actions button, .orna-arena-command-menu-quick-actions .button');
-        for (var i = 0; i < nodes.length; i++) {
-            var el = nodes[i];
-            if (!isUsableElement(el)) continue;
-            var content = (el.textContent || '').trim().toLowerCase();
-            for (var j = 0; j < texts.length; j++) {
-                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) {
-                    el.click();
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     function healthManaOk() {
@@ -477,8 +487,25 @@
     }
 
     /* ---- Auto Battle ---------------------------------------------------- */
+    // Leave the battle the way the Flee button does; Exit if the battle component is gone.
+    var BATTLE_STALL_MS = 10000;
+    var lastBattleProgress = 0;
+    var battleStallSince = 0;
+
+    function leaveBattle() {
+        var battle = window.gigaBattle;
+        if (battle && typeof battle.queueFlee === 'function') {
+            try { battle.queueFlee(); return; } catch (e) { console.warn('[GigaQuickHacks] flee failed:', e); }
+        }
+        if (battle && typeof battle.closeBattle === 'function') {
+            try { battle.closeBattle(); return; } catch (e) { console.warn('[GigaQuickHacks] exit failed:', e); }
+        }
+        window.forceExitBattle = true;
+    }
+
     function doStartBattle() {
         if (window.inBattle) return;
+        if (!window.gigaScene) return; // only from the world map
         if (Date.now() < battleReadyAt) return;
         if (!healthManaOk()) return;
         var target = pickMobElement();
@@ -489,39 +516,34 @@
 
     function doBattleTurn() {
         if (window.forceExitBattle) return;
-        var attacked = false;
-        if (!window.battleAttack || window.onlyAttack) {
-            var atk = getAttackButton();
-            if (isUsableElement(atk)) { atk.click(); attacked = true; }
-        } else {
-            attacked = clickActionByText(window.attackOrder || []) || clickActionByText(window.spellToUse || []);
-            if (!attacked) {
-                var spell = getSpellSlotButton();
-                if (isUsableElement(spell)) { spell.click(); attacked = true; }
-            }
-            if (!attacked) {
-                var attack = getAttackButton();
-                if (isUsableElement(attack)) { attack.click(); attacked = true; }
-            }
+        if (isBattleBusy()) return;
+        // The game updates battleInstanceTimestamp on every turn result. A turn that stays
+        // open while we keep clicking means the clicks do not reach the server.
+        if (window.battleInstanceTimestamp !== lastBattleProgress) {
+            lastBattleProgress = window.battleInstanceTimestamp;
+            battleStallSince = 0;
         }
-        if (!attacked) return;
-
-        if (window.battleInstanceTimestamp === window.lastAttackBattleInstance) {
-            window.uneffectiveBattleAttempts = (window.uneffectiveBattleAttempts || 0) + 1;
-            if (window.uneffectiveBattleAttempts >= 5) {
-                window.uneffectiveBattleAttempts = 0;
-                if (window.runOutOfMana) {
-                    window.forceExitBattle = true;
-                } else {
-                    window.onlyAttack = true;
-                    var attack2 = getAttackButton();
-                    if (isUsableElement(attack2)) attack2.click();
+        if (!battleStallSince) {
+            battleStallSince = Date.now();
+        } else if (Date.now() - battleStallSince > BATTLE_STALL_MS) {
+            battleStallSince = 0;
+            leaveBattle();
+            return;
+        }
+        var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
+        if (!action) {
+            if (window.battleAttack) {
+                action = getAttackButton();
+            } else {
+                action = getSlotOneButton();
+                if (isDisabledButton(action)) {
+                    // Slot 1 is a spell without mana left.
+                    if (window.runOutOfMana) { leaveBattle(); return; }
+                    action = getAttackButton();
                 }
             }
-        } else {
-            window.lastAttackBattleInstance = window.battleInstanceTimestamp;
-            window.uneffectiveBattleAttempts = 0;
         }
+        if (isUsableElement(action) && !isDisabledButton(action)) action.click();
     }
 
     function autoBattleTick() {
@@ -877,7 +899,7 @@
             window.autoExit = checked;
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Leave a battle that cannot be won with attacks', window.runOutOfMana, function (checked) {
+        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Flee when the Slot 1 spell runs out of mana (off: attack instead)', window.runOutOfMana, function (checked) {
             window.runOutOfMana = checked;
             saveSettings();
         }));

@@ -6529,8 +6529,8 @@ var Ac = Ti((Kc, Ie) => {
                                 codexText.classList.add('playerbar-activity-name');
                                 codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
                                 codexDiv.addEventListener('click', () => {
-                                    //GIGA: Engage the codex mob directly (range-independent)
-                                    if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
+                                    //GIGA: Engage the codex mob directly (range-independent), like long-pressing its marker
+                                    this.onBattleIntent(value);
                                 });
                                 topLeft.appendChild(codexDiv);
                             }
@@ -6571,8 +6571,8 @@ var Ac = Ti((Kc, Ie) => {
                         text.classList.add('playerbar-activity-name');
                         div.appendChild(img); div.appendChild(text);
                         div.addEventListener('click', () => {
-                            //GIGA: Engage the mob directly (range-independent) instead of tapping its out-of-range marker
-                            if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid, params: { ambushed: true } }, () => {}, () => {});
+                            //GIGA: Engage the mob directly (range-independent), like long-pressing its marker
+                            this.onBattleIntent(value);
                         });
                         rightBar.appendChild(div);
                     });
@@ -6755,6 +6755,8 @@ var Ac = Ti((Kc, Ie) => {
                     monsterUuid: l.type_id
                 })
             }
+            //GIGA: Drop the defeated mob from the mob bars so Auto Battle does not pick it again
+            document.querySelectorAll('[giga]').forEach(gigaEl => { gigaEl.id === t && gigaEl.remove() });
             if (this.populations.monsters.remove(t), this.populations.bosses.remove(t), (n = this.populations.bosses.nodes[t]) != null && n.entity.is_quest) {
                 const l = (r = this.populations.bosses.nodes[t]) == null ? void 0 : r.entity;
                 this.signals.send(Ps, {

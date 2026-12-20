@@ -36201,12 +36201,18 @@ let Za = class extends ne {
         //GIGA: Feed enemy info when battle starts
         const firstOpponent = Object.values(this.battle.opponents)[0]
         if (firstOpponent) window.battleEnemy = firstOpponent
+        if (!this.replay) {
+            window.gigaBattle = this
+            window.forceExitBattle = false
+            window.startBattleEnemyHp = Object.values(this.battle.opponents).reduce((gs, go) => gs + Math.max(go.hp || 0, 0), 0)
+        }
         window.availableSpells = this.availableSpells
         this.spellsOpen = this.user.settings.caster || !1, this.callback = this.battleIn.callback, !this.replay && (vt.connectCallback = () => {
             this.recoverState(!0)
         }, this.signals.on(jv, this.recoverState))
     }
     unmounted() {
+        if (window.gigaBattle === this) window.gigaBattle = null
         for (const t of this.fxTimers) window.clearTimeout(t);
         if (this.fxTimers.clear(), this.replay) {
             this.replayTimeout && window.clearTimeout(this.replayTimeout);
@@ -36312,6 +36318,8 @@ let Za = class extends ne {
         ue.play("click"), ys[t.target.name] = t.target.value, Fu()
     }
     startTurn() {
+        //GIGA: Count the turns actually sent (attacks, spells, abilities, items) for Auto Exit
+        window.attackThisBattle = (window.attackThisBattle || 0) + 1
         this.spellsOpen = !1, this.flasksOpen = !1, this.inventoryOpen = !1, this.loading = !0
     }
     recoverState(t = !1) {
@@ -36341,8 +36349,6 @@ let Za = class extends ne {
         }
     }
     queueAttack() {
-        //GIGA: Increase attacks for battle logic
-        window.attackThisBattle = (window.attackThisBattle || 0) + 1
         this.target && !this.loading && !this.draining && (this.startTurn(), vt.send(this.battle.uuid, "turn", {
             uuid: this.battle.uuid,
             type: this.battle.battleType,
@@ -36354,8 +36360,6 @@ let Za = class extends ne {
         }))
     }
     queueDefend() {
-        //GIGA: Increase attacks for battle logic
-        window.attackThisBattle = (window.attackThisBattle || 0) + 1
         this.target && !this.loading && !this.draining && (this.startTurn(), vt.send(this.battle.uuid, "turn", {
             uuid: this.battle.uuid,
             type: this.battle.battleType,
@@ -36367,8 +36371,6 @@ let Za = class extends ne {
         }))
     }
     queueAbility() {
-        //GIGA: Increase attacks for battle logic
-        window.attackThisBattle = (window.attackThisBattle || 0) + 1
         this.target && !this.loading && !this.draining && (this.startTurn(), vt.send(this.battle.uuid, "turn", {
             uuid: this.battle.uuid,
             type: this.battle.battleType,
@@ -36443,13 +36445,22 @@ let Za = class extends ne {
             this.closeBattle()
             return
         }
-        if (window.inBattle && window.autoBattle && window.autoExit) {
-            if ((window.attackThisBattle || 0) > 2 && window.battleUser && window.battleEnemy) {
+        //GIGA: Track battle progress and live HP (the game replaces actor objects on every action)
+        if (!this.replay && this.battle) {
+            window.battleInstanceTimestamp = Date.now()
+            const gigaMe = this.battle.party[this.user.uuid] || Object.values(this.battle.party)[0]
+            if (gigaMe) window.battleUser = gigaMe
+            const gigaFoe = Object.values(this.battle.opponents).filter(go => go.hp > 0)[0]
+            if (gigaFoe) window.battleEnemy = gigaFoe
+        }
+        if (window.inBattle && window.autoBattle && window.autoExit && !this.replay && !this.finished) {
+            if ((window.attackThisBattle || 0) > 2 && window.battleUser && window.battleUser.total_hp && window.startBattleEnemyHp > 0) {
                 let myHpDif = window.startBattleHpPercent - window.battleUser.hp / window.battleUser.total_hp
-                let enemyHpDif = 1 - window.battleEnemy.hp / window.battleEnemy.total_hp
+                let enemyHp = Object.values(this.battle.opponents).reduce((gs, go) => gs + Math.max(go.hp || 0, 0), 0)
+                let enemyHpDif = 1 - Math.min(enemyHp, window.startBattleEnemyHp) / window.startBattleEnemyHp
                 if (myHpDif > enemyHpDif) {
                     window.battleToIgnore = window.battleToIgnore || []
-                    window.battleToIgnore.push({uuid: window.battleEnemy.uuid, timestamp: Date.now()})
+                    window.battleToIgnore.push({uuid: this.battle.entityId || (window.battleEnemy && window.battleEnemy.uuid), timestamp: Date.now()})
                     this.closeBattle()
                     return
                 }
