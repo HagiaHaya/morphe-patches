@@ -207,6 +207,7 @@ window.saveProfile = function() {
         autoBattleMinHpPercent: window.autoBattleMinHpPercent,
         autoBattleMinManaPercent: window.autoBattleMinManaPercent,
         autoBattleMaxDistance: window.autoBattleMaxDistance,
+        autoBattleQuestOnly: window.autoBattleQuestOnly,
         alwaysAllowFlee: window.alwaysAllowFlee
     }));
 };
@@ -233,6 +234,7 @@ window.loadProfile = function() {
         if (config.autoBattleMinHpPercent != null) window.autoBattleMinHpPercent = config.autoBattleMinHpPercent;
         if (config.autoBattleMinManaPercent != null) window.autoBattleMinManaPercent = config.autoBattleMinManaPercent;
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
+        if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         window.alwaysAllowFlee = config.alwaysAllowFlee;
     }
 };

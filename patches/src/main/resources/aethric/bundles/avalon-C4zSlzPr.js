@@ -5927,6 +5927,25 @@ var Ac = Ti((Kc, Ie) => {
                     const gn = gigaNode(id);
                     if (!gn || !gn.entity.battlespec) { fail && fail(); return }
                     gigaSelf.populate(() => Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid, params: { ambushed: !0 } }, () => { ok && ok() }, () => { fail && fail() }))
+                },
+                // A mob a quest still needs: the "!" over it. Same rule as the marker caption: the
+                // server marks quest mobs, and a finished quest hint for that monster clears it.
+                questNeeds: id => {
+                    const gn = gigaNode(id);
+                    if (!gn || !gn.entity.is_quest) return !1;
+                    if (gn.caption) return gn.caption.innerText == "!";
+                    return !(W.metaHints ?? []).some(gh => gh && gh.req_key == "monsters" && gh.req_meta_hint && gh.req_meta_hint.cls_key == "monsters" && gh.req_meta_hint.amount.thing == gn.entity.type_id && xi(gh.req_meta_hint.amount))
+                },
+                chests: () => {
+                    const gc = gigaSelf.populations && gigaSelf.populations.chests;
+                    return gc ? Object.entries(gc.nodes).filter(([, gn]) => !gn.removed && !gn.animating && gn.location).map(([gid, gn]) => ({ id: gid, x: gn.location.x, y: gn.location.y })) : []
+                },
+                hasChest: id => { const gc = gigaSelf.populations && gigaSelf.populations.chests; return !!(gc && gc.nodes[id] && !gc.nodes[id].removed) },
+                // Same as tapping the chest; the server checks the last position sent, so send it first
+                openChest: id => {
+                    const gc = gigaSelf.populations && gigaSelf.populations.chests;
+                    const gn = gc && gc.nodes[id];
+                    gn && !gn.removed && gigaSelf.populate(() => { const gn2 = gc.nodes[id]; gn2 && !gn2.removed && gn2.element && gn2.onClick() })
                 }
             };
             if (!j.location) {
@@ -6175,6 +6194,9 @@ var Ac = Ti((Kc, Ie) => {
                     onClick: i => {
                         tn(i.uuid, () => {
                             this.populations.chests.remove(i.uuid)
+                            //GIGA: Drop the opened chest from the left list too
+                            const gigaChestEl = document.getElementById(i.uuid);
+                            gigaChestEl && gigaChestEl.getAttribute('giga') && gigaChestEl.remove();
                         })
                     }
                 }),
@@ -6485,12 +6507,13 @@ var Ac = Ti((Kc, Ie) => {
                 }
                 this.populations.areaGiverChests.update(t.data.areagiver_chests), this.populations.adventurers.update(t.data.adventurers), this.populations.memories.update(t.data.memories), t.data.updates.exp && (this.user.experience += t.data.updates.exp), t.data.updates.hp && (this.user.current_hp += t.data.updates.hp), t.data.updates.mana && (this.user.current_mana += t.data.updates.mana), t.data.updates.steps && (this.stepBuffer = Be.clamp(this.stepBuffer - t.data.updates.steps, 0)), this.riftbreaks = t.data.riftbreaks, this.riftbreaks.length > 0 && this.populations.interactables.update(this.riftbreaks[0].interactables), on.value = t.data.compass;
                 //GIGA: Add chests/npcs/raids/memories to left side
+                //GIGA: Clear the old entries once; clearing per kind left only the last kind (chests vanished)
+                ;[...(document.getElementsByClassName('playerbar-top-left')[0] || { children: [] }).children].forEach(ele => {
+                    if (ele.getAttribute('giga')) ele.remove();
+                });
                 ;['chests', 'npcs', 'raids', 'memories'].forEach(kind => {
                     const dataset = t.data[kind];
                     if (dataset == null) return;
-                    [...document.getElementsByClassName('playerbar-top-left')[0].children].forEach(ele => {
-                        if (ele.getAttribute('giga')) ele.remove();
-                    });
                     for (const key in dataset) {
                         if (!dataset.hasOwnProperty(key)) continue;
                         if (document.getElementById(key) != null) continue;

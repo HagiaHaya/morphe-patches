@@ -47,6 +47,7 @@
     ensureGlobal('autoBattleMinHpPercent', 20);
     ensureGlobal('autoBattleMinManaPercent', 0);
     ensureGlobal('autoBattleMaxDistance', 0);
+    ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('battleToIgnore', []);
@@ -299,11 +300,13 @@
         return hp >= minHp && mana >= minMana;
     }
 
-    function pickMobElement() {
+    // accept(id) optionally limits which mobs may be picked (Quest Kills Only).
+    function pickMobElement(accept) {
         var bar = getRightBar();
         if (!bar) return null;
         var mobs = Array.prototype.slice.call(bar.children).filter(function (el) {
-            return !isMobSkipped(el.getAttribute('id'));
+            var id = el.getAttribute('id');
+            return !isMobSkipped(id) && (!accept || accept(id));
         });
         if (!mobs.length) return null;
         // Keep walking to the mob we already chose.
@@ -354,27 +357,124 @@
     var battleReadyAt = 0;
     var lastHealAt = 0;
 
-    /* ---- Auto Gather -------------------------------------------------- */
-    function performGather() {
-        try {
-            var markers = document.querySelectorAll('.playerbar-top-left .playerbar-activity[giga]');
-            for (var i = 0; i < markers.length; i++) {
-                var nameEl = markers[i].querySelector('.playerbar-activity-name');
-                var color = nameEl ? getComputedStyle(nameEl).color : '';
-                if (color === 'rgb(255, 255, 255)' || color === 'white') {
-                    markers[i].click();
-                    return;
-                }
-            }
-        } catch (e) {
-            console.warn('[GigaQuickHacks] autoGather error:', e);
+    /* ---- Walking to a map target (shared by Auto Gather and Auto Battle) - */
+    // The server only lets the hero fight a mob or open a chest right next to it, judged from
+    // the last position the map sent. So walk (or teleport, with the Teleport Hack) up to the
+    // target first, and give up on one that cannot be reached in WALK_TIMEOUT_MS.
+    var WALK_TIMEOUT_MS = 30000;
+    var ARRIVE_RANGE = 1.5;
+
+    function tileDistance(a, b) {
+        return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    }
+
+    function makeWalker() {
+        return { target: null, dest: null, startedAt: 0 };
+    }
+
+    // Returns 'arrived', 'walking' or 'timeout'.
+    function walkTowards(walker, api, id, pos, now) {
+        var me = api.origin();
+        if (me && tileDistance(me, pos) <= ARRIVE_RANGE) {
+            walker.target = null;
+            walker.dest = null;
+            return 'arrived';
         }
+        if (walker.target !== id) {
+            walker.target = id;
+            walker.startedAt = now;
+            walker.dest = null;
+        } else if (now - walker.startedAt > WALK_TIMEOUT_MS) {
+            walker.target = null;
+            walker.dest = null;
+            return 'timeout';
+        }
+        // Re-path only when the target moved away from where we are heading.
+        if (!walker.dest || Math.abs(walker.dest.x - pos.x) + Math.abs(walker.dest.y - pos.y) > 1) {
+            walker.dest = { x: pos.x, y: pos.y };
+            if (window.alwaysTeleport) api.teleportTo(pos);
+            else api.walkTo(pos);
+        }
+        return 'walking';
+    }
+
+    function makeSkipList(skipMs) {
+        var until = {};
+        return {
+            has: function (id) {
+                if (!until[id]) return false;
+                if (Date.now() < until[id]) return true;
+                delete until[id];
+                return false;
+            },
+            add: function (id) { until[id] = Date.now() + skipMs; }
+        };
+    }
+
+    /* ---- Auto Gather -------------------------------------------------- */
+    // Opens nearby chests: walks to the nearest one and opens it like a tap would. A chest that
+    // is still there after GATHER_MAX_FAILS tries is skipped for a while.
+    var GATHER_MAX_FAILS = 3;
+    var GATHER_RETRY_MS = 4000;
+    var gatherWalker = makeWalker();
+    var skippedChests = makeSkipList(300000);
+    var chestTries = {};
+    var pendingChest = null;
+    var pendingChestAt = 0;
+
+    function gatherableChests(api) {
+        if (!api || typeof api.chests !== 'function') return [];
+        return api.chests().filter(function (c) { return !skippedChests.has(c.id); });
+    }
+
+    function gatherHasWork() {
+        return !!window.autoGather && gatherableChests(window.gigaSceneApi).length > 0;
+    }
+
+    function performGather() {
+        if (window.inBattle) return;
+        var api = window.gigaSceneApi;
+        if (!api || typeof api.chests !== 'function') return; // only on the world map
+        var now = Date.now();
+        if (pendingChest) {
+            if (now - pendingChestAt < GATHER_RETRY_MS) return;
+            if (api.hasChest(pendingChest)) {
+                chestTries[pendingChest] = (chestTries[pendingChest] || 0) + 1;
+                if (chestTries[pendingChest] >= GATHER_MAX_FAILS) {
+                    skippedChests.add(pendingChest);
+                    delete chestTries[pendingChest];
+                }
+            } else {
+                delete chestTries[pendingChest];
+            }
+            pendingChest = null;
+        }
+        var me = api.origin();
+        var chests = gatherableChests(api);
+        if (!me || !chests.length) { gatherWalker.target = null; return; }
+        var target = null;
+        for (var i = 0; i < chests.length; i++) {
+            if (chests[i].id === gatherWalker.target) { target = chests[i]; break; }
+        }
+        if (!target) {
+            var best = Infinity;
+            chests.forEach(function (c) {
+                var d = tileDistance(me, c);
+                if (d < best) { best = d; target = c; }
+            });
+        }
+        var state = walkTowards(gatherWalker, api, target.id, target, now);
+        if (state === 'timeout') { skippedChests.add(target.id); return; }
+        if (state !== 'arrived') return;
+        pendingChest = target.id;
+        pendingChestAt = now;
+        api.openChest(target.id);
     }
 
     function autoGatherTick() {
         if (!window.autoGather) { gatherTimer = null; return; }
-        performGather();
-        gatherTimer = setTimeout(autoGatherTick, randomIntFromInterval(2000, 4000));
+        try { performGather(); } catch (e) { console.warn('[GigaQuickHacks] autoGather error:', e); }
+        gatherTimer = setTimeout(autoGatherTick, 1000);
     }
 
     function syncAutoGather() {
@@ -516,31 +616,35 @@
         window.forceExitBattle = true;
     }
 
-    // The server only starts a fight with a mob next to the hero, so walk (or teleport, with
-    // the Teleport Hack) up to the target first. A mob that refuses ENGAGE_MAX_FAILS times in
-    // a row is skipped for a while.
-    var ENGAGE_RANGE = 1.5;
+    // A mob that refuses ENGAGE_MAX_FAILS fights in a row, or cannot be reached, is skipped
+    // for a while.
     var ENGAGE_MAX_FAILS = 3;
-    var ENGAGE_SKIP_MS = 120000;
-    var WALK_TIMEOUT_MS = 30000;
-    var skippedMobs = {};
+    var battleWalker = makeWalker();
+    var skippedMobList = makeSkipList(120000);
     var engageFails = {};
-    var walkTarget = null;
-    var walkDest = null;
-    var walkStartedAt = 0;
+    var walkTarget = null; // mob Auto Battle is walking to (kept while it stays in the bar)
+    var questDoneNotified = false;
 
     function isMobSkipped(id) {
-        var until = skippedMobs[id];
-        if (!until) return false;
-        if (Date.now() < until) return true;
-        delete skippedMobs[id];
-        return false;
+        return skippedMobList.has(id);
     }
 
     function skipMob(id) {
-        skippedMobs[id] = Date.now() + ENGAGE_SKIP_MS;
+        skippedMobList.add(id);
         delete engageFails[id];
         if (walkTarget === id) walkTarget = null;
+    }
+
+    // Quest Kills Only: which mob ids may be picked, or null when the filter is off.
+    function questFilter(api) {
+        if (!window.autoBattleQuestOnly || !api || typeof api.questNeeds !== 'function') return null;
+        return function (id) { return !!api.questNeeds(id); };
+    }
+
+    function noteQuestMobs(found) {
+        if (!window.autoBattleQuestOnly) { questDoneNotified = false; return; }
+        if (found) { questDoneNotified = false; return; }
+        if (!questDoneNotified) { questDoneNotified = true; notify('No quest mobs nearby'); }
     }
 
     function doStartBattle() {
@@ -549,28 +653,19 @@
         if (!api) return; // only on the world map
         var now = Date.now();
         if (now < battleReadyAt) return;
+        if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (!healthManaOk()) return;
-        var target = pickMobElement();
-        if (!target) return;
+        var target = pickMobElement(questFilter(api));
+        noteQuestMobs(!!target);
+        if (!target) { walkTarget = null; return; }
         var id = target.getAttribute('id');
-        var me = api.origin();
         var mob = api.mob(id);
-        if (!me || !mob) { skipMob(id); return; }
-        var dist = Math.sqrt((mob.x - me.x) * (mob.x - me.x) + (mob.y - me.y) * (mob.y - me.y));
-        if (dist > ENGAGE_RANGE) {
-            if (walkTarget !== id) { walkTarget = id; walkStartedAt = now; walkDest = null; }
-            else if (now - walkStartedAt > WALK_TIMEOUT_MS) { skipMob(id); return; }
-            // Re-path only when the mob moved away from where we are heading.
-            if (!walkDest || Math.abs(walkDest.x - mob.x) + Math.abs(walkDest.y - mob.y) > 1) {
-                walkDest = mob;
-                if (window.alwaysTeleport) api.teleportTo(mob);
-                else api.walkTo(mob);
-            }
-            battleReadyAt = now + 1000;
-            return;
-        }
+        if (!api.origin() || !mob) { skipMob(id); return; }
+        walkTarget = id;
+        var state = walkTowards(battleWalker, api, id, mob, now);
+        if (state === 'timeout') { skipMob(id); return; }
+        if (state === 'walking') { battleReadyAt = now + 1000; return; }
         walkTarget = null;
-        walkDest = null;
         battleReadyAt = now + 5000;
         api.engage(id, function () {
             delete engageFails[id];
@@ -962,6 +1057,10 @@
         wrap.appendChild(makeStepper('Max Distance', 'Only fight mobs within this many tiles (0 = anywhere, nearest first)', function () {
             return window.autoBattleMaxDistance;
         }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
+        wrap.appendChild(makeToggle('Quest Kills Only', 'Only fight mobs your quests still need; wait when none are near', window.autoBattleQuestOnly, function (checked) {
+            window.autoBattleQuestOnly = checked;
+            saveSettings();
+        }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();
@@ -972,7 +1071,7 @@
         }));
 
         wrap.appendChild(sectionTitle('Automation'));
-        wrap.appendChild(makeToggle('Auto Gather', 'Collect nearby chests from the left activity bar', window.autoGather, function (checked) {
+        wrap.appendChild(makeToggle('Auto Gather', 'Walk to nearby chests and open them (before Auto Battle)', window.autoGather, function (checked) {
             window.autoGather = checked;
             syncAutoGather();
             saveSettings();
