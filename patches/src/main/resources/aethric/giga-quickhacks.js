@@ -41,17 +41,15 @@
     ensureGlobal('autoExit', true);
     ensureGlobal('runOutOfMana', true);
     ensureGlobal('forceExitBattle', false);
-    ensureGlobal('onlyAttack', false);
     ensureGlobal('shouldPartyBattle', false);
     ensureGlobal('partyBattleType', 0);
     ensureGlobal('partyBattleMob', null);
     ensureGlobal('autoBattleMinHpPercent', 20);
     ensureGlobal('autoBattleMinManaPercent', 0);
     ensureGlobal('autoBattleMaxDistance', 0);
+    ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
-    ensureGlobal('lastAttackBattleInstance', 0);
-    ensureGlobal('uneffectiveBattleAttempts', 0);
     ensureGlobal('battleToIgnore', []);
 
     // Filters and misc
@@ -93,14 +91,14 @@
     }
 
     var CITIES = [
-        { name: 'Origin Town', x: 184, y: 249, img: 'img/origin_town/house_tile_2.png' },
-        { name: 'Loton', x: 194, y: 260, img: 'img/origin_town/house_tile_2.png' },
-        { name: 'Svarga', x: 254, y: 259, img: 'img/origin_town/house_tile_1.png' },
-        { name: 'Vinland', x: 201, y: 142, img: 'img/origin_town/house_tile_3.png' },
-        { name: 'Lythryn', x: 254, y: 142, img: 'img/origin_town/house_tile_4.png' },
-        { name: 'Athantia', x: 359, y: 161, img: 'img/origin_town/house_tile_5.png' },
-        { name: 'Avalon', x: 505, y: 400, img: 'img/origin_town/house_tile_6.png' },
-        { name: 'Suddun', x: 314, y: 465, img: 'img/npcs/townfolk/suddun1.png' },
+        { name: 'Origin Town', x: 184, y: 249, img: 'img/npcs/townfolk/loton/girl2.png' },
+        { name: 'Loton', x: 194, y: 260, img: 'img/npcs/townfolk/loton/mayor1.png' },
+        { name: 'Svarga', x: 254, y: 259, img: 'img/npcs/townfolk/svarga/svargan1.png' },
+        { name: 'Vinland', x: 201, y: 142, img: 'img/npcs/townfolk/loton/man1.png' },
+        { name: 'Lythryn', x: 254, y: 142, img: 'img/npcs/townfolk/lythryn/elf1.png' },
+        { name: 'Athantia', x: 359, y: 161, img: 'img/npcs/townfolk/athantia/athantian1.png' },
+        { name: 'Avalon', x: 505, y: 400, img: 'img/npcs/townfolk/avalon/avalon1.png' },
+        { name: 'Suddun', x: 314, y: 465, img: 'img/npcs/townfolk/suddun/suddun1.png' },
         { name: 'Jotunheim', x: 178, y: 82, img: 'img/npcs/townfolk/jotunheim/jotunheim1.png' },
         { name: 'Nothren', x: 246, y: 289, img: 'img/npcs/townfolk/nothren/nothren1.png' },
         { name: 'Myrkheim', x: 34, y: 319, img: 'img/npcs/dwarf.png' },
@@ -232,11 +230,41 @@
         return document.querySelector('.orna-arena-command-menu-attack');
     }
 
-    function getSpellSlotButton() {
+    // First button of the row that holds Attack: the default spell when the hero has one
+    // ("Slot 1"), otherwise Attack itself.
+    function getSlotOneButton() {
         var atk = getAttackButton();
         if (!atk || !atk.parentElement) return null;
-        var siblings = Array.prototype.filter.call(atk.parentElement.children, function (el) { return el !== atk; });
-        return siblings[0] || null;
+        return atk.parentElement.querySelector('.button') || atk;
+    }
+
+    // Disabled game buttons (spells without mana) keep their click handler, so a click on
+    // one only shows "Not enough mana" and never ends the turn.
+    function isDisabledButton(el) {
+        return !el || (el.classList && (el.classList.contains('button-disabled') ||
+            el.classList.contains('orna-ui-unavailable')));
+    }
+
+    // The command menu is greyed out while a turn is in flight, during the enemy turn
+    // and after the battle is over.
+    function isBattleBusy() {
+        var menu = document.querySelector('.orna-arena-command-menu');
+        return !menu || menu.classList.contains('orna-arena-command-menu-loading');
+    }
+
+    // Usable weapon ability (e.g. "Volley") or quick-action spell matching one of the texts.
+    function findBattleAction(texts) {
+        if (!texts || !texts.length) return null;
+        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions .button, .orna-arena-command-menu-defend');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!isUsableElement(el) || isDisabledButton(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            for (var j = 0; j < texts.length; j++) {
+                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) return el;
+            }
+        }
+        return null;
     }
 
     function getRightBar() {
@@ -262,25 +290,10 @@
         return null;
     }
 
-    function clickActionByText(texts) {
-        if (!Array.isArray(texts)) texts = [texts];
-        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions a, .orna-arena-command-menu-quick-actions button, .orna-arena-command-menu-quick-actions .button');
-        for (var i = 0; i < nodes.length; i++) {
-            var el = nodes[i];
-            if (!isUsableElement(el)) continue;
-            var content = (el.textContent || '').trim().toLowerCase();
-            for (var j = 0; j < texts.length; j++) {
-                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) {
-                    el.click();
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     function healthManaOk() {
-        var u = window.currentUser;
+        // The map's own hero object is updated after every fight; currentUser is the session copy.
+        var api = window.gigaSceneApi;
+        var u = (api && typeof api.hero === 'function' && api.hero()) || window.currentUser;
         if (!u || !u.hp || !u.mana) return true;
         var hp = (u.current_hp / u.hp) * 100;
         var mana = (u.current_mana / u.mana) * 100;
@@ -289,11 +302,21 @@
         return hp >= minHp && mana >= minMana;
     }
 
-    function pickMobElement() {
+    // accept(id) optionally limits which mobs may be picked (Quest Kills Only).
+    function pickMobElement(accept) {
         var bar = getRightBar();
         if (!bar) return null;
-        var mobs = Array.prototype.slice.call(bar.children);
+        var mobs = Array.prototype.slice.call(bar.children).filter(function (el) {
+            var id = el.getAttribute('id');
+            return !isMobSkipped(id) && (!accept || accept(id));
+        });
         if (!mobs.length) return null;
+        // Keep walking to the mob we already chose.
+        if (walkTarget) {
+            for (var w = 0; w < mobs.length; w++) {
+                if (mobs[w].getAttribute('id') === walkTarget) return mobs[w];
+            }
+        }
         if (window.shouldPartyBattle && window.partyBattleMob) {
             for (var i = 0; i < mobs.length; i++) {
                 if (mobs[i].getAttribute('id') == window.partyBattleMob) {
@@ -304,12 +327,17 @@
             if (window.partyBattleType == 2) return null;
         }
         if (window.partyBattleType == 2) return null;
-        // Prefer the nearest mob by stored tile distance; honor an optional max-distance cap.
-        // Falls back to a random mob when distance data is unavailable.
+        // Prefer the nearest mob (live map positions, else the distance stored when the bar was
+        // filled); honor an optional max-distance cap.
+        var api = window.gigaSceneApi;
+        var me = api ? api.origin() : null;
         var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
         var nearest = null, nearestDist = Infinity, haveDist = false;
         for (var k = 0; k < mobs.length; k++) {
-            var d = parseFloat(mobs[k].getAttribute('data-dist'));
+            var d = NaN;
+            var pos = me ? api.mob(mobs[k].getAttribute('id')) : null;
+            if (pos) d = Math.sqrt((pos.x - me.x) * (pos.x - me.x) + (pos.y - me.y) * (pos.y - me.y));
+            else d = parseFloat(mobs[k].getAttribute('data-dist'));
             if (isNaN(d)) continue;
             haveDist = true;
             if (maxDist > 0 && d > maxDist) continue;
@@ -331,27 +359,124 @@
     var battleReadyAt = 0;
     var lastHealAt = 0;
 
-    /* ---- Auto Gather -------------------------------------------------- */
-    function performGather() {
-        try {
-            var markers = document.querySelectorAll('.playerbar-top-left .playerbar-activity[giga]');
-            for (var i = 0; i < markers.length; i++) {
-                var nameEl = markers[i].querySelector('.playerbar-activity-name');
-                var color = nameEl ? getComputedStyle(nameEl).color : '';
-                if (color === 'rgb(255, 255, 255)' || color === 'white') {
-                    markers[i].click();
-                    return;
-                }
-            }
-        } catch (e) {
-            console.warn('[GigaQuickHacks] autoGather error:', e);
+    /* ---- Walking to a map target (shared by Auto Gather and Auto Battle) - */
+    // The server only lets the hero fight a mob or open a chest right next to it, judged from
+    // the last position the map sent. So walk (or teleport, with the Teleport Hack) up to the
+    // target first, and give up on one that cannot be reached in WALK_TIMEOUT_MS.
+    var WALK_TIMEOUT_MS = 30000;
+    var ARRIVE_RANGE = 1.5;
+
+    function tileDistance(a, b) {
+        return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    }
+
+    function makeWalker() {
+        return { target: null, dest: null, startedAt: 0 };
+    }
+
+    // Returns 'arrived', 'walking' or 'timeout'.
+    function walkTowards(walker, api, id, pos, now) {
+        var me = api.origin();
+        if (me && tileDistance(me, pos) <= ARRIVE_RANGE) {
+            walker.target = null;
+            walker.dest = null;
+            return 'arrived';
         }
+        if (walker.target !== id) {
+            walker.target = id;
+            walker.startedAt = now;
+            walker.dest = null;
+        } else if (now - walker.startedAt > WALK_TIMEOUT_MS) {
+            walker.target = null;
+            walker.dest = null;
+            return 'timeout';
+        }
+        // Re-path only when the target moved away from where we are heading.
+        if (!walker.dest || Math.abs(walker.dest.x - pos.x) + Math.abs(walker.dest.y - pos.y) > 1) {
+            walker.dest = { x: pos.x, y: pos.y };
+            if (window.alwaysTeleport) api.teleportTo(pos);
+            else api.walkTo(pos);
+        }
+        return 'walking';
+    }
+
+    function makeSkipList(skipMs) {
+        var until = {};
+        return {
+            has: function (id) {
+                if (!until[id]) return false;
+                if (Date.now() < until[id]) return true;
+                delete until[id];
+                return false;
+            },
+            add: function (id) { until[id] = Date.now() + skipMs; }
+        };
+    }
+
+    /* ---- Auto Gather -------------------------------------------------- */
+    // Opens nearby chests: walks to the nearest one and opens it like a tap would. A chest that
+    // is still there after GATHER_MAX_FAILS tries is skipped for a while.
+    var GATHER_MAX_FAILS = 3;
+    var GATHER_RETRY_MS = 4000;
+    var gatherWalker = makeWalker();
+    var skippedChests = makeSkipList(300000);
+    var chestTries = {};
+    var pendingChest = null;
+    var pendingChestAt = 0;
+
+    function gatherableChests(api) {
+        if (!api || typeof api.chests !== 'function') return [];
+        return api.chests().filter(function (c) { return !skippedChests.has(c.id); });
+    }
+
+    function gatherHasWork() {
+        return !!window.autoGather && gatherableChests(window.gigaSceneApi).length > 0;
+    }
+
+    function performGather() {
+        if (window.inBattle) return;
+        var api = window.gigaSceneApi;
+        if (!api || typeof api.chests !== 'function') return; // only on the world map
+        var now = Date.now();
+        if (pendingChest) {
+            if (now - pendingChestAt < GATHER_RETRY_MS) return;
+            if (api.hasChest(pendingChest)) {
+                chestTries[pendingChest] = (chestTries[pendingChest] || 0) + 1;
+                if (chestTries[pendingChest] >= GATHER_MAX_FAILS) {
+                    skippedChests.add(pendingChest);
+                    delete chestTries[pendingChest];
+                }
+            } else {
+                delete chestTries[pendingChest];
+            }
+            pendingChest = null;
+        }
+        var me = api.origin();
+        var chests = gatherableChests(api);
+        if (!me || !chests.length) { gatherWalker.target = null; return; }
+        var target = null;
+        for (var i = 0; i < chests.length; i++) {
+            if (chests[i].id === gatherWalker.target) { target = chests[i]; break; }
+        }
+        if (!target) {
+            var best = Infinity;
+            chests.forEach(function (c) {
+                var d = tileDistance(me, c);
+                if (d < best) { best = d; target = c; }
+            });
+        }
+        var state = walkTowards(gatherWalker, api, target.id, target, now);
+        if (state === 'timeout') { skippedChests.add(target.id); return; }
+        if (state !== 'arrived') return;
+        pendingChest = target.id;
+        pendingChestAt = now;
+        api.openChest(target.id);
     }
 
     function autoGatherTick() {
         if (!window.autoGather) { gatherTimer = null; return; }
-        performGather();
-        gatherTimer = setTimeout(autoGatherTick, randomIntFromInterval(2000, 4000));
+        try { performGather(); } catch (e) { console.warn('[GigaQuickHacks] autoGather error:', e); }
+        gatherTimer = setTimeout(autoGatherTick, 1000);
     }
 
     function syncAutoGather() {
@@ -477,51 +602,114 @@
     }
 
     /* ---- Auto Battle ---------------------------------------------------- */
+    // Leave the battle the way the Flee button does; Exit if the battle component is gone.
+    var BATTLE_STALL_MS = 10000;
+    var lastBattleProgress = 0;
+    var battleStallSince = 0;
+
+    function leaveBattle() {
+        var battle = window.gigaBattle;
+        if (battle && typeof battle.queueFlee === 'function') {
+            try { battle.queueFlee(); return; } catch (e) { console.warn('[GigaQuickHacks] flee failed:', e); }
+        }
+        if (battle && typeof battle.closeBattle === 'function') {
+            try { battle.closeBattle(); return; } catch (e) { console.warn('[GigaQuickHacks] exit failed:', e); }
+        }
+        window.forceExitBattle = true;
+    }
+
+    // A mob that refuses ENGAGE_MAX_FAILS fights in a row, or cannot be reached, is skipped
+    // for a while.
+    var ENGAGE_MAX_FAILS = 3;
+    var battleWalker = makeWalker();
+    var skippedMobList = makeSkipList(120000);
+    var engageFails = {};
+    var walkTarget = null; // mob Auto Battle is walking to (kept while it stays in the bar)
+    var questDoneNotified = false;
+
+    function isMobSkipped(id) {
+        return skippedMobList.has(id);
+    }
+
+    function skipMob(id) {
+        skippedMobList.add(id);
+        delete engageFails[id];
+        if (walkTarget === id) walkTarget = null;
+    }
+
+    // Quest Kills Only: which mob ids may be picked, or null when the filter is off.
+    function questFilter(api) {
+        if (!window.autoBattleQuestOnly || !api || typeof api.questNeeds !== 'function') return null;
+        return function (id) { return !!api.questNeeds(id); };
+    }
+
+    function noteQuestMobs(found) {
+        if (!window.autoBattleQuestOnly) { questDoneNotified = false; return; }
+        if (found) { questDoneNotified = false; return; }
+        if (!questDoneNotified) { questDoneNotified = true; notify('No quest mobs nearby'); }
+    }
+
     function doStartBattle() {
         if (window.inBattle) return;
-        if (Date.now() < battleReadyAt) return;
+        var api = window.gigaSceneApi;
+        if (!api) return; // only on the world map
+        var now = Date.now();
+        if (now < battleReadyAt) return;
+        if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (!healthManaOk()) return;
-        var target = pickMobElement();
-        if (!target) return;
-        battleReadyAt = Date.now() + 2500;
-        target.click();
+        var target = pickMobElement(questFilter(api));
+        noteQuestMobs(!!target);
+        if (!target) { walkTarget = null; return; }
+        var id = target.getAttribute('id');
+        var mob = api.mob(id);
+        if (!api.origin() || !mob) { skipMob(id); return; }
+        walkTarget = id;
+        var state = walkTowards(battleWalker, api, id, mob, now);
+        if (state === 'timeout') { skipMob(id); return; }
+        if (state === 'walking') { battleReadyAt = now + 1000; return; }
+        walkTarget = null;
+        battleReadyAt = now + 5000;
+        api.engage(id, function () {
+            // Fought (won or fled): the server refuses it again until it respawns, and the map
+            // only drops it a little later, so do not pick it again.
+            skipMob(id);
+        }, function () {
+            engageFails[id] = (engageFails[id] || 0) + 1;
+            if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);
+            battleReadyAt = Date.now() + 1500;
+        });
     }
 
     function doBattleTurn() {
         if (window.forceExitBattle) return;
-        var attacked = false;
-        if (!window.battleAttack || window.onlyAttack) {
-            var atk = getAttackButton();
-            if (isUsableElement(atk)) { atk.click(); attacked = true; }
-        } else {
-            attacked = clickActionByText(window.attackOrder || []) || clickActionByText(window.spellToUse || []);
-            if (!attacked) {
-                var spell = getSpellSlotButton();
-                if (isUsableElement(spell)) { spell.click(); attacked = true; }
-            }
-            if (!attacked) {
-                var attack = getAttackButton();
-                if (isUsableElement(attack)) { attack.click(); attacked = true; }
-            }
+        if (isBattleBusy()) return;
+        // The game updates battleInstanceTimestamp on every turn result. A turn that stays
+        // open while we keep clicking means the clicks do not reach the server.
+        if (window.battleInstanceTimestamp !== lastBattleProgress) {
+            lastBattleProgress = window.battleInstanceTimestamp;
+            battleStallSince = 0;
         }
-        if (!attacked) return;
-
-        if (window.battleInstanceTimestamp === window.lastAttackBattleInstance) {
-            window.uneffectiveBattleAttempts = (window.uneffectiveBattleAttempts || 0) + 1;
-            if (window.uneffectiveBattleAttempts >= 5) {
-                window.uneffectiveBattleAttempts = 0;
-                if (window.runOutOfMana) {
-                    window.forceExitBattle = true;
-                } else {
-                    window.onlyAttack = true;
-                    var attack2 = getAttackButton();
-                    if (isUsableElement(attack2)) attack2.click();
+        if (!battleStallSince) {
+            battleStallSince = Date.now();
+        } else if (Date.now() - battleStallSince > BATTLE_STALL_MS) {
+            battleStallSince = 0;
+            leaveBattle();
+            return;
+        }
+        var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
+        if (!action) {
+            if (window.battleAttack) {
+                action = getAttackButton();
+            } else {
+                action = getSlotOneButton();
+                if (isDisabledButton(action)) {
+                    // Slot 1 is a spell without mana left.
+                    if (window.runOutOfMana) { leaveBattle(); return; }
+                    action = getAttackButton();
                 }
             }
-        } else {
-            window.lastAttackBattleInstance = window.battleInstanceTimestamp;
-            window.uneffectiveBattleAttempts = 0;
         }
+        if (isUsableElement(action) && !isDisabledButton(action)) action.click();
     }
 
     function autoBattleTick() {
@@ -873,17 +1061,21 @@
         wrap.appendChild(makeStepper('Max Distance', 'Only fight mobs within this many tiles (0 = anywhere, nearest first)', function () {
             return window.autoBattleMaxDistance;
         }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
+        wrap.appendChild(makeToggle('Quest Kills Only', 'Only fight mobs your quests still need; wait when none are near', window.autoBattleQuestOnly, function (checked) {
+            window.autoBattleQuestOnly = checked;
+            saveSettings();
+        }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Leave a battle that cannot be won with attacks', window.runOutOfMana, function (checked) {
+        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Flee when the Slot 1 spell runs out of mana (off: attack instead)', window.runOutOfMana, function (checked) {
             window.runOutOfMana = checked;
             saveSettings();
         }));
 
         wrap.appendChild(sectionTitle('Automation'));
-        wrap.appendChild(makeToggle('Auto Gather', 'Collect nearby chests from the left activity bar', window.autoGather, function (checked) {
+        wrap.appendChild(makeToggle('Auto Gather', 'Walk to nearby chests and open them (before Auto Battle)', window.autoGather, function (checked) {
             window.autoGather = checked;
             syncAutoGather();
             saveSettings();
