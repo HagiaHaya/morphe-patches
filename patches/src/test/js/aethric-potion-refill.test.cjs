@@ -29,17 +29,19 @@ function element() {
     };
 }
 
-function game(storage = {}) {
+function game(storage = {}, options = {}) {
     const toast = element();
+    const elements = options.elements || {};
     const document = {
         readyState: 'loading', head: element(),
         addEventListener() {}, createElement: element,
         createEvent: () => ({ initEvent() {} }), getElementsByClassName: () => [],
         getElementById: id => ({
             'giga-qh-toast': toast,
-            'giga-quickhacks-style': true
+            'giga-quickhacks-style': true,
+            ...elements
         })[id] || null,
-        querySelector: () => null,
+        querySelector: sel => (options.querySelector ? options.querySelector(sel) : null),
         querySelectorAll: () => []
     };
     const window = {};
@@ -53,7 +55,105 @@ function game(storage = {}) {
     runInNewContext(globals, context);
     runInNewContext(quick.replace('if (document.readyState ===', HOOKS), context);
     runInNewContext(itemGlobals, context);
-    return { window, toast, clock, context, hooks: window.gigaRefillTest };
+    return { window, toast, clock, context, document, hooks: window.gigaRefillTest };
+}
+
+function refillWorld(options = {}) {
+    const state = game({}, options.docOptions || {});
+    const { window, hooks, clock, toast } = state;
+    const calls = [];
+    window.autoPotionRefill = true;
+    window.potionRefillHealth = options.healthTier || 'x';
+    window.potionRefillHealthLow = options.healthLow != null ? options.healthLow : 20;
+    window.potionRefillHealthKeep = options.healthKeep != null ? options.healthKeep : 60;
+    window.potionRefillMana = options.manaTier || 'off';
+    window.potionRefillManaLow = options.manaLow != null ? options.manaLow : 10;
+    window.potionRefillManaKeep = options.manaKeep != null ? options.manaKeep : 20;
+    const player = {
+        loading: false,
+        inventory: options.inventory || [],
+        user: { gold: options.gold != null ? options.gold : 1000 }
+    };
+    window.gigaPlayer = player;
+    const market = {
+        shop: null,
+        loading: false,
+        user: { gold: options.marketGold != null ? options.marketGold : player.user.gold },
+        closeShop() { calls.push(['closeShop']); market.shop = null; },
+        gigaBuy(item, qty, cb) {
+            calls.push(['buy', item.id, qty]);
+            if (options.failBuy) { cb(false); return; }
+            market.user.gold -= qty * Number(item.price || 0);
+            if (options.updateInventory) options.updateInventory(player.inventory, item, qty);
+            cb(true);
+        }
+    };
+    window.gigaMarket = market;
+    const marketShop = {
+        uuid: 'market-1',
+        inventory: options.marketInventory || []
+    };
+    let townUuid = options.startTown || null;
+    let townLoaded = options.townLoaded !== undefined ? options.townLoaded : true;
+    const shops = options.shops || [{ uuid: 'market-1', name: 'Market', shop_type: 40 }];
+    let leaveCount = 0;
+    let goToTownCount = 0;
+    const sceneApi = {
+        origin: () => ({ x: 0, y: 0 }),
+        mob: () => ({ x: 0, y: 0 }),
+        hero: () => player.user,
+        chests: () => [],
+        hasChest: () => false,
+        openChest() {},
+        engage() {},
+        goToTown(uuid, ok, fail) {
+            goToTownCount += 1;
+            calls.push(['goToTown', uuid]);
+            if (options.failGoToTown) { fail && fail(); return; }
+            if (options.deferGoToTown) { sceneApi.pendingOk = ok; return; }
+            townUuid = uuid;
+            townLoaded = !options.arriveUnloaded;
+            window.gigaTownApi = makeTownApi();
+            if (ok) ok();
+        }
+    };
+    function makeTownApi() {
+        return {
+            uuid: () => townUuid,
+            loaded: () => townLoaded,
+            shops: () => shops,
+            openShop(shop) {
+                calls.push(['openShop', shop.uuid]);
+                market.shop = { ...marketShop, uuid: shop.uuid };
+            },
+            leave() {
+                leaveCount += 1;
+                calls.push(['leave']);
+                townUuid = null;
+                window.gigaTownApi = null;
+            }
+        };
+    }
+    if (!options.noScene) window.gigaSceneApi = sceneApi;
+    if (options.startTown) window.gigaTownApi = makeTownApi();
+    function runTicks(count, step) {
+        let ticks = 0;
+        const limit = count || 40;
+        while (ticks < limit) {
+            if (count == null && !window.gigaRefillActive) break;
+            clock.now += step != null ? step : 1000;
+            hooks.tick();
+            ticks += 1;
+        }
+        return ticks;
+    }
+    return {
+        ...state, window, hooks, clock, toast, calls, player, market, sceneApi,
+        runTicks,
+        setTownLoaded(value) { townLoaded = value; },
+        get leaveCount() { return leaveCount; },
+        get goToTownCount() { return goToTownCount; }
+    };
 }
 
 test('saved profile keeps Potion Refill settings and fresh defaults are off', () => {
@@ -140,4 +240,252 @@ test('purchase quantity clamps to need, stock and gold', () => {
     assert.equal(hooks.qty(5, { quantity: 5, price: 0 }, 100), 0);
     assert.equal(hooks.qty(7, { quantity: 50, price: 10 }, 40), 4);
     assert.equal(hooks.qty(4, { price: 10 }, 40), 4);
+});
+
+
+const X_HEALTH = 'img/useables/x_health_potion.png';
+const SMALL_MANA = 'img/useables/small_mana_potion.png';
+
+function healthPotionItem(id = 'i1', quantity = 10, price = 5) {
+    return { id, type: 'useable', icon: X_HEALTH, quantity, price, name: 'X Health Potion' };
+}
+
+test('world-map refill travels to Origin Town, buys stock and leaves', () => {
+    const state = refillWorld({
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)],
+        marketGold: 100
+    });
+    const { window, hooks, toast, calls, runTicks } = state;
+    state.clock.now += 1000;
+    hooks.tick();
+    assert.equal(window.gigaRefillActive, true);
+    assert.deepEqual(calls[0], ['goToTown', 'home']);
+    runTicks();
+    assert.equal(window.gigaRefillActive, false);
+    assert.equal(hooks.state(), null);
+    assert.deepEqual(calls.map(c => c[0]), ['goToTown', 'openShop', 'buy', 'closeShop', 'leave']);
+    assert.deepEqual(calls[2], ['buy', 'i1', 10]);
+    assert.match(toast.textContent, /Refilled 10 X Health Potion/);
+    assert.match(toast.textContent, /Short on X Health Potion \(45 short\)/);
+});
+
+test('already in Origin Town opens the Market without teleporting and stays in town', () => {
+    const state = refillWorld({
+        startTown: 'home', healthLow: 10, healthKeep: 30,
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 30, 5)],
+        marketGold: 200
+    });
+    const { window, toast, calls, runTicks } = state;
+    state.clock.now += 1000;
+    state.hooks.tick();
+    runTicks();
+    assert.equal(window.gigaRefillActive, false);
+    assert.equal(state.goToTownCount, 0);
+    assert.equal(state.leaveCount, 0);
+    assert.deepEqual(calls, [['openShop', 'market-1'], ['buy', 'i1', 25], ['closeShop']]);
+    assert.equal(toast.textContent, 'Refilled 25 X Health Potion');
+    assert.ok(window.gigaTownApi, 'stays in the town');
+});
+
+test('leaving another town comes before travelling to Origin Town', () => {
+    const state = refillWorld({
+        startTown: 'loton', healthLow: 10, healthKeep: 10,
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)],
+        marketGold: 100
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    const kinds = state.calls.map(c => c[0]);
+    assert.equal(kinds[0], 'leave');
+    assert.ok(kinds.indexOf('goToTown') > 0);
+    assert.equal(state.leaveCount, 2);
+    assert.match(state.toast.textContent, /Refilled 5 X Health Potion/);
+    assert.equal(state.window.gigaRefillActive, false);
+});
+
+test('triggers below Refill Below and tops up other goals below Keep At', () => {
+    const state = refillWorld({
+        healthLow: 20, healthKeep: 60, manaTier: 'small', manaLow: 10, manaKeep: 20,
+        inventory: [
+            { icon: X_HEALTH, count: 20 },
+            { icon: SMALL_MANA, count: 15 }
+        ],
+        marketInventory: [
+            healthPotionItem('h1', 5, 5),
+            { id: 'm1', type: 'useable', icon: SMALL_MANA, quantity: 10, price: 2, name: 'Small Mana Potion' }
+        ],
+        marketGold: 1000
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, false, 'at the low-water mark nothing starts');
+    assert.deepEqual(state.calls, []);
+
+    state.player.inventory[0].count = 19;
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, true);
+    state.runTicks();
+    const buys = state.calls.filter(c => c[0] === 'buy');
+    assert.deepEqual(buys, [['buy', 'h1', 5], ['buy', 'm1', 5]]);
+    assert.match(state.toast.textContent, /Refilled 5 X Health Potion, 5 Small Mana Potion/);
+});
+
+test('shortfall clamps to stock and gold, reports once and backs off', () => {
+    const state = refillWorld({
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)],
+        marketGold: 15
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    assert.deepEqual(state.calls.filter(c => c[0] === 'buy'), [['buy', 'i1', 3]]);
+    assert.match(state.toast.textContent, /Refilled 3 X Health Potion/);
+    assert.match(state.toast.textContent, /Short on X Health Potion \(52 short\)/);
+    assert.equal(state.window.gigaRefillActive, false);
+
+    // A second tick at the same time must not start another trip.
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.equal(state.goToTownCount, 1);
+
+    state.clock.now += 300000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, true);
+    assert.equal(state.goToTownCount, 2);
+});
+
+test('does not start in battle or while fishing', () => {
+    const state = refillWorld({
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    state.window.inBattle = true;
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, false);
+    state.window.inBattle = false;
+    state.context.document.querySelector = sel => (sel === '.fishing' ? element() : null);
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.deepEqual(state.calls, []);
+});
+
+test('reports a missing Market in Origin Town and clears the active flag', () => {
+    const state = refillWorld({
+        startTown: 'home',
+        shops: [{ uuid: 'shop-1', name: 'Shop', shop_type: 0 }],
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.equal(state.hooks.state(), null);
+    assert.match(state.toast.textContent, /No Market in Origin Town/);
+    assert.equal(state.leaveCount, 0);
+});
+
+test('off toggle does no work', () => {
+    const state = refillWorld({
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    state.window.autoPotionRefill = false;
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.deepEqual(state.calls, []);
+});
+
+test('a stuck town entry times out and clears the active flag', () => {
+    const state = refillWorld({
+        deferGoToTown: true,
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    assert.equal(state.window.gigaRefillActive, true);
+    state.runTicks(25, 1000);
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.match(state.toast.textContent, /timed out/);
+});
+
+test('map automation and healing pause while a refill trip is active', () => {
+    const bar = element();
+    const mob = { id: 'm1', getAttribute(name) { return name === 'id' ? 'm1' : null; } };
+    bar.children.push(mob);
+    const state = refillWorld({
+        healthLow: 20, healthKeep: 20,
+        inventory: [
+            { icon: X_HEALTH, count: 0 },
+            { id: 'line', action_key: 'fish_basic', count: 2 }
+        ],
+        docOptions: { elements: { 'giga-right-bar': bar } }
+    });
+    const { window, hooks, player, sceneApi, calls } = state;
+    const actions = [];
+    let healCalls = 0;
+    let engageCalls = 0;
+    let openChestCalls = 0;
+    player.useItem = item => actions.push('fish:' + item.id);
+    player.useableHealItems = [{ id: 'hp' }];
+    player.autoHeal = () => { healCalls += 1; };
+    sceneApi.hero = () => ({ current_hp: 50, hp: 100, current_mana: 100, mana: 100, gold: 100 });
+    sceneApi.chests = () => [{ id: 'c1', x: 1, y: 1 }];
+    sceneApi.openChest = id => { openChestCalls += 1; };
+    sceneApi.engage = () => { engageCalls += 1; };
+    window.startPosition = [0, 0];
+    window.autoWalk = 1;
+    window.walkDelay = 100;
+    window.lastWalk = 0;
+    window.walkFrequency = 0;
+    window.autoGather = true;
+    window.autoRefresh = true;
+    window.autoFisher = true;
+    window.autoBattle = true;
+    window.activateAutoBattle = true;
+    window.autoBattleMinHpPercent = 20;
+    window.autoBattleMinManaPercent = 0;
+    window.autoBattleQuestOnly = false;
+    window.partyBattleType = 0;
+    window.shouldPartyBattle = false;
+    const destinations = [];
+    window.gigaScene = { mapClicked() {}, setDestination(d) { destinations.push(d); } };
+
+    window.gigaRefillActive = true;
+    hooks.walk();
+    hooks.gather();
+    hooks.fish();
+    hooks.heal();
+    hooks.battle();
+    assert.deepEqual(destinations, []);
+    assert.equal(openChestCalls, 0);
+    assert.deepEqual(actions, []);
+    assert.equal(healCalls, 0);
+    assert.equal(engageCalls, 0);
+
+    window.gigaRefillActive = false;
+    hooks.walk();
+    assert.equal(destinations.length, 1);
+    hooks.gather();
+    assert.equal(openChestCalls, 1);
+    hooks.heal();
+    assert.equal(healCalls, 1);
+    hooks.fish();
+    assert.deepEqual(actions, ['fish:line']);
+    window.autoFisher = false;
+    window.autoGather = false;
+    hooks.battle();
+    assert.equal(engageCalls, 1);
+    assert.equal(calls.filter(c => c[0] === 'buy').length, 0);
 });

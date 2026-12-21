@@ -445,7 +445,7 @@
     }
 
     function performGather() {
-        if (window.inBattle) return;
+        if (window.inBattle || window.gigaRefillActive) return;
         var api = window.gigaSceneApi;
         if (!api || typeof api.chests !== 'function') return; // only on the world map
         var now = Date.now();
@@ -535,7 +535,7 @@
 
     /* ---- Auto Heal ------------------------------------------------------ */
     function performAutoHeal() {
-        if (window.inBattle || Date.now() - lastHealAt < 2500) return;
+        if (window.gigaRefillActive || window.inBattle || Date.now() - lastHealAt < 2500) return;
         if (!belowMinimum(liveHero(), 90, 90)) return;
         var proxy = window.gigaPlayer || findVueComponentWithMethod('autoHeal');
         if (!proxy || proxy.loading || typeof proxy.autoHeal !== 'function') return;
@@ -584,7 +584,7 @@
     }
 
     function performAutoFish() {
-        if (!window.autoFisher) return;
+        if (!window.autoFisher || window.gigaRefillActive) return;
         // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
         if (window.inBattle) {
             if (!window.activateAutoBattle) doBattleTurn();
@@ -623,8 +623,13 @@
     /* ---- Potion Refill -------------------------------------------------- */
     // Buys chosen Health/Mana potions at the Origin Town Market when stock runs low.
     var REFILL_TIER_LABELS = { small: 'Small', large: 'Large', greater: 'Greater', super: 'Super', x: 'X' };
+    var REFILL_TICK_MS = 1000;
+    var REFILL_PHASE_TIMEOUT_MS = 20000;
+    var REFILL_RETRY_MS = 300000;
     var refillTimer = null;
     var refill = null;
+    var refillNextAt = 0;
+    window.gigaRefillActive = false;
 
     function potionIconKey(icon) {
         var m = /(?:^|\/)(small|large|greater|super|x)_(health|mana)_potion\.png(?:[?#].*)?$/i.exec(String(icon || ''));
@@ -677,14 +682,317 @@
         return qty > 0 ? qty : 0;
     }
 
+    function potionInventory() {
+        var player = window.gigaPlayer;
+        return (player && player.inventory) || null;
+    }
+
+    function potionGold() {
+        var market = window.gigaMarket;
+        if (market && market.user && typeof market.user.gold === 'number') return market.user.gold;
+        var player = window.gigaPlayer;
+        if (player && player.user && typeof player.user.gold === 'number') return player.user.gold;
+        var hero = liveHero();
+        if (hero && typeof hero.gold === 'number') return hero.gold;
+        return 0;
+    }
+
+    function marketPotionItem(inventory, key) {
+        if (!inventory || !inventory.length) return null;
+        for (var i = 0; i < inventory.length; i++) {
+            var item = inventory[i];
+            if (!item || item.type !== 'useable') continue;
+            if (potionIconKey(item.icon) !== key) continue;
+            if (item.quantity != null && !(item.quantity > 0)) continue;
+            return item;
+        }
+        return null;
+    }
+
+    function setRefillPhase(phase) {
+        if (!refill) return;
+        refill.phase = phase;
+        refill.phaseAt = Date.now();
+    }
+
+    function startRefillTrip(goals) {
+        var held = potionInventory() || [];
+        var queue = [];
+        var heldAtStart = {};
+        for (var i = 0; i < goals.length; i++) {
+            var goal = goals[i];
+            var count = heldPotionCount(held, goal.key);
+            heldAtStart[goal.key] = count;
+            if (count < goal.keep) {
+                queue.push({ key: goal.key, name: goal.name, keep: goal.keep });
+            }
+        }
+        refill = {
+            phase: 'start',
+            phaseAt: Date.now(),
+            heldAtStart: heldAtStart,
+            queue: queue,
+            index: 0,
+            bought: [],
+            short: [],
+            waiting: false,
+            shopUuid: null,
+            startedInHome: false,
+            enteredTown: false
+        };
+        window.gigaRefillActive = true;
+    }
+
+    function finalizeRefill(failMessage) {
+        if (!refill) {
+            window.gigaRefillActive = false;
+            return;
+        }
+        var boughtTotals = {};
+        for (var i = 0; i < refill.bought.length; i++) {
+            var bought = refill.bought[i];
+            boughtTotals[bought.key] = (boughtTotals[bought.key] || 0) + bought.qty;
+        }
+        var stillShort = [];
+        for (var q = 0; q < refill.queue.length; q++) {
+            var goal = refill.queue[q];
+            var after = (refill.heldAtStart[goal.key] || 0) + (boughtTotals[goal.key] || 0);
+            if (after < goal.keep) {
+                stillShort.push({ key: goal.key, name: goal.name, missing: goal.keep - after });
+            }
+        }
+        var message = '';
+        if (refill.bought.length) {
+            var boughtParts = [];
+            for (var b = 0; b < refill.bought.length; b++) {
+                boughtParts.push(refill.bought[b].qty + ' ' + refill.bought[b].name);
+            }
+            message = 'Refilled ' + boughtParts.join(', ');
+        }
+        if (failMessage) {
+            message = message ? message + '; ' + failMessage : failMessage;
+        } else if (stillShort.length) {
+            var shortParts = [];
+            for (var s = 0; s < stillShort.length; s++) {
+                shortParts.push(stillShort[s].name + ' (' + stillShort[s].missing + ' short)');
+            }
+            var shortText = 'Short on ' + shortParts.join(', ');
+            message = message ? message + '; ' + shortText : shortText;
+        }
+        if (message) notify(message);
+        refillNextAt = stillShort.length ? Date.now() + REFILL_RETRY_MS : 0;
+        refill = null;
+        window.gigaRefillActive = false;
+    }
+
+    function abortRefill(message) {
+        if (refill) {
+            try {
+                if (window.gigaMarket && typeof window.gigaMarket.closeShop === 'function') window.gigaMarket.closeShop();
+            } catch (e) { /* ignore */ }
+            if (refill.enteredTown && window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') {
+                try { window.gigaTownApi.leave(); } catch (e) { /* ignore */ }
+            }
+        }
+        finalizeRefill(message);
+    }
+
+    function advanceRefillTrip(now) {
+        if (!refill) return;
+        if (now - refill.phaseAt > REFILL_PHASE_TIMEOUT_MS) {
+            abortRefill('Potion refill timed out');
+            return;
+        }
+        var townApi = window.gigaTownApi;
+        var sceneApi = window.gigaSceneApi;
+        switch (refill.phase) {
+            case 'start':
+                if (townApi) {
+                    if (townApi.uuid && townApi.uuid() === 'home') {
+                        refill.startedInHome = true;
+                        setRefillPhase('wait-town');
+                    } else {
+                        if (typeof townApi.leave === 'function') townApi.leave();
+                        setRefillPhase('wait-world');
+                    }
+                } else if (sceneApi && typeof sceneApi.goToTown === 'function') {
+                    setRefillPhase('enter-town');
+                    try {
+                        sceneApi.goToTown('home', function () {
+                            if (!refill) return;
+                            refill.enteredTown = true;
+                            setRefillPhase('wait-town');
+                        }, function () {
+                            if (!refill) return;
+                            finalizeRefill('Could not enter Origin Town');
+                        });
+                    } catch (e) {
+                        finalizeRefill('Could not enter Origin Town');
+                    }
+                } else {
+                    finalizeRefill('Potion refill failed');
+                }
+                break;
+            case 'wait-world':
+                if (!window.gigaTownApi && window.gigaSceneApi && typeof window.gigaSceneApi.goToTown === 'function') {
+                    setRefillPhase('start');
+                }
+                break;
+            case 'enter-town':
+                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                    (!townApi.loaded || townApi.loaded())) {
+                    refill.enteredTown = true;
+                    setRefillPhase('wait-town');
+                }
+                break;
+            case 'wait-town':
+                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                    (!townApi.loaded || townApi.loaded())) {
+                    setRefillPhase('find-market');
+                }
+                break;
+            case 'find-market': {
+                var shops = (townApi && townApi.shops && townApi.shops()) || [];
+                var market = null;
+                for (var i = 0; i < shops.length; i++) {
+                    var shop = shops[i];
+                    if (shop && (shop.shop_type == 40 || shop.type === 'market')) {
+                        market = shop;
+                        break;
+                    }
+                }
+                if (!market) {
+                    if (refill.enteredTown && townApi && typeof townApi.leave === 'function') {
+                        try { townApi.leave(); } catch (e) { /* ignore */ }
+                    }
+                    finalizeRefill('No Market in Origin Town');
+                    break;
+                }
+                refill.shopUuid = market.uuid;
+                try {
+                    townApi.openShop(market);
+                } catch (e) {
+                    finalizeRefill('Could not open the Market');
+                    break;
+                }
+                setRefillPhase('wait-shop');
+                break;
+            }
+            case 'wait-shop': {
+                var mkt = window.gigaMarket;
+                if (mkt && mkt.shop && (!refill.shopUuid || mkt.shop.uuid === refill.shopUuid) && !mkt.loading) {
+                    setRefillPhase('buy');
+                }
+                break;
+            }
+            case 'buy':
+                if (refill.waiting) break;
+                if (!window.gigaMarket) { finalizeRefill('Market closed'); break; }
+                if (window.gigaMarket.loading) break;
+                if (refill.index >= refill.queue.length) { setRefillPhase('close'); break; }
+                {
+                    var goal = refill.queue[refill.index];
+                    var held = heldPotionCount(potionInventory(), goal.key);
+                    var need = goal.keep - held;
+                    if (need <= 0) { refill.index += 1; break; }
+                    var inventory = (window.gigaMarket.shop && window.gigaMarket.shop.inventory) || [];
+                    var item = marketPotionItem(inventory, goal.key);
+                    var qty = purchaseQuantity(need, item, potionGold());
+                    if (!qty) {
+                        refill.short.push({ key: goal.key, name: goal.name, want: need });
+                        refill.index += 1;
+                        break;
+                    }
+                    if (typeof window.gigaMarket.gigaBuy !== 'function') {
+                        finalizeRefill('Market unavailable');
+                        break;
+                    }
+                    refill.waiting = true;
+                    (function (buyGoal, buyQty, buyNeed, buyItem, indexAtBuy) {
+                        var finish = function (ok) {
+                            if (!refill || refill.index !== indexAtBuy) return;
+                            refill.waiting = false;
+                            if (ok) {
+                                refill.bought.push({ key: buyGoal.key, name: buyGoal.name, qty: buyQty });
+                                if (buyItem.quantity != null) {
+                                    buyItem.quantity = Math.max(0, Number(buyItem.quantity) - buyQty);
+                                }
+                            } else {
+                                refill.short.push({ key: buyGoal.key, name: buyGoal.name, want: buyNeed });
+                            }
+                            refill.index += 1;
+                        };
+                        try {
+                            window.gigaMarket.gigaBuy(buyItem, buyQty, finish);
+                        } catch (e) {
+                            finish(false);
+                        }
+                    })(goal, qty, need, item, refill.index);
+                }
+                break;
+            case 'close':
+                if (window.gigaMarket && typeof window.gigaMarket.closeShop === 'function') {
+                    try { window.gigaMarket.closeShop(); } catch (e) { /* ignore */ }
+                }
+                if (refill.enteredTown && window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') {
+                    try { window.gigaTownApi.leave(); } catch (e) { /* ignore */ }
+                    setRefillPhase('wait-world-exit');
+                } else {
+                    finalizeRefill();
+                }
+                break;
+            case 'wait-world-exit':
+                if (!window.gigaTownApi && window.gigaSceneApi) {
+                    finalizeRefill();
+                }
+                break;
+            default:
+                finalizeRefill('Potion refill failed');
+        }
+    }
+
+    function performPotionRefill() {
+        if (!window.autoPotionRefill) return;
+        var now = Date.now();
+        if (refill) {
+            advanceRefillTrip(now);
+            return;
+        }
+        if (now < refillNextAt) return;
+        if (window.inBattle || isFishingScene()) return;
+        var inventory = potionInventory();
+        if (!inventory) return;
+        var goals = activePotionRefillGoals();
+        if (!goals.length) return;
+        var low = false;
+        for (var i = 0; i < goals.length; i++) {
+            if (heldPotionCount(inventory, goals[i].key) < goals[i].low) {
+                low = true;
+                break;
+            }
+        }
+        if (!low) return;
+        startRefillTrip(goals);
+        advanceRefillTrip(now);
+    }
+
     function autoRefillTick() {
         if (!window.autoPotionRefill) { refillTimer = null; return; }
-        refillTimer = setTimeout(autoRefillTick, 1000);
+        try { performPotionRefill(); } catch (e) { console.warn('[GigaQuickHacks] potionRefill error:', e); }
+        if (window.autoPotionRefill) refillTimer = setTimeout(autoRefillTick, REFILL_TICK_MS);
+        else refillTimer = null;
     }
 
     function syncAutoRefill() {
-        if (window.autoPotionRefill && !refillTimer) autoRefillTick();
-        if (!window.autoPotionRefill && refillTimer) { clearTimeout(refillTimer); refillTimer = null; }
+        if (window.autoPotionRefill && !refillTimer) {
+            refillNextAt = 0;
+            autoRefillTick();
+        }
+        if (!window.autoPotionRefill) {
+            if (refillTimer) { clearTimeout(refillTimer); refillTimer = null; }
+            if (refill) { refill = null; window.gigaRefillActive = false; }
+            refillNextAt = 0;
+        }
     }
 
     /* ---- Auto Walk ------------------------------------------------------ */
@@ -699,7 +1007,7 @@
     }
 
     function performWalk() {
-        if (!window.autoWalk) return;
+        if (!window.autoWalk || window.gigaRefillActive) return;
         if (!ensureStartPosition()) return;
         var scene = findGameScene();
         if (!scene || typeof scene.setDestination !== 'function') return;
@@ -789,7 +1097,7 @@
     }
 
     function doStartBattle() {
-        if (window.inBattle) return;
+        if (window.inBattle || window.gigaRefillActive) return;
         var api = window.gigaSceneApi;
         if (!api) return; // only on the world map
         var now = Date.now();
@@ -929,6 +1237,7 @@
     function syncAllLoops() {
         syncAutoGather();
         syncAutoFisher();
+        syncAutoRefill();
         syncAutoArena();
         syncAutoContinue();
         syncAutoHeal();
