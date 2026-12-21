@@ -1,3 +1,9 @@
+## [1.6.0-dev.14](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.13...v1.6.0-dev.14) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Improve auto battle timing, healing and quest targeting ([3f3b688](https://github.com/HagiaHaya/morphe-patches/commit/3f3b688475df1ed1ea2396aa120a8e54136b1229))
+
 ## [1.6.0-dev.13](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.12...v1.6.0-dev.13) (2026-12-20)
 
 ### 🐛 Bug Fixes
