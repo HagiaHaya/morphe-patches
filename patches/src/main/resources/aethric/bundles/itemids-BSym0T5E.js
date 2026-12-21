@@ -12,6 +12,7 @@ window.partyBattleType = 0
 
 window.activateAutoBattle = false
 window.autoGather = false
+window.autoFisher = false
 window.autoBattle = false
 window.autoContinue = false
 window.autoRefresh = false

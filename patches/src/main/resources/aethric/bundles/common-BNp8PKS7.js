@@ -36839,7 +36839,7 @@ let Za = class extends ne {
         //GIGA: Feed information of battle results
         window.lastBattleResult = t
         //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
-        if (window.autoContinue && !this.replay) {
+        if ((window.autoContinue || (window.autoFisher && !window.gigaSceneApi)) && !this.replay) {
             var gigaSelf = this;
             setTimeout(function () { try { gigaSelf.closeBattle() } catch (gigaErr) {} }, 500);
         }
@@ -73886,7 +73886,7 @@ let ib = class extends ne {
     startInteraction(t) {
         this.interactionKey = t.interaction_key, this.interaction = t.interaction, this.solution = [], this.interacting = !0, ue.play("long_buzz"), ue.play("heartbeat");
         //GIGA: Remove player requirement on fishing
-        if (!window.removeFishing) {
+        if (!window.removeFishing && !window.autoFisher) {
             let s = {
                 type: "SpawnFish"
             };
