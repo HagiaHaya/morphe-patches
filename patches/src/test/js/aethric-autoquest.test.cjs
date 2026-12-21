@@ -61,7 +61,8 @@ function game(storage = {}) {
         clearInterval() {}, setInterval() { return 0; }
     };
     const exposed = quick.replace('if (document.readyState ===',
-        'window.syncQuests = syncAutoQuests; window.automationTab = buildAutomationTab; ' +
+        'window.syncQuests = syncAutoQuests; window.questTick = autoQuestTick; window.automationTab = buildAutomationTab; ' +
+        'window.aqFns = { doStartBattle: doStartBattle, performGather: performGather, performAutoFish: performAutoFish, performWalk: performWalk }; ' +
         'window.__aq = { parseStoryObjectives: parseStoryObjectives, trackerQuestList: trackerQuestList, ' +
         'parseTrackedQuests: parseTrackedQuests, questMonitorRegions: questMonitorRegions, ' +
         'parseTrackedObjectives: parseTrackedObjectives, parseAcceptObjectives: parseAcceptObjectives, ' +
@@ -290,4 +291,210 @@ test('accept objectives, objective priority and mob choice follow the design', (
         { uuid: 'q4', can_take: true, tier: 2, completed: true }
     ], 10).map(x => x.uuid)), ['q1']);
     assert.deepEqual(plain(q.npcQuestsToAccept(null, 10)), []);
+});
+
+function questGame() {
+    const state = game();
+    const { window, clock } = state;
+    const calls = [];
+    const store = { metaHints: [], questgivers: {}, conversationOpen: false, focusedQuestgiver: null };
+    const responses = {};
+    const bridge = {
+        storyStore: store, gameContext: { tracked_quest: null },
+        endpoints: { tracker: 'tracker', npc: 'npc', storyList: 'storyList', story: 'story', map: 'map', towns: 'towns' },
+        openQuestgiver(uuid) {
+            calls.push(['open', uuid]);
+            store.conversationOpen = true;
+            store.focusedQuestgiver = store.questgivers[uuid] || null;
+        },
+        get(url, params) {
+            calls.push(['get', url, params]);
+            return Promise.resolve(responses['GET ' + url] || { success: true, result: {} });
+        },
+        post(url, params) {
+            calls.push(['post', url, params]);
+            return Promise.resolve(responses['POST ' + url + ' ' + (params && params.action)] || { success: true });
+        },
+        refreshStory() { calls.push(['story']); return Promise.resolve({ success: true }); }
+    };
+    let mobs = [];
+    const api = {
+        origin: () => ({ x: 0, y: 0 }),
+        hero: () => window.currentUser,
+        mob: id => (id === 'rat' ? { x: 1, y: 0 } : null),
+        mobs: () => mobs,
+        teleportTo(loc) { calls.push(['tp', loc.x, loc.y]); },
+        engage(id, ok, fail) { calls.push(['engage', id]); api.lastEngage = { id, ok, fail }; },
+        enterTown(uuid) { calls.push(['enterTown', uuid]); return api.canEnterTown !== false; },
+        regionCenter(uuid) { return uuid === 'reg1' ? { x: 15, y: 35 } : null; },
+        openChest(id) { calls.push(['openChest', id]); },
+        chests: () => []
+    };
+    window.gigaQuestBridge = bridge;
+    window.gigaSceneApi = api;
+    window.currentUser = { tier: 10, hp: 100, current_hp: 100, mana: 100, current_mana: 100 };
+    window.autoQuest = true;
+    async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
+    return { ...state, calls, store, responses, bridge, api, flush, setMobs(next) { mobs = next; } };
+}
+
+function killHint(regions) {
+    return { req_key: 'monsters', hint_text: 'Slay rats', req_meta_hint: { cls_key: 'monsters',
+        amount: { thing: 'rat', num_acquired: 0, num_required: 3, monster_name: 'Rat' }, monster_regions: regions } };
+}
+
+test('off toggle does nothing; on starts one timer and refreshes quest data before acting', async () => {
+    const s = questGame();
+    s.window.autoQuest = false;
+    s.window.syncQuests();
+    assert.equal(s.timers.length, 0);
+    s.window.autoQuest = true;
+    s.window.syncQuests();
+    assert.equal(s.timers.filter(t => !t.cleared).length, 1);
+    s.window.questTick();
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' || c[0] === 'get' || c[0] === 'story')),
+        [['post', 'tracker', { action: 'sync' }], ['get', 'map', null], ['story']]);
+    await s.flush();
+    const before = s.calls.length;
+    s.window.questTick();
+    assert.equal(s.calls.length, before);
+    assert.equal(s.toast.textContent, 'No automatic quest objectives left');
+    s.window.autoQuest = false;
+    s.window.syncQuests();
+    assert.ok(s.timers.some(t => t.cleared));
+});
+
+test('story kill objective teleports to region, scans mobs, teleports to target and engages once', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]]])];
+    s.setMobs([
+        { id: 'm1', x: 5, y: 6, type_id: 'rat', needsQuest: true, is_quest: true },
+        { id: 'm2', x: 1, y: 1, type_id: 'bat', needsQuest: true, is_quest: true }
+    ]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20]]);
+    s.clock.now += 1500;
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 5, 6]]);
+    s.clock.now += 500;
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'm1']]);
+    s.clock.now += 1000;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 1);
+
+    const actions = [];
+    const attack = { getClientRects: () => [1], click: () => actions.push('attack') };
+    s.document.querySelector = sel => {
+        if (sel === '.orna-arena-command-menu-attack') return attack;
+        if (sel === '.orna-arena-command-menu') return { classList: { contains: () => false } };
+        return null;
+    };
+    s.window.gigaBattle = { replay: false, finished: false, loading: false, draining: false,
+        callbackLoading: false, reconnectLoading: false, ourTurn: true,
+        battle: { uuid: 'b', stateId: 't1', itemsEnabled: false } };
+    s.api.lastEngage.ok();
+    s.window.inBattle = true;
+    s.window.questTick();
+    assert.deepEqual(actions, ['attack']);
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 1);
+    s.window.inBattle = false;
+    s.window.gigaBattle = null;
+    s.clock.now += 1000;
+    const before = s.calls.length;
+    s.window.questTick();
+    assert.equal(s.calls.length, before);
+    s.window.questTick();
+    assert.ok(s.calls.slice(before).some(c => c[0] === 'post' && c[2] && c[2].action === 'sync'));
+});
+
+test('empty locations advance through every location before cycling', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]], ['reg2', [30, 40]]])];
+    s.setMobs([]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20]]);
+    s.clock.now += 1500; s.window.questTick(); // waitScan -> waitEmpty
+    s.clock.now += 4000; s.window.questTick(); // advance index -> teleport phase
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 30, 40]]);
+    s.clock.now += 1500; s.window.questTick();
+    s.clock.now += 4000; s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 30, 40], ['tp', 10, 20]]);
+});
+
+test('refused engagements retry and skip a mob after three failures', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]]])];
+    s.setMobs([{ id: 'm1', x: 5, y: 6, type_id: 'rat', needsQuest: true }]);
+    s.window.questTick(); await s.flush();
+    for (let attempt = 0; attempt < 3; attempt++) {
+        s.window.questTick(); // tp to region (or mob)
+        s.clock.now += 1500; s.window.questTick(); // scan -> tp mob / next phase
+        if (s.calls.filter(c => c[0] === 'engage').length === attempt) {
+            s.clock.now += 500; s.window.questTick(); // engage
+        }
+        assert.equal(s.calls.filter(c => c[0] === 'engage').length, attempt + 1);
+        s.api.lastEngage.fail();
+    }
+    s.clock.now += 1500; s.window.questTick();
+    s.clock.now += 1500; s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 3);
+    assert.ok(s.calls.some(c => c[0] === 'tp' && c[1] === 10 && c[2] === 20));
+});
+
+test('completable tracked quest posts complete once per cooldown', async () => {
+    const s = questGame();
+    s.responses['POST tracker sync'] = { success: true, result: { quests: [{ heading: 'Daily', quests: [
+        { type: 'quest', quest: { uuid: 'q1', type_id: 'daily', name: 'Done', can_complete: true,
+            tasks: [{ key: 'monsters', subject_id: 'rat', progress: [2, 2] }] } }
+    ] }] } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    const completes = () => s.calls.filter(c => c[0] === 'post' && c[2] && c[2].action === 'complete');
+    assert.deepEqual(plain(completes()), [['post', 'tracker', { action: 'complete', uuid: 'q1', type_id: 'daily' }]]);
+    s.clock.now += 1000;
+    await s.flush();
+    s.window.questTick();
+    assert.equal(completes().length, 1);
+});
+
+test('Auto Quests owns the map while other automations are on', () => {
+    const s = questGame();
+    s.bar.appendChild(Object.assign(element(), { id: 'rat' }));
+    s.window.autoBattleMinHpPercent = 20;
+    s.window.autoBattleMinManaPercent = 0;
+    s.window.aqFns.doStartBattle();
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 0);
+    s.window.autoQuest = false;
+    s.window.aqFns.doStartBattle();
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 1);
+
+    s.window.autoGather = true;
+    s.window.autoFisher = true;
+    s.window.autoWalk = 1;
+    s.window.autoQuest = true;
+    s.api.chests = () => [{ id: 'c1', x: 0, y: 0 }];
+    s.api.openChest = id => s.calls.push(['openChest', id]);
+    s.window.gigaPlayer = { loading: false, inventory: [{ id: 'line', action_key: 'fish_basic', count: 1 }], useItem() { s.calls.push(['useItem']); } };
+    s.window.gigaScene = { mapClicked() {}, setDestination() { s.calls.push(['walk']); } };
+    s.window.currentUser.location = { longitude: 184, latitude: 249 };
+    s.bar.replaceChildren();
+    s.clock.now += 30000;
+    s.window.aqFns.performGather();
+    s.window.aqFns.performAutoFish();
+    s.window.aqFns.performWalk();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'openChest' || c[0] === 'useItem' || c[0] === 'walk'), []);
+    s.window.autoQuest = false;
+    s.clock.now += 30000;
+    s.window.aqFns.performGather();
+    s.window.aqFns.performAutoFish();
+    s.window.aqFns.performWalk();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'openChest' || c[0] === 'useItem' || c[0] === 'walk').map(c => c[0]),
+        ['openChest', 'useItem', 'walk']);
 });

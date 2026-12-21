@@ -633,6 +633,7 @@
 
     function performGather() {
         if (window.inBattle) return;
+        if (window.autoQuest) return;
         var api = window.gigaSceneApi;
         if (!api || typeof api.chests !== 'function') return; // only on the world map
         var now = Date.now();
@@ -772,6 +773,7 @@
 
     function performAutoFish() {
         if (!window.autoFisher) return;
+        if (window.autoQuest) return;
         // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
         if (window.inBattle) {
             if (!window.activateAutoBattle) doBattleTurn();
@@ -807,6 +809,35 @@
         if (!window.autoFisher && fisherTimer) { clearTimeout(fisherTimer); fisherTimer = null; }
     }
 
+    /* ---- Auto Quests ---------------------------------------------------- */
+    var QUEST_TICK_MS = 1000;
+    var QUEST_REFRESH_MS = 10000;
+    var QUEST_TELEPORT_SETTLE_MS = 1500;
+    var QUEST_MOB_SETTLE_MS = 500;
+    var QUEST_EMPTY_LOCATION_WAIT_MS = 4000;
+    var QUEST_NO_TARGET_COOLDOWN_MS = 5000;
+    var QUEST_ENGAGE_TIMEOUT_MS = 8000;
+    var QUEST_DIALOG_CLICK_MS = 600;
+    var QUEST_TALK_TRIED_MS = 120000;
+    var QUEST_COMPLETE_TRIED_MS = 60000;
+    var QUEST_ACTION_PACE_MS = 700;
+
+    var questData = { trackerSync: null, mapData: null, refreshedAt: 0, loading: false, needRefresh: false, hasLoaded: false };
+    var questWasInBattle = false;
+    var questAcceptTried = makeSkipList(QUEST_TALK_TRIED_MS);
+    var questCompleteTried = makeSkipList(QUEST_COMPLETE_TRIED_MS);
+    var questSkipTried = makeSkipList(60000);
+    var questSkippedMobs = makeSkipList(60000);
+    var questPendingEngage = null;
+    var questSearch = null;
+    var questTalkTarget = null;
+    var questTownLeaving = null;
+    var questNpcJob = null;
+    var questNpcTried = makeSkipList(QUEST_TALK_TRIED_MS);
+    var questIdleNotified = false;
+    var lastQuestActionAt = 0;
+    var lastConversationClickAt = 0;
+
     function syncAutoQuests() {
         if (window.autoQuest && !questTimer) autoQuestTick();
         if (!window.autoQuest && questTimer) { clearTimeout(questTimer); questTimer = null; }
@@ -814,7 +845,201 @@
 
     function autoQuestTick() {
         if (!window.autoQuest) { questTimer = null; return; }
-        questTimer = setTimeout(autoQuestTick, 1000);
+        try { performAutoQuest(); } catch (e) { console.warn('[GigaQuickHacks] autoQuest error:', e); }
+        if (window.autoQuest) questTimer = setTimeout(autoQuestTick, QUEST_TICK_MS);
+        else questTimer = null;
+    }
+
+    function refreshQuestData() {
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || questData.loading) return;
+        questData.loading = true;
+        var requests = [
+            bridge.post(bridge.endpoints.tracker, { action: 'sync' }),
+            bridge.get(bridge.endpoints.map),
+            typeof bridge.refreshStory === 'function' ? bridge.refreshStory() : null
+        ];
+        Promise.all(requests).then(function (results) {
+            questData.trackerSync = results[0] || null;
+            questData.mapData = results[1] || null;
+            questData.refreshedAt = Date.now();
+            questData.loading = false;
+            questData.needRefresh = false;
+            questData.hasLoaded = true;
+        }, function () {
+            questData.loading = false;
+            questData.needRefresh = false;
+            questData.hasLoaded = true;
+            questData.refreshedAt = Date.now() + 2000;
+        });
+    }
+
+    function resolveQuestLocations(objective, api) {
+        var out = [];
+        var locations = Array.isArray(objective.locations) ? objective.locations : [];
+        for (var i = 0; i < locations.length; i++) {
+            var loc = locations[i];
+            if (!loc) continue;
+            if (typeof loc.x === 'number' && typeof loc.y === 'number') {
+                out.push({ x: loc.x, y: loc.y });
+            } else if (loc.region && api && typeof api.regionCenter === 'function') {
+                var center = api.regionCenter(loc.region);
+                if (center) out.push({ x: center.x, y: center.y });
+            }
+        }
+        return out;
+    }
+
+    function performQuestKill(api, objective, now) {
+        if (!questSearch || questSearch.key !== objective.key) {
+            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0, fails: {}, passAt: 0 };
+        }
+        var search = questSearch;
+        if (questPendingEngage) {
+            if (now - questPendingEngage.at > QUEST_ENGAGE_TIMEOUT_MS) {
+                if (questPendingEngage.id) search.fails[questPendingEngage.id] = (search.fails[questPendingEngage.id] || 0) + 1;
+                questPendingEngage = null;
+                search.phase = 'teleport';
+                search.teleportAt = 0;
+            } else {
+                return;
+            }
+        }
+        if (search.phase === 'engage') {
+            if (now - search.mobAt < QUEST_MOB_SETTLE_MS) return;
+            var id = search.mobId;
+            search.phase = 'wait';
+            var pending = { id: id, at: now };
+            questPendingEngage = pending;
+            api.engage(id, function () {
+                questSkippedMobs.add(id);
+            }, function () {
+                search.fails[id] = (search.fails[id] || 0) + 1;
+                if (search.fails[id] >= 3) questSkippedMobs.add(id);
+                if (questPendingEngage === pending) questPendingEngage = null;
+                search.phase = 'teleport';
+                search.teleportAt = 0;
+            });
+            return;
+        }
+        if (search.phase === 'waitScan') {
+            if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS) return;
+            var allMobs = typeof api.mobs === 'function' ? api.mobs() : [];
+            var mobs = [];
+            for (var m = 0; m < allMobs.length; m++) {
+                var candidate = allMobs[m];
+                if (!candidate || questSkippedMobs.has(candidate.id)) continue;
+                if ((search.fails[candidate.id] || 0) >= 3) continue;
+                mobs.push(candidate);
+            }
+            var mob = chooseQuestMob(mobs, objective.typeId, api.origin());
+            if (mob) {
+                api.teleportTo({ x: mob.x, y: mob.y });
+                search.phase = 'engage';
+                search.mobId = mob.id;
+                search.mobAt = now;
+            } else {
+                search.phase = 'waitEmpty';
+            }
+            return;
+        }
+        if (search.phase === 'waitEmpty') {
+            if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS + QUEST_EMPTY_LOCATION_WAIT_MS) return;
+            search.locationIndex++;
+            search.phase = 'teleport';
+            return;
+        }
+        var locations = resolveQuestLocations(objective, api);
+        if (!locations.length) locations = [{ current: true }];
+        if (search.locationIndex >= locations.length) {
+            if (now < search.passAt) return;
+            search.locationIndex = 0;
+            search.passAt = now + QUEST_NO_TARGET_COOLDOWN_MS;
+            questData.needRefresh = true;
+        }
+        var loc = locations[search.locationIndex];
+        api.teleportTo(loc.current ? (api.origin() || { x: 0, y: 0 }) : { x: loc.x, y: loc.y });
+        search.phase = 'waitScan';
+        search.teleportAt = now;
+    }
+
+    function advanceQuestConversation(now) { return false; }
+    function performTownStep(bridge, now) { return false; }
+
+    function performAutoQuest() {
+        if (!window.autoQuest) return;
+        if (window.inBattle) {
+            questWasInBattle = true;
+            if (!window.activateAutoBattle) doBattleTurn();
+            return;
+        }
+        if (questWasInBattle) {
+            questWasInBattle = false;
+            questPendingEngage = null;
+            questSearch = null;
+            questData.needRefresh = true;
+            return;
+        }
+        var bridge = window.gigaQuestBridge;
+        if (!bridge) return;
+        var store = bridge.storyStore || {};
+        if (store.conversationOpen) {
+            advanceQuestConversation(Date.now());
+            return;
+        }
+        var now = Date.now();
+        if (!questData.hasLoaded || questData.needRefresh || now - questData.refreshedAt >= QUEST_REFRESH_MS) {
+            if (!questData.loading) refreshQuestData();
+            if (!questData.hasLoaded || questData.loading || questData.needRefresh) return;
+        }
+        if (window.gigaTown) {
+            performTownStep(bridge, now);
+            return;
+        }
+        questTownLeaving = null;
+        var api = window.gigaSceneApi;
+        if (!api) return;
+        var objective = chooseQuestObjective({
+            metaHints: store.metaHints,
+            trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest),
+            mapData: questData.mapData,
+            questgivers: store.questgivers,
+            autoQuestAccept: window.autoQuestAccept,
+            acceptTried: function (key) { return questAcceptTried.has(key); }
+        });
+        if (!objective) {
+            if (!questIdleNotified) {
+                questIdleNotified = true;
+                notify('No automatic quest objectives left');
+            }
+            return;
+        }
+        questIdleNotified = false;
+        if (questSkipTried.has(objective.key)) return;
+        if (objective.kind === 'complete') {
+            if (questCompleteTried.has(objective.key)) return;
+            lastQuestActionAt = now;
+            questCompleteTried.add(objective.key);
+            var request = bridge.post(bridge.endpoints.tracker, { action: 'complete', uuid: objective.questUuid, type_id: objective.typeId });
+            if (request && typeof request.then === 'function') {
+                request.then(function () { questData.needRefresh = true; }, function () { questData.needRefresh = true; });
+            } else {
+                questData.needRefresh = true;
+            }
+            return;
+        }
+        if (objective.kind === 'talk') {
+            if (questTalkTarget && questTalkTarget.key === objective.key) return;
+            if (now - lastQuestActionAt < QUEST_ACTION_PACE_MS) return;
+            lastQuestActionAt = now;
+            if (typeof api.enterTown !== 'function' || !api.enterTown(objective.town)) {
+                questSkipTried.add(objective.key);
+                return;
+            }
+            questTalkTarget = { key: objective.key, town: objective.town, giver: objective.giver, source: objective.source, opened: false };
+            return;
+        }
+        if (objective.kind === 'kill') performQuestKill(api, objective, now);
     }
 
     /* ---- Auto Walk ------------------------------------------------------ */
@@ -830,6 +1055,7 @@
 
     function performWalk() {
         if (!window.autoWalk) return;
+        if (window.autoQuest) return;
         if (!ensureStartPosition()) return;
         var scene = findGameScene();
         if (!scene || typeof scene.setDestination !== 'function') return;
@@ -925,6 +1151,7 @@
         var now = Date.now();
         if (now < battleReadyAt) return;
         if (window.autoFisher) return; // Auto Fisher owns the map while it is on
+        if (window.autoQuest) return; // Auto Quests owns the map while it is on
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
@@ -1059,6 +1286,7 @@
     function syncAllLoops() {
         syncAutoGather();
         syncAutoFisher();
+        syncAutoQuests();
         syncAutoArena();
         syncAutoContinue();
         syncAutoHeal();
