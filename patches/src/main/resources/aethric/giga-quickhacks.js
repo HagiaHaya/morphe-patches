@@ -28,6 +28,13 @@
     // Automation and automation configuration
     ensureGlobal('autoGather', false);
     ensureGlobal('autoFisher', false);
+    ensureGlobal('autoPotionRefill', false);
+    ensureGlobal('potionRefillHealth', 'off');
+    ensureGlobal('potionRefillHealthLow', 10);
+    ensureGlobal('potionRefillHealthKeep', 20);
+    ensureGlobal('potionRefillMana', 'off');
+    ensureGlobal('potionRefillManaLow', 10);
+    ensureGlobal('potionRefillManaKeep', 20);
     ensureGlobal('autoArena', false);
     ensureGlobal('autoContinue', false);
     ensureGlobal('autoRefresh', false);
@@ -611,6 +618,73 @@
     function syncAutoFisher() {
         if (window.autoFisher && !fisherTimer) { lastFishCastAt = 0; noLinesNotified = false; autoFisherTick(); }
         if (!window.autoFisher && fisherTimer) { clearTimeout(fisherTimer); fisherTimer = null; }
+    }
+
+    /* ---- Potion Refill -------------------------------------------------- */
+    // Buys chosen Health/Mana potions at the Origin Town Market when stock runs low.
+    var REFILL_TIER_LABELS = { small: 'Small', large: 'Large', greater: 'Greater', super: 'Super', x: 'X' };
+    var refillTimer = null;
+    var refill = null;
+
+    function potionIconKey(icon) {
+        var m = /(?:^|\/)(small|large|greater|super|x)_(health|mana)_potion\.png(?:[?#].*)?$/i.exec(String(icon || ''));
+        return m ? (m[1].toLowerCase() + '_' + m[2].toLowerCase()) : null;
+    }
+
+    function heldPotionCount(inventory, key) {
+        if (!inventory || !inventory.length) return 0;
+        var total = 0;
+        for (var i = 0; i < inventory.length; i++) {
+            var item = inventory[i];
+            if (!item || potionIconKey(item.icon) !== key) continue;
+            var count = Number(item.count);
+            if (!(count > 0)) continue;
+            total += count;
+        }
+        return total;
+    }
+
+    function refillGoal(kind, tier, low, keep) {
+        if (!tier || tier === 'off' || !REFILL_TIER_LABELS[tier]) return null;
+        low = Number(low) || 0;
+        keep = Number(keep) || 0;
+        if (low <= 0 || keep <= 0) return null;
+        return {
+            key: tier + '_' + kind,
+            name: REFILL_TIER_LABELS[tier] + ' ' + (kind === 'health' ? 'Health' : 'Mana') + ' Potion',
+            low: low,
+            keep: Math.max(low, keep)
+        };
+    }
+
+    function activePotionRefillGoals() {
+        var goals = [];
+        var health = refillGoal('health', window.potionRefillHealth, window.potionRefillHealthLow, window.potionRefillHealthKeep);
+        if (health) goals.push(health);
+        var mana = refillGoal('mana', window.potionRefillMana, window.potionRefillManaLow, window.potionRefillManaKeep);
+        if (mana) goals.push(mana);
+        return goals;
+    }
+
+    function purchaseQuantity(need, item, gold) {
+        if (!item || !(need > 0)) return 0;
+        if (item.quantity != null && !(item.quantity > 0)) return 0;
+        var price = Number(item.price);
+        if (!(price > 0)) return 0;
+        var affordable = Math.floor((Number(gold) || 0) / price);
+        var stock = item.quantity != null ? Number(item.quantity) : need;
+        var qty = Math.min(need, affordable, stock);
+        return qty > 0 ? qty : 0;
+    }
+
+    function autoRefillTick() {
+        if (!window.autoPotionRefill) { refillTimer = null; return; }
+        refillTimer = setTimeout(autoRefillTick, 1000);
+    }
+
+    function syncAutoRefill() {
+        if (window.autoPotionRefill && !refillTimer) autoRefillTick();
+        if (!window.autoPotionRefill && refillTimer) { clearTimeout(refillTimer); refillTimer = null; }
     }
 
     /* ---- Auto Walk ------------------------------------------------------ */
@@ -1252,6 +1326,50 @@
         return wrap;
     }
 
+    var REFILL_TIER_OPTIONS = [
+        { label: 'OFF', value: 'off' },
+        { label: 'Small', value: 'small' },
+        { label: 'Large', value: 'large' },
+        { label: 'Greater', value: 'greater' },
+        { label: 'Super', value: 'super' },
+        { label: 'X', value: 'x' }
+    ];
+
+    function buildRefillTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Potion Refill'));
+        wrap.appendChild(makeToggle('Auto Potion Refill', 'Buy chosen potions at the Origin Town Market when stock runs low', window.autoPotionRefill, function (checked) {
+            window.autoPotionRefill = checked;
+            syncAutoRefill();
+            saveSettings();
+        }));
+        wrap.appendChild(sectionTitle('Health Potion'));
+        wrap.appendChild(makeCycle('Health Potion', 'Tier to keep in stock', REFILL_TIER_OPTIONS, function () {
+            return window.potionRefillHealth || 'off';
+        }, function (v) { window.potionRefillHealth = v; }));
+        wrap.appendChild(makeStepper('Health Refill Below', 'Refill when Health Potions fall below this count', function () {
+            return Number(window.potionRefillHealthLow) || 0;
+        }, function (v) { window.potionRefillHealthLow = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(makeStepper('Health Keep At', 'Buy up to this many Health Potions', function () {
+            return Number(window.potionRefillHealthKeep) || 0;
+        }, function (v) { window.potionRefillHealthKeep = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(sectionTitle('Mana Potion'));
+        wrap.appendChild(makeCycle('Mana Potion', 'Tier to keep in stock', REFILL_TIER_OPTIONS, function () {
+            return window.potionRefillMana || 'off';
+        }, function (v) { window.potionRefillMana = v; }));
+        wrap.appendChild(makeStepper('Mana Refill Below', 'Refill when Mana Potions fall below this count', function () {
+            return Number(window.potionRefillManaLow) || 0;
+        }, function (v) { window.potionRefillManaLow = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(makeStepper('Mana Keep At', 'Buy up to this many Mana Potions', function () {
+            return Number(window.potionRefillManaKeep) || 0;
+        }, function (v) { window.potionRefillManaKeep = v; }, 1, 1, 999, function (v) { return String(v); }));
+        var hint = document.createElement('p');
+        hint.className = 'giga-qh-hint';
+        hint.textContent = 'Refill Below is the low-water mark that starts a trip; Keep At is the amount bought up to, limited by the Market stock and gold. If Keep At is lower than Refill Below, Refill Below becomes the target.';
+        wrap.appendChild(hint);
+        return wrap;
+    }
+
     function buildFiltersTab() {
         var wrap = document.createElement('div');
         function refreshMobs() {
@@ -1380,6 +1498,7 @@
         var content;
         if (currentTab === 'teleport') content = buildTeleportTab();
         else if (currentTab === 'automation') content = buildAutomationTab();
+        else if (currentTab === 'refill') content = buildRefillTab();
         else if (currentTab === 'filters') content = buildFiltersTab();
         else content = buildHacksTab();
         bodyEl.appendChild(content);
@@ -1413,7 +1532,7 @@
 
         tabsEl = document.createElement('div');
         tabsEl.className = 'giga-qh-tabs';
-        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['filters', 'Filters']].forEach(function (entry) {
+        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'giga-qh-tab';
