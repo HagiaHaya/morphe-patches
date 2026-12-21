@@ -1,3 +1,11 @@
+## [1.6.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.15...v1.6.0-dev.16) (2026-12-21)
+
+### ✨ New Features
+
+* **Aethric:** Add Potion Refill settings and tab ([0a1ece0](https://github.com/HagiaHaya/morphe-patches/commit/0a1ece0f1c443ada33557620e2c2b014f6cca458))
+* **Aethric:** Add town and Market bridges for Potion Refill ([8842496](https://github.com/HagiaHaya/morphe-patches/commit/8842496458143b74a131eb70092477b7c16c919e))
+* **Aethric:** Automatically refill potions at the Origin Town Market ([726d348](https://github.com/HagiaHaya/morphe-patches/commit/726d3488869e88abf14cb4968ba0a921f04814da))
+
 ## [1.6.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.14...v1.6.0-dev.15) (2026-12-21)
 
 ### ✨ New Features
