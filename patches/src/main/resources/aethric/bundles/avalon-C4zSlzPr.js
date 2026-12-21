@@ -6059,6 +6059,26 @@ var Ac = Ti((Kc, Ie) => {
                     const bound = place && place.bounds && place.bounds[0];
                     if (!bound) return null;
                     return { x: Math.floor(bound.left + (bound.right - bound.left) / 2), y: Math.floor(bound.top + (bound.bottom - bound.top) / 2) };
+                },
+                // Codex "Found in:" lists localized region names; T keeps English names shown through $t.
+                // Keeps the codex order, skips non-regions and regions above the hero's tier.
+                regionsNamed: names => {
+                    const norm = v => String(v == null ? "" : v).trim().toLowerCase();
+                    const tr = v => { try { return window.app && window.app.$t ? window.app.$t(v) : v } catch (e) { return v } };
+                    const heroTier = gigaSelf.user && typeof gigaSelf.user.tier === "number" ? gigaSelf.user.tier : null;
+                    const out = [];
+                    for (const name of names || []) {
+                        const wanted = norm(name);
+                        if (!wanted) continue;
+                        for (const [key, place] of Object.entries(T)) {
+                            if (!place || place.type !== "region" || !place.bounds || !place.bounds.length) continue;
+                            if (heroTier !== null && typeof place.tier === "number" && place.tier > heroTier) continue;
+                            const uuid = key;
+                            if (out.includes(uuid)) continue;
+                            if (norm(tr(place.name)) === wanted || norm(place.name) === wanted || norm(place.basename) === wanted) out.push(uuid);
+                        }
+                    }
+                    return out;
                 }
             };
             if (!j.location) {

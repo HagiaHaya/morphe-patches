@@ -287,6 +287,33 @@
         return best;
     }
 
+    // Mob types any open kill objective still needs (story hints and tracked quests).
+    function questNeededTypes(data) {
+        var out = {};
+        var lists = [parseStoryObjectives(data && data.metaHints),
+            parseTrackedObjectives((data && data.trackedQuests) || [], data && data.mapData)];
+        for (var l = 0; l < lists.length; l++) {
+            for (var i = 0; i < lists[l].length; i++) {
+                var o = lists[l][i];
+                if (o && o.kind === 'kill' && o.typeId) out[o.typeId] = true;
+            }
+        }
+        return out;
+    }
+
+    // Nearest mob that some quest still needs: the game marks it, or its type is an open objective.
+    function nearestNeededMob(mobs, neededTypes, origin) {
+        if (!Array.isArray(mobs)) return null;
+        var pool = [];
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (m && (m.needsQuest || (neededTypes && m.type_id && neededTypes[m.type_id]))) pool.push(m);
+        }
+        return pool.length ? chooseQuestMob(pool.map(function (m) {
+            return { id: m.id, x: m.x, y: m.y, type_id: m.type_id };
+        }), null, origin) : null;
+    }
+
     function npcQuestsToAccept(quests, heroTier) {
         var out = [];
         if (!Array.isArray(quests)) return out;
@@ -910,6 +937,16 @@
         return null;
     }
 
+    // Potions are sold by the Shop (type 0): the player's Shop building in Origin Town
+    // (`shop_type`) or a static town shop (numeric `type`). Type 40 is the Market modal.
+    function isPotionShop(shop) {
+        if (!shop) return false;
+        var kind = shop.shop_type != null ? shop.shop_type : (typeof shop.type === 'number' ? shop.type : null);
+        if (kind === null || kind === '') return false;
+        kind = Number(kind);
+        return kind === 0 || kind === 40;
+    }
+
     function setRefillPhase(phase) {
         if (!refill) return;
         refill.phase = phase;
@@ -1056,9 +1093,8 @@
                 var shops = (townApi && townApi.shops && townApi.shops()) || [];
                 var market = null;
                 for (var i = 0; i < shops.length; i++) {
-                    var shop = shops[i];
-                    if (shop && (shop.shop_type == 40 || shop.type === 'market' || shop.type == 40)) {
-                        market = shop;
+                    if (isPotionShop(shops[i])) {
+                        market = shops[i];
                         break;
                     }
                 }
@@ -1202,7 +1238,7 @@
     var QUEST_TELEPORT_SETTLE_MS = 1500;
     var QUEST_MOB_SETTLE_MS = 500;
     var QUEST_EMPTY_LOCATION_WAIT_MS = 4000;
-    var QUEST_NO_TARGET_COOLDOWN_MS = 5000;
+    var QUEST_CODEX_TTL_MS = 600000;
     var QUEST_ENGAGE_TIMEOUT_MS = 8000;
     var QUEST_DIALOG_CLICK_MS = 600;
     var QUEST_TALK_TRIED_MS = 120000;
@@ -1218,6 +1254,8 @@
     var questCompleteTried = makeSkipList(QUEST_COMPLETE_TRIED_MS);
     var questSkipTried = makeSkipList(60000);
     var questSkippedMobs = makeSkipList(60000);
+    var questCodexCache = {};
+    var questNeeded = {};
     var questPendingEngage = null;
     var questSearch = null;
     var questTalkTarget = null;
@@ -1225,6 +1263,7 @@
     var questNpcJob = null;
     var questNpcTried = makeSkipList(QUEST_TALK_TRIED_MS);
     var questIdleNotified = false;
+    var questLowNotified = false;
     var lastQuestActionAt = 0;
     var lastConversationClickAt = 0;
     var questConversationStartedAt = 0;
@@ -1307,23 +1346,91 @@
 
     function resolveQuestLocations(objective, api) {
         var out = [];
-        var locations = Array.isArray(objective.locations) ? objective.locations : [];
+        var seen = {};
+        var push = function (x, y) {
+            var key = x + ',' + y;
+            if (seen[key]) return;
+            seen[key] = true;
+            out.push({ x: x, y: y });
+        };
+        var locations = (Array.isArray(objective.codexLocations) ? objective.codexLocations : [])
+            .concat(Array.isArray(objective.locations) ? objective.locations : []);
         for (var i = 0; i < locations.length; i++) {
             var loc = locations[i];
             if (!loc) continue;
             if (typeof loc.x === 'number' && typeof loc.y === 'number') {
-                out.push({ x: loc.x, y: loc.y });
+                push(loc.x, loc.y);
             } else if (loc.region && api && typeof api.regionCenter === 'function') {
                 var center = api.regionCenter(loc.region);
-                if (center) out.push({ x: center.x, y: center.y });
+                if (center) push(center.x, center.y);
             }
         }
         return out;
     }
 
+    // Tracked quests name only the monster type: its codex entry lists the regions it spawns in
+    // ("Found in:"), as localized names the map bridge turns into region uuids.
+    function codexSeedNames(response) {
+        var list = response && response.result;
+        var entry = Array.isArray(list) ? list[0] : null;
+        var text = entry && typeof entry.seeds_on === 'string' ? entry.seeds_on : '';
+        var out = [];
+        var parts = text.split(',');
+        for (var i = 0; i < parts.length; i++) {
+            var name = parts[i].trim();
+            if (name) out.push(name);
+        }
+        return out;
+    }
+
+    // Region locations for a monster type, or null while the codex lookup is in flight.
+    function questCodexLocations(typeId, now) {
+        var cached = questCodexCache[typeId];
+        if (cached && cached.loading) {
+            if (now - cached.at < QUEST_REFRESH_TIMEOUT_MS) return null;
+            cached.loading = false;
+            cached.regions = [];
+            cached.at = now;
+        }
+        if (cached && now - cached.at < QUEST_CODEX_TTL_MS) {
+            var out = [];
+            for (var i = 0; i < cached.regions.length; i++) out.push({ region: cached.regions[i] });
+            return out;
+        }
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || !bridge.endpoints || !bridge.endpoints.codex || typeof bridge.get !== 'function') return [];
+        var entry = { loading: true, at: now, regions: [] };
+        questCodexCache[typeId] = entry;
+        var done = function (regions) {
+            if (questCodexCache[typeId] !== entry) return;
+            entry.loading = false;
+            entry.regions = regions;
+            entry.at = Date.now();
+        };
+        try {
+            bridge.get(bridge.endpoints.codex, { entry: typeId }).then(function (res) {
+                var api = window.gigaSceneApi;
+                var names = codexSeedNames(res);
+                var regions = api && typeof api.regionsNamed === 'function' ? api.regionsNamed(names) : [];
+                done(Array.isArray(regions) ? regions : []);
+            }, function () { done([]); });
+        } catch (e) {
+            done([]);
+            return [];
+        }
+        return null;
+    }
+
+    // A full pass over every location found nothing: rest this objective so the others get a turn.
+    function restQuestObjective(objective) {
+        questSkipTried.add(objective.key);
+        questSearch = null;
+        questData.needRefresh = true;
+    }
+
     function performQuestKill(api, objective, now) {
         if (!questSearch || questSearch.key !== objective.key) {
-            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0, fails: {}, passAt: 0 };
+            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0, fails: {} };
         }
         var search = questSearch;
         if (questPendingEngage) {
@@ -1366,7 +1473,8 @@
                 if ((search.fails[candidate.id] || 0) >= 3) continue;
                 mobs.push(candidate);
             }
-            var mob = chooseQuestMob(mobs, objective.typeId, api.origin());
+            var mob = chooseQuestMob(mobs, objective.typeId, api.origin()) ||
+                nearestNeededMob(mobs, questNeeded, api.origin());
             if (mob) {
                 api.teleportTo({ x: mob.x, y: mob.y });
                 search.phase = 'engage';
@@ -1386,10 +1494,8 @@
         var locations = resolveQuestLocations(objective, api);
         if (!locations.length) locations = [{ current: true }];
         if (search.locationIndex >= locations.length) {
-            if (now < search.passAt) return;
-            search.locationIndex = 0;
-            search.passAt = now + QUEST_NO_TARGET_COOLDOWN_MS;
-            questData.needRefresh = true;
+            restQuestObjective(objective);
+            return;
         }
         var loc = locations[search.locationIndex];
         if (loc.current) {
@@ -1552,6 +1658,8 @@
             return;
         }
         var now = Date.now();
+        // A potion refill trip owns the map (it travels to Origin Town and back).
+        if (window.gigaRefillActive) return;
         if (questPendingEngage) {
             if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
             questPendingEngage.cancelled = true;
@@ -1571,7 +1679,14 @@
             advanceQuestConversation(now);
             return;
         }
-        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
+        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) {
+            if (!questLowNotified) {
+                questLowNotified = true;
+                notify('Auto Quests is waiting for HP/mana above the Auto Battle minimum');
+            }
+            return;
+        }
+        questLowNotified = false;
         if (!questData.hasLoaded || questData.needRefresh || now - questData.refreshedAt >= QUEST_REFRESH_MS) {
             if (!questData.loading) refreshQuestData();
             if (!questData.hasLoaded || questData.loading || questData.needRefresh) return;
@@ -1584,7 +1699,7 @@
         if (questTalkTarget && now - questTalkTarget.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) abandonQuestTalkTarget();
         var api = window.gigaSceneApi;
         if (!api) return;
-        var objective = chooseQuestObjective({
+        var choice = {
             metaHints: store.metaHints,
             trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest),
             mapData: questData.mapData,
@@ -1593,11 +1708,15 @@
             skipTried: questSkipTried,
             completeTried: questCompleteTried,
             acceptTried: function (key) { return questAcceptTried.has(key); }
-        });
+        };
+        questNeeded = questNeededTypes(choice);
+        var objective = chooseQuestObjective(choice);
         if (!objective) {
             if (!questIdleNotified) {
                 questIdleNotified = true;
-                notify('No automatic quest objectives left');
+                choice.skipTried = null;
+                notify(chooseQuestObjective(choice) ? 'No quest targets found nearby; retrying in a minute'
+                    : 'No automatic quest objectives left');
             }
             return;
         }
@@ -1625,7 +1744,14 @@
                 source: objective.source, opened: false, enteredAt: now, runId: questRunId };
             return;
         }
-        if (objective.kind === 'kill') performQuestKill(api, objective, now);
+        if (objective.kind === 'kill') {
+            if (objective.typeId && (objective.source === 'tracked' || !objective.locations || !objective.locations.length)) {
+                var codexLocations = questCodexLocations(objective.typeId, now);
+                if (codexLocations === null) return;
+                objective.codexLocations = codexLocations;
+            }
+            performQuestKill(api, objective, now);
+        }
     }
 
     /* ---- Auto Walk ------------------------------------------------------ */
