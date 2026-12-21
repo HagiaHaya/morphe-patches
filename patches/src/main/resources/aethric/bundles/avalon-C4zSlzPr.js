@@ -3439,6 +3439,7 @@ var Ac = Ti((Kc, Ie) => {
             this.crowd ? (this.crowd.updateAppearance(this.user.uuid, this.user), Is.refresh("town")) : (t = (e = this.scene) == null ? void 0 : e.player) == null || t.setFollower(this.followerConfig ?? null)
         }
         mounted() {
+            window.gigaTown = this;
             var i, n, r;
             //GIGA: Potion Refill: expose the town and its shops
             const gigaTownSelf = this;
@@ -3754,6 +3755,7 @@ var Ac = Ti((Kc, Ie) => {
             return this.town.exit_tile
         }
         unmounted() {
+            if (window.gigaTown === this) window.gigaTown = null;
             var e;
             //GIGA: Potion Refill: clear the town bridge
             window.gigaTownApi = null;
@@ -6027,6 +6029,36 @@ var Ac = Ti((Kc, Ie) => {
                             ok && ok();
                         } else { fail && fail(); }
                     });
+                },
+                //GIGA: Auto Quests: live quest mobs, town entry and region centres
+                mobs: () => {
+                    const out = [];
+                    for (const kind of ["monsters", "bosses"]) {
+                        const gp = gigaSelf.populations && gigaSelf.populations[kind];
+                        if (!gp) continue;
+                        for (const [id, gn] of Object.entries(gp.nodes)) {
+                            if (gn.removed || !gn.entity || !gn.entity.battlespec) continue;
+                            const gl = gn.entity.location;
+                            const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                            if (!loc) continue;
+                            out.push({ id, x: loc.x, y: loc.y, type_id: gn.entity.type_id, is_quest: !!gn.entity.is_quest, needsQuest: !!gn.needsQuestKill(), name: gn.entity.name });
+                        }
+                    }
+                    return out;
+                },
+                enterTown: uuid => {
+                    const place = T[uuid];
+                    if (!place || place.type !== "town" || !place.worldmap_tile) return false;
+                    gigaSelf.forceLocation({ x: place.worldmap_tile.x, y: place.worldmap_tile.y });
+                    gigaSelf.nearestTown = place;
+                    gigaSelf.enterTown();
+                    return true;
+                },
+                regionCenter: uuid => {
+                    const place = T[uuid];
+                    const bound = place && place.bounds && place.bounds[0];
+                    if (!bound) return null;
+                    return { x: Math.floor(bound.left + (bound.right - bound.left) / 2), y: Math.floor(bound.top + (bound.bottom - bound.top) / 2) };
                 }
             };
             if (!j.location) {

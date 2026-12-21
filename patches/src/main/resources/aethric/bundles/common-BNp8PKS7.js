@@ -36839,7 +36839,7 @@ let Za = class extends ne {
         //GIGA: Feed information of battle results
         window.lastBattleResult = t
         //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
-        if ((window.autoContinue || (window.autoFisher && !window.gigaSceneApi)) && !this.replay) {
+        if ((window.autoContinue || (window.autoFisher && !window.gigaSceneApi) || window.autoQuest) && !this.replay) {
             var gigaSelf = this;
             setTimeout(function () { try { gigaSelf.closeBattle() } catch (gigaErr) {} }, 500);
         }

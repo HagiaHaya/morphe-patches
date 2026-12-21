@@ -110,6 +110,8 @@ window.partyBattleType = 0;
 window.activateAutoBattle = false;
 window.autoGather = false;
 window.autoFisher = false;
+window.autoQuest = false;
+window.autoQuestAccept = false;
 window.autoPotionRefill = false;
 window.potionRefillHealth = "off";
 window.potionRefillHealthLow = 10;
@@ -218,6 +220,8 @@ window.saveProfile = function() {
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
         autoFisher: window.autoFisher,
+        autoQuest: window.autoQuest,
+        autoQuestAccept: window.autoQuestAccept,
         autoPotionRefill: window.autoPotionRefill,
         potionRefillHealth: window.potionRefillHealth,
         potionRefillHealthLow: window.potionRefillHealthLow,
@@ -254,6 +258,8 @@ window.loadProfile = function() {
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
+        if (config.autoQuest != null) window.autoQuest = config.autoQuest;
+        if (config.autoQuestAccept != null) window.autoQuestAccept = config.autoQuestAccept;
         if (config.autoPotionRefill != null) window.autoPotionRefill = config.autoPotionRefill;
         if (config.potionRefillHealth != null) window.potionRefillHealth = config.potionRefillHealth;
         if (config.potionRefillHealthLow != null) window.potionRefillHealthLow = config.potionRefillHealthLow;
