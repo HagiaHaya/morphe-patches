@@ -559,6 +559,7 @@
 
     var gatherTimer = null;
     var fisherTimer = null;
+    var questTimer = null;
     var arenaTimer = null;
     var battleTimer = null;
     var continueTimer = null;
@@ -1735,6 +1736,7 @@
         var now = Date.now();
         if (now < battleReadyAt) return;
         if (window.autoFisher) return; // Auto Fisher owns the map while it is on
+        if (window.autoQuest) return; // Auto Quests owns the map while it is on
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
