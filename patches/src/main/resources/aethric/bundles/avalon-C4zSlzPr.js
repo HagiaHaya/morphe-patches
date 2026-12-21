@@ -3441,6 +3441,21 @@ var Ac = Ti((Kc, Ie) => {
         mounted() {
             window.gigaTown = this;
             var i, n, r;
+            //GIGA: Potion Refill: expose the town and its shops
+            const gigaTownSelf = this;
+            window.gigaTownApi = {
+                uuid: () => gigaTownSelf.town ? gigaTownSelf.town.uuid : null,
+                loaded: () => !!gigaTownSelf.townState,
+                shops: () => {
+                    if (!gigaTownSelf.townState) return [];
+                    const out = [];
+                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type });
+                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type });
+                    return out;
+                },
+                openShop: b => { if (b && b.uuid) Kt({ uuid: b.uuid, name: b.name }); },
+                leave: () => gigaTownSelf.leave()
+            };
             As(this.town, []), Tt("Town", {}), this.isHome && (F.hometown = !0), this.signals.on(dt, this.load), this.signals.on(Yt, this.leave), this.signals.on(us, this.onCameraDrawn), this.signals.on(ds, this.onCameraDrawn);
             const e = this.$refs.sceneContainer;
             let t = this.town.uuid;
@@ -3741,7 +3756,9 @@ var Ac = Ti((Kc, Ie) => {
         }
         unmounted() {
             if (window.gigaTown === this) window.gigaTown = null;
-            var e, t;
+            var e;
+            //GIGA: Potion Refill: clear the town bridge
+            window.gigaTownApi = null;
             (e = this.crowd) == null || e.leave(), this.crowd = null, this.scene.destroy(), this.signals.off(dt, this.load), this.signals.off(Yt, this.leave), this.signals.off(us, this.onCameraDrawn), this.signals.off(ds, this.onCameraDrawn), this.isHome && (F.hometown = !1), Tt("Map", {})
         }
         load(e = !1) {
@@ -5998,6 +6015,20 @@ var Ac = Ti((Kc, Ie) => {
                     const gc = gigaSelf.populations && gigaSelf.populations.chests;
                     const gn = gc && gc.nodes[id];
                     gn && !gn.removed && gigaSelf.populate(() => { const gn2 = gc.nodes[id]; gn2 && !gn2.removed && gn2.element && gn2.onClick() })
+                },
+                //GIGA: Potion Refill: travel to a town's world-map tile and enter it
+                goToTown: (uuid, ok, fail) => {
+                    const town = T[uuid];
+                    if (!town || town.type !== "town" || !town.worldmap_tile) { fail && fail(); return }
+                    if (!gigaSelf.nearestTown || gigaSelf.nearestTown.uuid !== uuid) {
+                        gigaSelf.forceLocation({ x: town.worldmap_tile.x, y: town.worldmap_tile.y });
+                    }
+                    gigaSelf.populate(() => {
+                        if (gigaSelf.nearestTown && gigaSelf.nearestTown.uuid === uuid) {
+                            gigaSelf.enterTown();
+                            ok && ok();
+                        } else { fail && fail(); }
+                    });
                 },
                 //GIGA: Auto Quests: live quest mobs, town entry and region centres
                 mobs: () => {
