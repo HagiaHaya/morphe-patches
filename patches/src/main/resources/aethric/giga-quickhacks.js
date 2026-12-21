@@ -28,6 +28,8 @@
     // Automation and automation configuration
     ensureGlobal('autoGather', false);
     ensureGlobal('autoFisher', false);
+    ensureGlobal('autoQuest', false);
+    ensureGlobal('autoQuestAccept', false);
     ensureGlobal('autoArena', false);
     ensureGlobal('autoContinue', false);
     ensureGlobal('autoRefresh', false);
@@ -352,6 +354,7 @@
 
     var gatherTimer = null;
     var fisherTimer = null;
+    var questTimer = null;
     var arenaTimer = null;
     var battleTimer = null;
     var continueTimer = null;
@@ -611,6 +614,16 @@
     function syncAutoFisher() {
         if (window.autoFisher && !fisherTimer) { lastFishCastAt = 0; noLinesNotified = false; autoFisherTick(); }
         if (!window.autoFisher && fisherTimer) { clearTimeout(fisherTimer); fisherTimer = null; }
+    }
+
+    function syncAutoQuests() {
+        if (window.autoQuest && !questTimer) autoQuestTick();
+        if (!window.autoQuest && questTimer) { clearTimeout(questTimer); questTimer = null; }
+    }
+
+    function autoQuestTick() {
+        if (!window.autoQuest) { questTimer = null; return; }
+        questTimer = setTimeout(autoQuestTick, 1000);
     }
 
     /* ---- Auto Walk ------------------------------------------------------ */
@@ -1205,6 +1218,15 @@
         wrap.appendChild(makeToggle('Auto Fisher', 'Use Fishing Lines near water and catch fish until turned off', window.autoFisher, function (checked) {
             window.autoFisher = checked;
             syncAutoFisher();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Quests', 'Teleport to quest regions, kill required mobs, enter towns and talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
+            window.autoQuest = checked;
+            syncAutoQuests();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Accept New Quests', 'While Auto Quests is on, visit quest givers with new quests and accept available quests', window.autoQuestAccept, function (checked) {
+            window.autoQuestAccept = checked;
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
