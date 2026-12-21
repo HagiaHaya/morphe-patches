@@ -27,6 +27,7 @@
 
     // Automation and automation configuration
     ensureGlobal('autoGather', false);
+    ensureGlobal('autoFisher', false);
     ensureGlobal('autoArena', false);
     ensureGlobal('autoContinue', false);
     ensureGlobal('autoRefresh', false);
@@ -350,6 +351,7 @@
     }
 
     var gatherTimer = null;
+    var fisherTimer = null;
     var arenaTimer = null;
     var battleTimer = null;
     var continueTimer = null;
@@ -358,6 +360,8 @@
     var battleReadyAt = 0;
     var lastHealAt = 0;
     var emptyBagNotified = false;
+    var lastFishCastAt = 0;
+    var noLinesNotified = false;
 
     /* ---- Walking to a map target (shared by Auto Gather and Auto Battle) - */
     // The server only lets the hero fight a mob or open a chest right next to it, judged from
@@ -550,6 +554,65 @@
         if (!window.autoRefresh && healTimer) { clearTimeout(healTimer); healTimer = null; }
     }
 
+    /* ---- Auto Fisher ---------------------------------------------------- */
+    // Uses a Fishing Line from the bag, lets the fishing hook catch each polled interaction,
+    // fights fish battles, and recasts until turned off or out of lines.
+    var FISH_CAST_INTERVAL_MS = 2500;
+
+    function isFishingScene() {
+        return !!(document.getElementById('fishing-elm-node') || document.querySelector('.fishing'));
+    }
+
+    function fishingLineItem(player) {
+        var items = player && player.inventory;
+        if (!items || !items.length) return null;
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            if (!item || !item.id) continue;
+            if (typeof item.action_key !== 'string' || item.action_key.indexOf('fish_') !== 0) continue;
+            if (item.count !== undefined && !(item.count > 0)) continue;
+            return item;
+        }
+        return null;
+    }
+
+    function performAutoFish() {
+        if (!window.autoFisher) return;
+        // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
+        if (window.inBattle) {
+            if (!window.activateAutoBattle) doBattleTurn();
+            return;
+        }
+        if (isFishingScene()) return;
+        if (!window.gigaSceneApi) return; // wait until the world map is back
+        var now = Date.now();
+        if (now - lastFishCastAt < FISH_CAST_INTERVAL_MS) return;
+        var player = window.gigaPlayer;
+        if (!player || player.loading || typeof player.useItem !== 'function') return;
+        var line = fishingLineItem(player);
+        if (!line) {
+            if (!noLinesNotified) {
+                notify('No fishing lines left');
+                noLinesNotified = true;
+            }
+            return;
+        }
+        noLinesNotified = false;
+        lastFishCastAt = now;
+        player.useItem(line);
+    }
+
+    function autoFisherTick() {
+        if (!window.autoFisher) { fisherTimer = null; return; }
+        try { performAutoFish(); } catch (e) { console.warn('[GigaQuickHacks] autoFisher error:', e); }
+        fisherTimer = setTimeout(autoFisherTick, 1000);
+    }
+
+    function syncAutoFisher() {
+        if (window.autoFisher && !fisherTimer) { lastFishCastAt = 0; noLinesNotified = false; autoFisherTick(); }
+        if (!window.autoFisher && fisherTimer) { clearTimeout(fisherTimer); fisherTimer = null; }
+    }
+
     /* ---- Auto Walk ------------------------------------------------------ */
     function ensureStartPosition() {
         if (window.startPosition != null) return true;
@@ -657,6 +720,7 @@
         if (!api) return; // only on the world map
         var now = Date.now();
         if (now < battleReadyAt) return;
+        if (window.autoFisher) return; // Auto Fisher owns the map while it is on
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
@@ -790,6 +854,7 @@
 
     function syncAllLoops() {
         syncAutoGather();
+        syncAutoFisher();
         syncAutoArena();
         syncAutoContinue();
         syncAutoHeal();
@@ -1135,6 +1200,11 @@
         wrap.appendChild(makeToggle('Auto Gather', 'Walk to nearby chests and open them (before Auto Battle)', window.autoGather, function (checked) {
             window.autoGather = checked;
             syncAutoGather();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Fisher', 'Use Fishing Lines near water and catch fish until turned off', window.autoFisher, function (checked) {
+            window.autoFisher = checked;
+            syncAutoFisher();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {

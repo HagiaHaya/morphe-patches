@@ -109,6 +109,7 @@ window.partyBattleType = 0;
 
 window.activateAutoBattle = false;
 window.autoGather = false;
+window.autoFisher = false;
 window.autoBattle = false;
 window.autoContinue = false;
 window.autoRefresh = false;
@@ -209,6 +210,7 @@ window.saveProfile = function() {
         inBattlePotions: window.inBattlePotions,
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
+        autoFisher: window.autoFisher,
         alwaysAllowFlee: window.alwaysAllowFlee
     }));
 };
@@ -237,6 +239,7 @@ window.loadProfile = function() {
         if (config.inBattlePotions != null) window.inBattlePotions = config.inBattlePotions;
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
+        if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         window.alwaysAllowFlee = config.alwaysAllowFlee;
     }
 };
