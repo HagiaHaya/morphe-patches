@@ -1,3 +1,9 @@
+## [1.6.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.14...v1.6.0-dev.15) (2026-12-21)
+
+### ✨ New Features
+
+* **Aethric:** Add Auto Fisher automation ([fcd8e30](https://github.com/HagiaHaya/morphe-patches/commit/fcd8e3061650bb02fb8a1c8b6fd0561cf89d2e58))
+
 ## [1.6.0-dev.14](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.13...v1.6.0-dev.14) (2026-12-21)
 
 ### 🐛 Bug Fixes
