@@ -110,6 +110,13 @@ window.partyBattleType = 0;
 window.activateAutoBattle = false;
 window.autoGather = false;
 window.autoFisher = false;
+window.autoPotionRefill = false;
+window.potionRefillHealth = "off";
+window.potionRefillHealthLow = 10;
+window.potionRefillHealthKeep = 20;
+window.potionRefillMana = "off";
+window.potionRefillManaLow = 10;
+window.potionRefillManaKeep = 20;
 window.autoBattle = false;
 window.autoContinue = false;
 window.autoRefresh = false;
@@ -211,6 +218,13 @@ window.saveProfile = function() {
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
         autoFisher: window.autoFisher,
+        autoPotionRefill: window.autoPotionRefill,
+        potionRefillHealth: window.potionRefillHealth,
+        potionRefillHealthLow: window.potionRefillHealthLow,
+        potionRefillHealthKeep: window.potionRefillHealthKeep,
+        potionRefillMana: window.potionRefillMana,
+        potionRefillManaLow: window.potionRefillManaLow,
+        potionRefillManaKeep: window.potionRefillManaKeep,
         alwaysAllowFlee: window.alwaysAllowFlee
     }));
 };
@@ -240,6 +254,13 @@ window.loadProfile = function() {
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
+        if (config.autoPotionRefill != null) window.autoPotionRefill = config.autoPotionRefill;
+        if (config.potionRefillHealth != null) window.potionRefillHealth = config.potionRefillHealth;
+        if (config.potionRefillHealthLow != null) window.potionRefillHealthLow = config.potionRefillHealthLow;
+        if (config.potionRefillHealthKeep != null) window.potionRefillHealthKeep = config.potionRefillHealthKeep;
+        if (config.potionRefillMana != null) window.potionRefillMana = config.potionRefillMana;
+        if (config.potionRefillManaLow != null) window.potionRefillManaLow = config.potionRefillManaLow;
+        if (config.potionRefillManaKeep != null) window.potionRefillManaKeep = config.potionRefillManaKeep;
         window.alwaysAllowFlee = config.alwaysAllowFlee;
     }
 };
