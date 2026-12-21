@@ -67,7 +67,7 @@ function game(storage = {}) {
         'parseTrackedQuests: parseTrackedQuests, questMonitorRegions: questMonitorRegions, ' +
         'parseTrackedObjectives: parseTrackedObjectives, parseAcceptObjectives: parseAcceptObjectives, ' +
         'chooseQuestObjective: chooseQuestObjective, chooseQuestMob: chooseQuestMob, ' +
-        'npcQuestsToAccept: npcQuestsToAccept }; if (document.readyState ===');
+        'npcQuestsToAccept: npcQuestsToAccept, findConversationButton: findConversationButton }; if (document.readyState ===');
     runInNewContext(globals, context);
     runInNewContext(exposed, context);
     runInNewContext(itemGlobals, context);
@@ -497,4 +497,131 @@ test('Auto Quests owns the map while other automations are on', () => {
     s.window.aqFns.performWalk();
     assert.deepEqual(s.calls.filter(c => c[0] === 'openChest' || c[0] === 'useItem' || c[0] === 'walk').map(c => c[0]),
         ['openChest', 'useItem', 'walk']);
+});
+
+function fakeTown(window, calls, uuid = 'loton', npcs = []) {
+    const town = {
+        town: { uuid },
+        townState: { npcs },
+        leave() { calls.push(['leave']); window.gigaTown = null; }
+    };
+    window.gigaTown = town;
+    return town;
+}
+
+test('findConversationButton prefers Continue, skips disabled and falls back to last enabled', () => {
+    const { window, document } = game();
+    const q = window.__aq;
+    let buttons = [];
+    document.querySelectorAll = sel => (sel === '.conversation-window-button' ? buttons : []);
+    const make = (text, cls, rects) => ({ textContent: text, className: cls || '', getClientRects: () => new Array(rects == null ? 1 : rects).fill(1) });
+    buttons = [make('Continue', 'conversation-window-button conversation-window-button-disabled'), make('Continue'), make('Leave')];
+    assert.equal(q.findConversationButton().textContent, 'Continue');
+    assert.equal(q.findConversationButton().className, '');
+    buttons = [make('Leave'), make('Accept')];
+    assert.equal(q.findConversationButton().textContent, 'Accept');
+    buttons = [make('Continue', '', 0), make('Accept', 'conversation-window-button-disabled')];
+    assert.equal(q.findConversationButton(), null);
+    buttons = [];
+    assert.equal(q.findConversationButton(), null);
+});
+
+test('meet_npc talk objective enters town, opens the quest giver, clicks the conversation and leaves', async () => {
+    const s = questGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', hint_text: 'Find Bob', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob', name: 'Bob' } };
+    let clicks = [];
+    const button = { textContent: 'Continue', className: 'conversation-window-button', getClientRects: () => [1], click() { clicks.push('click'); } };
+    s.document.querySelectorAll = sel => (sel === '.conversation-window-button' ? [button] : []);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'enterTown' && c[1] === 'loton'));
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'open' && c[1] === 'bob'));
+    assert.equal(s.store.conversationOpen, true);
+    s.window.questTick();
+    assert.deepEqual(clicks, ['click']);
+    s.clock.now += 300;
+    s.window.questTick();
+    assert.deepEqual(clicks, ['click']);
+    s.clock.now += 400;
+    s.window.questTick();
+    assert.deepEqual(clicks, ['click', 'click']);
+    s.store.conversationOpen = false;
+    s.store.questgivers = {};
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    assert.equal(s.window.gigaTown, null);
+});
+
+test('a missing quest giver is skipped instead of reopening forever', async () => {
+    const s = questGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', hint_text: 'Find Bob', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    assert.equal(s.calls.some(c => c[0] === 'open'), false);
+    s.clock.now += 1000;
+    const enters = s.calls.filter(c => c[0] === 'enterTown').length;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, enters);
+});
+
+test('Accept New Quests talks to story givers with new quests once per skip window', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.store.questgivers = { g1: { uuid: 'g1', name: 'Giver', has_new_quests: true, questgiver_ref_id: 'loton' } };
+    const button = { textContent: 'Continue', className: 'conversation-window-button', getClientRects: () => [1], click() {} };
+    s.document.querySelectorAll = sel => (sel === '.conversation-window-button' ? [button] : []);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'enterTown' && c[1] === 'loton'));
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'open' && c[1] === 'g1'));
+    s.store.conversationOpen = false;
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    s.clock.now += 1000;
+    s.window.questTick(); await s.flush();
+    s.clock.now += 1000;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'open' && c[1] === 'g1').length, 1);
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown' && c[1] === 'loton').length, 1);
+});
+
+test('Accept New Quests accepts eligible NPC quests one per request', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.window.currentUser.tier = 10;
+    s.responses['GET npc'] = { success: true, result: [
+        { uuid: 'q1', can_take: true, tier: 2 },
+        { uuid: 'q2', can_take: false, tier: 2 },
+        { uuid: 'q3', can_take: true, tier: 20 }
+    ] };
+    s.window.questTick(); await s.flush();
+    fakeTown(s.window, s.calls, 'loton', [{ uuid: 'npc1', has_new_quests: true }]);
+    s.window.questTick();
+    await s.flush();
+    s.clock.now += 600;
+    s.window.questTick();
+    const accepts = () => s.calls.filter(c => c[0] === 'post' && c[1] === 'npc');
+    assert.deepEqual(plain(accepts()), [['post', 'npc', { npc_uuid: 'npc1', action: 'accept', quest_uuid: 'q1' }]]);
+    s.clock.now += 600;
+    s.window.questTick();
+    s.window.questTick();
+    assert.equal(accepts().length, 1);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'npc').length, 1);
+
+    const off = questGame();
+    off.window.autoQuestAccept = false;
+    off.window.questTick(); await off.flush();
+    fakeTown(off.window, off.calls, 'loton', [{ uuid: 'npc1', has_new_quests: true }]);
+    off.window.questTick();
+    await off.flush();
+    assert.equal(off.calls.filter(c => c[0] === 'get' && c[1] === 'npc').length, 0);
 });

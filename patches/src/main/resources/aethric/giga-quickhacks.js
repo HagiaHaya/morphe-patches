@@ -963,8 +963,118 @@
         search.teleportAt = now;
     }
 
-    function advanceQuestConversation(now) { return false; }
-    function performTownStep(bridge, now) { return false; }
+    function findConversationButton() {
+        var nodes = document.querySelectorAll('.conversation-window-button');
+        var usable = [];
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!el) continue;
+            var cls = String(el.className || '');
+            if (cls.indexOf('conversation-window-button-disabled') !== -1) continue;
+            if (el.getClientRects && el.getClientRects().length === 0) continue;
+            usable.push(el);
+        }
+        if (!usable.length) return null;
+        for (var j = 0; j < usable.length; j++) {
+            var text = String(usable[j].textContent || '').trim().toLowerCase();
+            if (text === 'continue' || text === 'next') return usable[j];
+        }
+        return usable[usable.length - 1];
+    }
+
+    function advanceQuestConversation(now) {
+        if (now - lastConversationClickAt < QUEST_DIALOG_CLICK_MS) return false;
+        var button = findConversationButton();
+        if (!button) return false;
+        lastConversationClickAt = now;
+        button.click();
+        return true;
+    }
+
+    function questHeroTier() {
+        var hero = window.currentUser || liveHero();
+        return hero && typeof hero.tier === 'number' ? hero.tier : 0;
+    }
+
+    function performTownStep(bridge, now) {
+        var town = window.gigaTown;
+        var state = town && town.townState;
+        if (!state) return;
+        if (questTownLeaving === town) return;
+        var townUuid = town.town && town.town.uuid;
+        if (questTalkTarget && questTalkTarget.town !== townUuid) {
+            town.leave();
+            questTownLeaving = town;
+            return;
+        }
+        var store = bridge.storyStore || {};
+        if (questTalkTarget && !questTalkTarget.opened) {
+            var giver = store.questgivers && store.questgivers[questTalkTarget.giver];
+            if (giver && typeof bridge.openQuestgiver === 'function') {
+                bridge.openQuestgiver(questTalkTarget.giver);
+                questTalkTarget.opened = true;
+                return;
+            }
+            questSkipTried.add(questTalkTarget.key);
+            questTalkTarget = null;
+        }
+        if (questTalkTarget && questTalkTarget.opened && !store.conversationOpen) {
+            if (questTalkTarget.source === 'accept') questAcceptTried.add(questTalkTarget.key);
+            questTalkTarget = null;
+            questData.needRefresh = true;
+        }
+        if (window.autoQuestAccept) {
+            if (questNpcJob) {
+                if (!questNpcJob.quests) return;
+                if (now - questNpcJob.at < 600) return;
+                if (questNpcJob.index >= questNpcJob.quests.length) {
+                    questNpcJob = null;
+                    questData.needRefresh = true;
+                } else {
+                    var quest = questNpcJob.quests[questNpcJob.index++];
+                    questNpcJob.at = now;
+                    bridge.post(bridge.endpoints.npc, { npc_uuid: questNpcJob.npc.uuid, action: 'accept', quest_uuid: quest.uuid });
+                    return;
+                }
+            }
+            if (!questNpcJob) {
+                var npcs = Array.isArray(state.npcs) ? state.npcs : [];
+                for (var i = 0; i < npcs.length; i++) {
+                    var npc = npcs[i];
+                    if (!npc || !npc.uuid || !npc.has_new_quests) continue;
+                    var npcKey = 'npc:' + npc.uuid;
+                    if (questNpcTried.has(npcKey)) continue;
+                    questNpcTried.add(npcKey);
+                    var job = { npc: npc, quests: null, index: 0, at: now };
+                    questNpcJob = job;
+                    (function (targetJob) {
+                        bridge.get(bridge.endpoints.npc, { npc_uuid: targetJob.npc.uuid }).then(function (res) {
+                            targetJob.quests = npcQuestsToAccept(res && res.result, questHeroTier());
+                            targetJob.at = Date.now();
+                            if (!targetJob.quests.length && questNpcJob === targetJob) questNpcJob = null;
+                        });
+                    })(job);
+                    return;
+                }
+            }
+            if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {
+                var allGivers = store.questgivers || {};
+                var keys = Object.keys(allGivers);
+                for (var g = 0; g < keys.length; g++) {
+                    var item = allGivers[keys[g]];
+                    if (!item || !item.has_new_quests || item.questgiver_ref_id !== townUuid) continue;
+                    if (questAcceptTried.has('accept:' + item.uuid)) continue;
+                    bridge.openQuestgiver(item.uuid);
+                    questTalkTarget = { key: 'accept:' + item.uuid, town: townUuid, giver: item.uuid, source: 'accept', opened: true };
+                    return;
+                }
+            }
+        }
+        if (!questTalkTarget && !questNpcJob) {
+            town.leave();
+            questTownLeaving = town;
+        }
+    }
 
     function performAutoQuest() {
         if (!window.autoQuest) return;
