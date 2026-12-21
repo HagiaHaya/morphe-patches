@@ -1,3 +1,18 @@
+## [1.6.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.16...v1.6.0-dev.17) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Harden Auto Quests state machine ([078d2f4](https://github.com/HagiaHaya/morphe-patches/commit/078d2f4d2d3b6e04ad9de5002ae59d2e9feb4b0f))
+* **Aethric:** Restore quest timer merge guards ([b3433fd](https://github.com/HagiaHaya/morphe-patches/commit/b3433fd4bfd55629f76dce71304c6aced4bf47f8))
+
+### ✨ New Features
+
+* **Aethric:** Add Auto Quests settings and toggles ([b6be3cd](https://github.com/HagiaHaya/morphe-patches/commit/b6be3cdede4358fb3f99c7b36de1b602ac8541d8))
+* **Aethric:** Auto Quests visits towns, talks to NPCs and accepts quests ([237a4a4](https://github.com/HagiaHaya/morphe-patches/commit/237a4a4f785dca79a8a2e903caf519d336d8c008))
+* **Aethric:** Chase and complete quest objectives ([7f31560](https://github.com/HagiaHaya/morphe-patches/commit/7f31560cc0544980b74b60dae8e5d67c241ebace))
+* **Aethric:** Expose quest and town bridges for Auto Quests ([c90b981](https://github.com/HagiaHaya/morphe-patches/commit/c90b981d4f5a7a8d5760a8715c140c35f7b3c336))
+* **Aethric:** Parse quest objectives for Auto Quests ([00b2eaf](https://github.com/HagiaHaya/morphe-patches/commit/00b2eaf9a4fe6d4707f6f9cd15ea5e26ffccaa3c))
+
 ## [1.6.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.15...v1.6.0-dev.16) (2026-12-21)
 
 ### ✨ New Features
