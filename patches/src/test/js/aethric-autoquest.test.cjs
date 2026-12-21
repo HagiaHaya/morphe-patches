@@ -225,7 +225,7 @@ test('tracked quests normalise sync groups with a tracked_quest fallback', () =>
     assert.equal(missing.length, 1);
     assert.deepEqual(plain(missing[0].tasks), []);
     assert.equal(missing[0].allComplete, false);
-    assert.equal(missing[0].canComplete, true);
+    assert.equal(missing[0].canComplete, false);
 });
 
 test('tracked objectives put completions first and map monster tasks to regions', () => {
@@ -309,7 +309,9 @@ function questGame() {
         },
         get(url, params) {
             calls.push(['get', url, params]);
-            return Promise.resolve(responses['GET ' + url] || { success: true, result: {} });
+            const response = responses['GET ' + url];
+            if (response && typeof response.then === 'function') return response;
+            return Promise.resolve(response || { success: true, result: {} });
         },
         post(url, params) {
             calls.push(['post', url, params]);
@@ -350,7 +352,7 @@ test('off toggle does nothing; on starts one timer and refreshes quest data befo
     assert.equal(s.timers.length, 0);
     s.window.autoQuest = true;
     s.window.syncQuests();
-    assert.equal(s.timers.filter(t => !t.cleared).length, 1);
+    assert.equal(s.timers.filter(t => !t.cleared && t.ms === 1000).length, 1);
     s.window.questTick();
     assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' || c[0] === 'get' || c[0] === 'story')),
         [['post', 'tracker', { action: 'sync' }], ['get', 'map', null], ['story']]);
@@ -364,6 +366,112 @@ test('off toggle does nothing; on starts one timer and refreshes quest data befo
     assert.ok(s.timers.some(t => t.cleared));
 });
 
+test('Auto Quests resets in-flight state when turned off and can start again', async () => {
+    const s = questGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob' } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, 1);
+    s.window.autoQuest = false;
+    s.window.syncQuests();
+    s.window.autoQuest = true;
+    s.window.syncQuests();
+    await s.flush();
+    s.clock.now += 1000;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, 2);
+});
+
+test('a talk target is discarded when the mounted town is not the target town', async () => {
+    const s = questGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob' } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    fakeTown(s.window, s.calls, 'wrong-town');
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    s.clock.now += 1000;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown' && c[1] === 'loton').length, 2);
+});
+
+test('a conversation with no usable button times out and releases the quest loop', async () => {
+    const s = questGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob' } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    assert.equal(s.store.conversationOpen, true);
+    s.document.querySelectorAll = () => [];
+    s.clock.now += 11000;
+    s.window.questTick();
+    s.clock.now += 1000;
+    s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    assert.equal(s.store.conversationOpen, false);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+});
+
+test('a town that never mounts times out and releases the talk objective', async () => {
+    const s = questGame();
+    s.store.metaHints = [
+        { req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'missing' } },
+        killHint([['reg1', [10, 20]]])
+    ];
+    s.setMobs([{ id: 'm1', x: 5, y: 6, type_id: 'rat', needsQuest: true }]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 11000;
+    s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'tp' && c[1] === 10 && c[2] === 20));
+});
+test('skipping a missing talk target allows the next kill objective to run', async () => {
+    const s = questGame();
+    s.store.metaHints = [
+        { req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'missing' } },
+        killHint([['reg1', [10, 20]]])
+    ];
+    s.setMobs([{ id: 'm1', x: 5, y: 6, type_id: 'rat', needsQuest: true }]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'tp' && c[1] === 10 && c[2] === 20));
+});
+
+test('a failed NPC quest request releases the town job', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.responses['GET npc'] = Promise.reject(new Error('offline'));
+    s.window.questTick(); await s.flush();
+    fakeTown(s.window, s.calls, 'loton', [{ uuid: 'npc1', has_new_quests: true }]);
+    s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    s.window.questTick();
+    await s.flush();
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+});
+
+test('an unavailable origin does not teleport to zero when no quest region resolves', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([])];
+    s.api.origin = () => null;
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
 test('story kill objective teleports to region, scans mobs, teleports to target and engages once', async () => {
     const s = questGame();
     s.store.metaHints = [killHint([['reg1', [10, 20]]])];
