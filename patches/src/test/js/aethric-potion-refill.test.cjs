@@ -7,6 +7,8 @@ const { runInNewContext } = require('node:vm');
 
 const read = file => readFileSync(join(__dirname, '../../main/resources/aethric', file), 'utf8');
 const quick = read('giga-quickhacks.js');
+const common = read('bundles/common-BNp8PKS7.js');
+const avalon = read('bundles/avalon-C4zSlzPr.js');
 const itemGlobals = read('bundles/itemids-BSym0T5E.js').split('//GIGA: END OF GLOBALS')[0];
 const globals = read('../../kotlin/app/hagiahaya/patches/aethric/GigaAethricPatch.kt')
     .split('GIGA_GLOBALS_JS = """')[1].split('"""')[0];
@@ -488,4 +490,100 @@ test('map automation and healing pause while a refill trip is active', () => {
     hooks.battle();
     assert.equal(engageCalls, 1);
     assert.equal(calls.filter(c => c[0] === 'buy').length, 0);
+});
+
+
+test('bundles carry the Potion Refill bridge anchors', () => {
+    assert.match(common, /window\.gigaMarket = this;/);
+    assert.match(common, /window\.gigaMarket === this/);
+    assert.match(common, /gigaBuy\(e, t, cb\)/);
+    assert.match(avalon, /goToTown: \(uuid, ok, fail\)/);
+    assert.match(avalon, /window\.gigaTownApi = \{/);
+    assert.match(avalon, /window\.gigaTownApi = null;/);
+});
+
+function marketHarness(options = {}) {
+    const cls = common.match(/let F\$ = class extends ne \{[\s\S]*?\n\};/)[0];
+    const posts = [];
+    const events = { play: [], sends: [], refresh: 0, errors: [], messages: [] };
+    const context = {
+        ne: class {},
+        window: {},
+        Ou: '',
+        Ke: '/api/shopkeeper/',
+        K: options.K || ((url, body) => {
+            posts.push([url, body]);
+            return Promise.resolve({ data: { success: true } });
+        }),
+        ue: { play(name) { events.play.push(name); } },
+        Ie: 'refresh-player',
+        lt: 'inventory-updated',
+        Qe: () => { events.refresh += 1; },
+        Ns: '/api/shops/',
+        yt: { shop: null }
+    };
+    const Market = runInNewContext(cls + '\nF$', context);
+    const market = new Market();
+    market.shop = { uuid: 'market-1' };
+    market.user = { gold: options.gold != null ? options.gold : 100 };
+    market.$i18n = { t: text => text };
+    market.showError = text => events.errors.push(text);
+    market.showMessage = text => events.messages.push(text);
+    market.signals = { send: signal => events.sends.push(signal) };
+    market.yt = context.yt;
+    return { market, context, posts, events };
+}
+
+test('Market gigaBuy posts the game buy request and reports success', async () => {
+    const { market, context, posts, events } = marketHarness();
+    const item = { id: 'i1', name: 'X Health Potion', price: 5, quantity: 10 };
+    let result = null;
+    await new Promise(resolve => market.gigaBuy(item, 2, ok => { result = ok; resolve(); }));
+    assert.equal(result, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(posts)), [['/api/shopkeeper/', {
+        item_id: 'i1', action: 'buy', quantity: 2, uuid: 'market-1'
+    }]]);
+    assert.equal(market.loading, false);
+    assert.deepEqual(events.play, ['buy']);
+    assert.deepEqual(events.sends, ['refresh-player', 'inventory-updated']);
+    assert.equal(events.refresh, 1);
+    assert.match(events.messages[0], /^Purchased: /);
+
+    market.mounted();
+    assert.equal(context.window.gigaMarket, market);
+    market.unmounted();
+    assert.equal(context.window.gigaMarket, null);
+});
+
+test('Market gigaBuy rejects loading, insufficient gold, stock and server failures', async () => {
+    const item = { id: 'i1', name: 'X Health Potion', price: 10, quantity: 5 };
+
+    const loading = marketHarness();
+    loading.market.loading = true;
+    let ok = null;
+    loading.market.gigaBuy(item, 1, value => { ok = value; });
+    assert.equal(ok, false);
+    assert.deepEqual(loading.posts, []);
+
+    const poor = marketHarness({ gold: 15 });
+    poor.market.gigaBuy(item, 2, value => { ok = value; });
+    assert.equal(ok, false);
+    assert.deepEqual(poor.events.errors, ['Insufficient gold']);
+    assert.deepEqual(poor.posts, []);
+
+    const stock = marketHarness({ gold: 1000 });
+    stock.market.gigaBuy(item, 6, value => { ok = value; });
+    assert.equal(ok, false);
+    assert.deepEqual(stock.events.errors, ['Quantity requested exceeds stock available']);
+    assert.deepEqual(stock.posts, []);
+
+    const failed = marketHarness({ K: (url, body) => { failed.posts && failed.posts.push([url, body]); return Promise.resolve({ data: { success: false } }); } });
+    await new Promise(resolve => failed.market.gigaBuy(item, 1, value => { ok = value; resolve(); }));
+    assert.equal(ok, false);
+    assert.equal(failed.market.loading, false);
+
+    const threw = marketHarness({ K: () => Promise.reject(new Error('offline')) });
+    await new Promise(resolve => threw.market.gigaBuy(item, 1, value => { ok = value; resolve(); }));
+    assert.equal(ok, false);
+    assert.equal(threw.market.loading, false);
 });

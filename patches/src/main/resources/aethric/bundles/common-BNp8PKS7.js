@@ -49473,7 +49473,12 @@ let F$ = class extends ne {
         this.selling = {}
     }
     mounted() {
+        //GIGA: Potion Refill: expose the Market bridge
+        window.gigaMarket = this;
         ue.play("shop")
+    }
+    unmounted() {
+        if (window.gigaMarket === this) window.gigaMarket = null
     }
     setSellQuantity(e, t) {}
     buyItem(e, t) {
@@ -49536,6 +49541,45 @@ let F$ = class extends ne {
             uuid: this.shop.uuid
         }).then(e => {
             e.data.success && (ue.play("buy"), this.showMessage(e.data.message), this.signals.send(Ie), Qe(), this.signals.send(lt)), this.loading = !1
+        })
+    }
+    gigaBuy(e, t, cb) {
+        //GIGA: Potion Refill: same purchase request as buyItem, reporting success through cb
+        const fail = () => { cb && cb(false) };
+        if (this.loading) { fail(); return }
+        let s = e.price * t;
+        if (e.price && s > this.user.gold) {
+            this.showError(this.$i18n.t("Insufficient gold"));
+            fail();
+            return
+        }
+        if (!s) {
+            this.showError(this.$i18n.t("Invalid quantity"));
+            fail();
+            return
+        }
+        if (e.quantity != null && t > e.quantity) {
+            this.showError(this.$i18n.t("Quantity requested exceeds stock available"));
+            fail();
+            return
+        }
+        this.loading = !0;
+        K(Ke, {
+            item_id: e.id,
+            action: "buy",
+            quantity: t,
+            uuid: this.shop.uuid
+        }).then(i => {
+            if (i && i.data && i.data.success) {
+                ue.play("buy"), this.showMessage(this.$i18n.t("Purchased: ") + e.name), this.user.gold = Math.max(0, (Number(this.user.gold) || 0) - s), this.loading = !1, this.signals.send(Ie), this.signals.send(lt), Qe();
+                cb && cb(true)
+            } else {
+                this.loading = !1;
+                cb && cb(false)
+            }
+        }).catch(() => {
+            this.loading = !1;
+            cb && cb(false)
         })
     }
     closeShop() {

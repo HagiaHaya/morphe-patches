@@ -856,7 +856,7 @@
                 var market = null;
                 for (var i = 0; i < shops.length; i++) {
                     var shop = shops[i];
-                    if (shop && (shop.shop_type == 40 || shop.type === 'market')) {
+                    if (shop && (shop.shop_type == 40 || shop.type === 'market' || shop.type == 40)) {
                         market = shop;
                         break;
                     }
