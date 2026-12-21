@@ -1618,6 +1618,24 @@ const Ds = d({
             ...sa
         }
     });
+    //GIGA: Auto Quests bridge: quest stores, story reload, and the game's request helpers
+    window.gigaQuestBridge = {
+        storyStore: Re,
+        gameContext: Vr,
+        openQuestgiver: il,
+        endpoints: { tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi },
+        get: (url, params) => V(url, params).then(r => r.data),
+        post: (url, params) => x(url, params).then(r => r.data),
+        refreshStory: () => V(pi).then(r => {
+            const d = r.data;
+            if (!d || !d.success) return d;
+            Re.questgivers = {};
+            for (const g of d.result || []) Re.questgivers[g.uuid] = g;
+            Re.hints = d.hints;
+            Re.metaHints = d.hints_meta ?? [];
+            return d;
+        })
+    };
 let Pe = null;
 const Cs = () => {
         Pe && (ye.value = {
