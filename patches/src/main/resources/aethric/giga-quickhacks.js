@@ -94,6 +94,197 @@
         return Math.floor(Math.random() * (max - min + 1) + min);
     }
 
+    /* ======================================================================
+     * 1b. Auto Quests objective parsing
+     * ==================================================================== */
+    function parseStoryObjectives(metaHints) {
+        var out = [];
+        if (!Array.isArray(metaHints)) return out;
+        for (var i = 0; i < metaHints.length; i++) {
+            var hint = metaHints[i];
+            if (!hint) continue;
+            if (hint.req_key === 'monsters') {
+                var meta = hint.req_meta_hint;
+                var amount = meta && meta.amount;
+                if (!amount || !(Number(amount.num_acquired) < Number(amount.num_required)) || !amount.thing) continue;
+                var locations = [];
+                var regions = Array.isArray(meta.monster_regions) ? meta.monster_regions : [];
+                for (var j = 0; j < regions.length; j++) {
+                    var entry = regions[j];
+                    if (!entry) continue;
+                    var pair = entry[1];
+                    if (Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number') {
+                        locations.push({ x: pair[0], y: pair[1] });
+                    } else if (typeof entry[0] === 'string') {
+                        locations.push({ region: entry[0] });
+                    }
+                }
+                out.push({
+                    kind: 'kill', source: 'story', key: 'story:kill:' + amount.thing,
+                    typeId: amount.thing, remaining: Number(amount.num_required) - Number(amount.num_acquired),
+                    locations: locations, label: hint.hint_text || amount.monster_name || amount.thing
+                });
+            } else if (hint.req_key === 'meet_npc') {
+                var town = hint.town_hint && hint.town_hint.town_id;
+                var giver = hint.questgiver_hint && hint.questgiver_hint.questgiver_uuid;
+                if (!town || !giver) continue;
+                out.push({ kind: 'talk', source: 'story', key: 'story:talk:' + giver, town: town, giver: giver, label: hint.hint_text || giver });
+            }
+        }
+        return out;
+    }
+
+    function trackerQuestList(trackerSync) {
+        var list = [];
+        var groups = trackerSync && trackerSync.result && trackerSync.result.quests;
+        if (!Array.isArray(groups)) return list;
+        for (var i = 0; i < groups.length; i++) {
+            var items = groups[i] && Array.isArray(groups[i].quests) ? groups[i].quests : [];
+            for (var j = 0; j < items.length; j++) {
+                if (items[j] && items[j].type === 'quest' && items[j].quest) list.push(items[j].quest);
+            }
+        }
+        return list;
+    }
+
+    function parseTrackedQuests(trackerSync, trackedQuest) {
+        var quests = trackerQuestList(trackerSync);
+        if (trackedQuest && trackedQuest.uuid) {
+            var exists = false;
+            for (var e = 0; e < quests.length; e++) if (quests[e].uuid === trackedQuest.uuid) exists = true;
+            if (!exists) quests.push(trackedQuest);
+        }
+        var out = [];
+        for (var q = 0; q < quests.length; q++) {
+            var quest = quests[q] || {};
+            var rawTasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            var tasks = [];
+            var allComplete = rawTasks.length > 0;
+            for (var t = 0; t < rawTasks.length; t++) {
+                var task = rawTasks[t] || {};
+                var progress = Array.isArray(task.progress) ? task.progress : [0, 1];
+                var done = Number(progress[0]) || 0;
+                var total = Number(progress[1]) || 0;
+                tasks.push({ key: task.key, subjectId: task.subject_id || null, done: done, total: total });
+                if (done < total) allComplete = false;
+            }
+            out.push({
+                uuid: quest.uuid, typeId: quest.type_id != null ? quest.type_id : null, name: quest.name,
+                canComplete: quest.can_complete !== false, tasks: tasks, allComplete: allComplete
+            });
+        }
+        return out;
+    }
+
+    function questMonitorRegions(mapData) {
+        var out = [];
+        var targets = mapData && mapData.result && mapData.result.quest_targets;
+        if (!Array.isArray(targets)) return out;
+        for (var i = 0; i < targets.length; i++) {
+            var regions = targets[i] && targets[i].regions;
+            if (!Array.isArray(regions)) continue;
+            for (var j = 0; j < regions.length; j++) {
+                if (typeof regions[j] === 'string' && out.indexOf(regions[j]) === -1) out.push(regions[j]);
+            }
+        }
+        return out;
+    }
+
+    function parseTrackedObjectives(quests, mapData) {
+        var out = [];
+        var regionLocations = [];
+        var regions = questMonitorRegions(mapData);
+        for (var r = 0; r < regions.length; r++) regionLocations.push({ region: regions[r] });
+        var list = Array.isArray(quests) ? quests : [];
+        for (var c = 0; c < list.length; c++) {
+            var cq = list[c];
+            if (cq && cq.allComplete && cq.canComplete) {
+                out.push({ kind: 'complete', source: 'tracked', key: 'complete:' + cq.uuid, questUuid: cq.uuid, typeId: cq.typeId, label: cq.name });
+            }
+        }
+        for (var q = 0; q < list.length; q++) {
+            var quest = list[q];
+            if (!quest || quest.allComplete) continue;
+            var tasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            for (var t = 0; t < tasks.length; t++) {
+                var task = tasks[t];
+                if (!task || !(task.done < task.total)) continue;
+                if (task.key === 'monsters' && task.subjectId) {
+                    out.push({ kind: 'kill', source: 'tracked', key: 'tracked:kill:' + quest.uuid + ':' + task.subjectId + ':' + t,
+                        typeId: task.subjectId, remaining: task.total - task.done, locations: regionLocations.slice(), label: quest.name });
+                } else if (task.key === 'monsterslayer') {
+                    out.push({ kind: 'kill', source: 'tracked', key: 'tracked:kill:' + quest.uuid + ':*:' + t,
+                        typeId: null, remaining: task.total - task.done, locations: regionLocations.slice(), label: quest.name });
+                }
+            }
+        }
+        return out;
+    }
+
+    function parseAcceptObjectives(questgivers, skip) {
+        var out = [];
+        if (!questgivers) return out;
+        var keys = Object.keys(questgivers);
+        for (var i = 0; i < keys.length; i++) {
+            var g = questgivers[keys[i]];
+            if (!g || !g.has_new_quests || !g.questgiver_ref_id) continue;
+            var key = 'accept:' + g.uuid;
+            if (skip && skip(key)) continue;
+            out.push({ kind: 'talk', source: 'accept', key: key, town: g.questgiver_ref_id, giver: g.uuid, label: g.name || g.uuid });
+        }
+        return out;
+    }
+
+    function chooseQuestObjective(data) {
+        data = data || {};
+        var story = parseStoryObjectives(data.metaHints);
+        if (story.length) return story[0];
+        var tracked = parseTrackedObjectives(data.trackedQuests || [], data.mapData);
+        if (tracked.length) return tracked[0];
+        if (data.autoQuestAccept) {
+            var accept = parseAcceptObjectives(data.questgivers, data.acceptTried);
+            if (accept.length) return accept[0];
+        }
+        return null;
+    }
+
+    function chooseQuestMob(mobs, typeId, origin) {
+        if (!Array.isArray(mobs) || !mobs.length) return null;
+        var candidates = [];
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (!m || !m.id || typeof m.x !== 'number' || typeof m.y !== 'number') continue;
+            if (typeId !== null && typeId !== undefined && m.type_id !== typeId) continue;
+            candidates.push(m);
+        }
+        if (!candidates.length) return null;
+        var preferred = [];
+        for (var p = 0; p < candidates.length; p++) {
+            if (candidates[p].needsQuest || candidates[p].is_quest) preferred.push(candidates[p]);
+        }
+        var pool = preferred.length ? preferred : candidates;
+        var best = pool[0], bestDist = Infinity;
+        if (origin && typeof origin.x === 'number' && typeof origin.y === 'number') {
+            for (var k = 0; k < pool.length; k++) {
+                var d = Math.sqrt((pool[k].x - origin.x) * (pool[k].x - origin.x) + (pool[k].y - origin.y) * (pool[k].y - origin.y));
+                if (d < bestDist) { bestDist = d; best = pool[k]; }
+            }
+        }
+        return best;
+    }
+
+    function npcQuestsToAccept(quests, heroTier) {
+        var out = [];
+        if (!Array.isArray(quests)) return out;
+        for (var i = 0; i < quests.length; i++) {
+            var q = quests[i];
+            if (!q || !q.uuid || !q.can_take || q.completed) continue;
+            if (q.tier != null && !(heroTier >= q.tier)) continue;
+            out.push(q);
+        }
+        return out;
+    }
+
     var CITIES = [
         { name: 'Origin Town', x: 184, y: 249, img: 'img/npcs/townfolk/loton/girl2.png' },
         { name: 'Loton', x: 194, y: 260, img: 'img/npcs/townfolk/loton/mayor1.png' },
