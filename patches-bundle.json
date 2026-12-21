@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-20T12:46:56",
-  "description": "## [1.6.0-dev.13](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.12...v1.6.0-dev.13) (2026-12-20)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Battle always fights packs; fix Interaction Range and Teleport pictures ([fb882b9](https://github.com/HagiaHaya/morphe-patches/commit/fb882b9cb8e9b9b74d6cd95b0fc6a79918764fd3))\n* **Aethric:** Auto Battle never starts a fight ([c2ea6f8](https://github.com/HagiaHaya/morphe-patches/commit/c2ea6f8d8dc0f6b41f2ba547fe3281ed20ab47a4))\n* **Aethric:** Auto Battle stalls in fights and never finishes them ([08a4903](https://github.com/HagiaHaya/morphe-patches/commit/08a4903434ea2a6967544ee6f1ddd067f966b60e))\n* **Aethric:** Tapping the map starts fights with unseen mobs ([896d6a7](https://github.com/HagiaHaya/morphe-patches/commit/896d6a7c543fd64c940936252ce3532e285e2986)), closes [#giga-right-bar](https://github.com/HagiaHaya/morphe-patches/issues/giga-right-bar)\n\n### ✨ New Features\n\n* **Aethric:** Add Quest Kills Only to Auto Battle, fix Auto Gather ([f45807e](https://github.com/HagiaHaya/morphe-patches/commit/f45807efbb8da30951b571b73642732f2b1151ab))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.13/patches-1.6.0-dev.13.mpp",
+  "created_at": "2026-12-21T14:02:17",
+  "description": "## [1.6.0-dev.14](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.13...v1.6.0-dev.14) (2026-12-21)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Improve auto battle timing, healing and quest targeting ([3f3b688](https://github.com/HagiaHaya/morphe-patches/commit/3f3b688475df1ed1ea2396aa120a8e54136b1229))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.14/patches-1.6.0-dev.14.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.13"
+  "version": "1.6.0-dev.14"
 }
