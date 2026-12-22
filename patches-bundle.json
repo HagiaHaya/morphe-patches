@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-21T20:23:59",
-  "description": "## [1.6.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.16...v1.6.0-dev.17) (2026-12-21)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Harden Auto Quests state machine ([078d2f4](https://github.com/HagiaHaya/morphe-patches/commit/078d2f4d2d3b6e04ad9de5002ae59d2e9feb4b0f))\n* **Aethric:** Restore quest timer merge guards ([b3433fd](https://github.com/HagiaHaya/morphe-patches/commit/b3433fd4bfd55629f76dce71304c6aced4bf47f8))\n\n### ✨ New Features\n\n* **Aethric:** Add Auto Quests settings and toggles ([b6be3cd](https://github.com/HagiaHaya/morphe-patches/commit/b6be3cdede4358fb3f99c7b36de1b602ac8541d8))\n* **Aethric:** Auto Quests visits towns, talks to NPCs and accepts quests ([237a4a4](https://github.com/HagiaHaya/morphe-patches/commit/237a4a4f785dca79a8a2e903caf519d336d8c008))\n* **Aethric:** Chase and complete quest objectives ([7f31560](https://github.com/HagiaHaya/morphe-patches/commit/7f31560cc0544980b74b60dae8e5d67c241ebace))\n* **Aethric:** Expose quest and town bridges for Auto Quests ([c90b981](https://github.com/HagiaHaya/morphe-patches/commit/c90b981d4f5a7a8d5760a8715c140c35f7b3c336))\n* **Aethric:** Parse quest objectives for Auto Quests ([00b2eaf](https://github.com/HagiaHaya/morphe-patches/commit/00b2eaf9a4fe6d4707f6f9cd15ea5e26ffccaa3c))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.17/patches-1.6.0-dev.17.mpp",
+  "created_at": "2026-12-22T05:57:16",
+  "description": "## [1.6.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.17...v1.6.0-dev.18) (2026-12-22)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Fix Potion Refill shop lookup and Auto Quests targets ([88cccd2](https://github.com/HagiaHaya/morphe-patches/commit/88cccd2161a23fc9208c35e6cf851cbe5982e4fc))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.18/patches-1.6.0-dev.18.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.17"
+  "version": "1.6.0-dev.18"
 }
