@@ -265,7 +265,7 @@ test('a world-map NPC with a quest mark nearby is visited and its quest accepted
     assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'npc').length, 1, 'visited once');
 });
 
-test('walk mode walks to a nearby quest NPC; far NPCs and Accept off are left alone', async () => {
+test('walk mode walks to a nearby quest NPC; far NPCs are left alone; Accept off still visits map NPCs', async () => {
     const s = npcGame();
     s.window.autoQuestTeleport = false;
     s.api.walkInstant = false;
@@ -284,7 +284,44 @@ test('walk mode walks to a nearby quest NPC; far NPCs and Accept off are left al
     off.window.autoQuestAccept = false;
     off.setNpcs([{ id: 'n1', uuid: 'n1', x: 5, y: 5, hasNew: true }]);
     await off.run(4);
-    assert.equal(off.calls.filter(c => c[0] === 'tp').length, 0);
+    assert.deepEqual(off.calls.filter(c => c[0] === 'tp'), [['tp', 5, 5]], 'map NPCs are visited even with Accept New Quests off');
+});
+
+test('NPCs met on the way to a town are taken, then the walk to the town goes on', async () => {
+    const s = npcGame();
+    s.window.autoQuestAccept = false;
+    s.window.autoQuestTeleport = false;
+    s.api.walkInstant = false;
+    s.store.metaHints = [{ req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob' } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 194, 260]]);
+    s.moveHero(60, 80);
+    await s.run(5);
+    assert.ok(s.calls.some(c => c[0] === 'scan'), 'the surroundings are asked for while walking to the town');
+    s.setNpcs([{ id: 'w1', uuid: 'w1', name: 'Wanderer', x: 62, y: 85, hasNew: true }]);
+    await s.run(1);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 62, 85]]);
+    s.moveHero(62, 85);
+    await s.run(3);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'npc')),
+        [['post', 'npc', { npc_uuid: 'w1', action: 'accept', quest_uuid: 'q1' }]]);
+    s.setNpcs([]);
+    await s.run(3);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 194, 260]]);
+});
+
+test('a map NPC job still waiting does not keep the hero in a town', async () => {
+    const s = npcGame();
+    s.window.autoQuestAccept = false;
+    s.responses['GET npc'] = () => new Promise(() => {});
+    s.setNpcs([{ id: 'n1', uuid: 'n1', x: 3, y: 0, hasNew: true }]);
+    await s.run(4);
+    s.setNpcs([]);
+    fakeTown(s.window, s.calls, 'loton', [], []);
+    await s.run(3);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
 });
 
 test('a town NPC with a finished quest gets it turned in', async () => {
