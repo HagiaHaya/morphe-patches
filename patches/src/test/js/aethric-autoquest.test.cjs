@@ -87,21 +87,13 @@ test('Auto Quests toggles default off and survive a profile reload', () => {
     assert.deepEqual([next.autoQuest, next.autoQuestAccept], [true, true]);
 });
 
-test('Automation tab has Auto Quests and Accept New Quests toggles', () => {
+test('Auto Quests switches moved from the Automation tab to the Quests tab', () => {
     const { window } = game();
     const tab = window.automationTab();
     const find = label => tab.children.find(row => row.children[0] && row.children[0].children[0] &&
         row.children[0].children[0].textContent === label);
-    const autoRow = find('Auto Quests');
-    const acceptRow = find('Accept New Quests');
-    assert.ok(autoRow && acceptRow);
-    const autoInput = autoRow.children[1].children[0];
-    autoInput.checked = true;
-    autoInput.change();
-    const acceptInput = acceptRow.children[1].children[0];
-    acceptInput.checked = true;
-    acceptInput.change();
-    assert.deepEqual([window.autoQuest, window.autoQuestAccept], [true, true]);
+    assert.equal(find('Auto Quests'), undefined);
+    assert.equal(find('Accept New Quests'), undefined);
 });
 
 test('itemids quest bridge exposes stores, endpoints and response-body helpers', async () => {
@@ -114,13 +106,13 @@ test('itemids quest bridge exposes stores, endpoints and response-body helpers',
         result: url === 'story' ? [{ uuid: 'giver1' }] : [], hints: ['h'], hints_meta: ['m'] } });
     const x = (url, params) => Promise.resolve({ data: { success: true, url, params } });
     const context = { window: {}, Re, Vr, il: uuid => uuid, Vi: 'tracker', Ni: 'npc', ji: 'storyList',
-        pi: 'story', Qi: 'map', qi: 'towns', ii: 'codex', V, x };
+        pi: 'story', Qi: 'map', qi: 'towns', ii: 'codex', qt: 'shopkeeper', V, x };
     runInNewContext(block[0], context);
     const bridge = context.window.gigaQuestBridge;
     assert.equal(bridge.storyStore, Re);
     assert.equal(bridge.gameContext, Vr);
     assert.deepEqual(plain(bridge.endpoints), { tracker: 'tracker', npc: 'npc', storyList: 'storyList',
-        story: 'story', map: 'map', towns: 'towns', codex: 'codex' });
+        story: 'story', map: 'map', towns: 'towns', codex: 'codex', shopkeeper: 'shopkeeper' });
     const got = await bridge.get('u', { a: 1 });
     assert.equal(got.url, 'u');
     assert.equal(got.params.a, 1);
@@ -165,7 +157,7 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
     };
     gigaSelf.user = { tier: 6 };
     const pl = { 'Great Athantia': 'Wielka Athantia', 'Suddun Desert': 'Pustynia Suddun', Olympia: 'Olimp', Loton: 'Loton', Dungeons: 'Lochy' };
-    const context = { window: { app: { $t: k => pl[k] || k } }, gigaSelf, T, W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0 };
+    const context = { window: { app: { $t: k => pl[k] || k } }, gigaSelf, T, W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0, pt: () => false, si: () => false, vh: 10 };
     runInNewContext(bridge, context);
     const api = context.window.gigaSceneApi;
     assert.deepEqual(plain(api.mobs()), [

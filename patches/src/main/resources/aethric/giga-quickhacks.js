@@ -30,6 +30,9 @@
     ensureGlobal('autoFisher', false);
     ensureGlobal('autoQuest', false);
     ensureGlobal('autoQuestAccept', false);
+    ensureGlobal('autoQuestTeleport', true);
+    ensureGlobal('autoQuestBuy', true);
+    ensureGlobal('autoQuestTour', true);
     ensureGlobal('autoPotionRefill', false);
     ensureGlobal('potionRefillHealth', 'off');
     ensureGlobal('potionRefillHealthLow', 10);
@@ -174,7 +177,7 @@
                 var progress = Array.isArray(task.progress) ? task.progress : [0, 1];
                 var done = Number(progress[0]) || 0;
                 var total = Number(progress[1]) || 0;
-                tasks.push({ key: task.key, subjectId: task.subject_id || null, done: done, total: total });
+                tasks.push({ key: task.key, subjectId: task.subject_id || null, done: done, total: total, label: task.label });
                 if (done < total) allComplete = false;
             }
             out.push({
@@ -244,6 +247,63 @@
         return out;
     }
 
+    // "Zdobądź przedmiot: Zielony Kryształ" -> "Zielony Kryształ" (the task label ends with the item name).
+    function itemTaskName(label) {
+        var text = String(label == null ? '' : label);
+        var at = text.lastIndexOf(': ');
+        return (at >= 0 ? text.slice(at + 2) : text).trim();
+    }
+
+    function normItemName(name) {
+        return String(name == null ? '' : name).trim().toLowerCase();
+    }
+
+    function spriteFile(path) {
+        var m = /([^\/?#]+)(?:[?#].*)?$/.exec(String(path || ''));
+        return m ? m[1].toLowerCase() : '';
+    }
+
+    // Does a shop entry or a codex drop {id, uuid, name, icon|sprite} stand for the quest item?
+    function itemMatches(entry, item) {
+        if (!entry || !item) return false;
+        if (item.itemId != null && (entry.id === item.itemId || entry.uuid === item.itemId)) return true;
+        if (item.name && normItemName(entry.name) === normItemName(item.name)) return true;
+        var sprite = spriteFile(item.sprite);
+        return !!sprite && spriteFile(entry.icon || entry.sprite) === sprite;
+    }
+
+    // Items still to collect: story hints (cls_key items) and tracked quest tasks with key "items".
+    function parseItemObjectives(metaHints, trackedQuests) {
+        var out = [];
+        var hints = Array.isArray(metaHints) ? metaHints : [];
+        for (var i = 0; i < hints.length; i++) {
+            var hint = hints[i];
+            var meta = hint && hint.req_meta_hint;
+            var amount = meta && meta.amount;
+            if (!meta || meta.cls_key !== 'items' || !amount) continue;
+            var left = Number(amount.num_required) - Number(amount.num_acquired);
+            if (!(left > 0)) continue;
+            var name = meta.item_name || amount.item_name || amount.name || itemTaskName(hint.hint_text);
+            out.push({ kind: 'item', source: 'story', key: 'story:item:' + (amount.thing || name), itemId: amount.thing || null,
+                name: name, sprite: meta.item_sprite || null, remaining: left,
+                town: (hint.town_hint && hint.town_hint.town_id) || null, label: hint.hint_text || name });
+        }
+        var quests = Array.isArray(trackedQuests) ? trackedQuests : [];
+        for (var q = 0; q < quests.length; q++) {
+            var quest = quests[q];
+            if (!quest || quest.allComplete) continue;
+            var tasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            for (var t = 0; t < tasks.length; t++) {
+                var task = tasks[t];
+                if (!task || task.key !== 'items' || !(task.done < task.total)) continue;
+                out.push({ kind: 'item', source: 'tracked', key: 'tracked:item:' + quest.uuid + ':' + task.subjectId + ':' + t,
+                    itemId: task.subjectId || null, name: itemTaskName(task.label), sprite: null,
+                    remaining: task.total - task.done, town: null, label: task.label || quest.name });
+            }
+        }
+        return out;
+    }
+
     function chooseQuestObjective(data) {
         data = data || {};
         var skipped = function (objective) {
@@ -255,6 +315,8 @@
         for (var s = 0; s < story.length; s++) if (!skipped(story[s])) return story[s];
         var tracked = parseTrackedObjectives(data.trackedQuests || [], data.mapData);
         for (var t = 0; t < tracked.length; t++) if (!skipped(tracked[t])) return tracked[t];
+        var items = parseItemObjectives(data.metaHints, data.trackedQuests || []);
+        for (var it = 0; it < items.length; it++) if (!skipped(items[it])) return items[it];
         if (data.autoQuestAccept) {
             var accept = parseAcceptObjectives(data.questgivers, function (key) {
                 return (data.acceptTried && data.acceptTried(key)) || (data.skipTried && data.skipTried.has(key));
@@ -321,9 +383,31 @@
         if (!Array.isArray(quests)) return out;
         for (var i = 0; i < quests.length; i++) {
             var q = quests[i];
-            if (!q || !q.uuid || !q.can_take || q.completed) continue;
+            if (!q || !q.uuid || !q.can_take || q.completed || q.accepted) continue;
             if (q.tier != null && !(heroTier >= q.tier)) continue;
             out.push(q);
+        }
+        return out;
+    }
+
+    // What to do with an NPC's quest list: accept what can be taken, turn in accepted quests
+    // whose tasks are all done (the NPC card shows Complete for them).
+    function npcQuestActions(quests, heroTier) {
+        var out = [];
+        if (!Array.isArray(quests)) return out;
+        var accept = npcQuestsToAccept(quests, heroTier);
+        for (var i = 0; i < quests.length; i++) {
+            var q = quests[i];
+            if (!q || !q.uuid || q.completed) continue;
+            if (accept.indexOf(q) !== -1) { out.push({ action: 'accept', quest: q }); continue; }
+            if (!q.accepted) continue;
+            var tasks = Array.isArray(q.tasks) ? q.tasks : [];
+            var done = tasks.length > 0;
+            for (var t = 0; t < tasks.length; t++) {
+                var p = tasks[t] && tasks[t].progress;
+                if (!Array.isArray(p) || !(Number(p[0]) >= Number(p[1]))) done = false;
+            }
+            if (done) out.push({ action: 'complete', quest: q });
         }
         return out;
     }
@@ -1259,6 +1343,12 @@
     var QUEST_POINT_TIMEOUT_MS = 30000;
     var QUEST_STOPPED_MS = 2500;
     var QUEST_APPROACH_TIMEOUT_MS = 30000;
+    // Walking instead of teleporting (Teleport off): a walk ends when the hero stops getting closer
+    // for QUEST_TRAVEL_STALL_MS; a path the game refuses is tried again in shorter hops.
+    var QUEST_TRAVEL_STALL_MS = 15000;
+    var QUEST_TRAVEL_REPATH_MS = 1500;
+    var QUEST_TRAVEL_MIN_HOP = 8;
+    var QUEST_TRAVEL_ARRIVE = 3;
 
     var questData = { trackerSync: null, mapData: null, refreshedAt: 0, loading: false, needRefresh: false, hasLoaded: false };
     var questWasInBattle = false;
@@ -1273,7 +1363,12 @@
     var questTalkTarget = null;
     var questTownLeaving = null;
     var questNpcJob = null;
-    var questNpcTried = makeSkipList(QUEST_TALK_TRIED_MS);
+    var QUEST_NPC_RETRY_MS = 600000;
+    var QUEST_NPC_RANGE = 40;
+    var QUEST_NPC_JOB_TIMEOUT_MS = 15000;
+    var QUEST_NPC_VISIT_TIMEOUT_MS = 30000;
+    var questNpcTried = makeSkipList(QUEST_NPC_RETRY_MS);
+    var questNpcVisit = null;
     var questIdleNotified = false;
     var questLowNotified = false;
     var lastQuestActionAt = 0;
@@ -1281,15 +1376,97 @@
     var questConversationStartedAt = 0;
     var questWasEnabled = false;
     var questRunId = 0;
+    var questTownTravel = null;
+
+    function questTeleports() {
+        return window.autoQuestTeleport !== false;
+    }
+
+    function makeQuestTravel(dest, range) {
+        return { dest: { x: dest.x, y: dest.y }, range: range || QUEST_TRAVEL_ARRIVE, startedAt: 0, progressAt: 0, best: Infinity, walkAt: 0 };
+    }
+
+    // A fight or a pause is not a stall: count the stall time again from now.
+    function restartQuestTravel(travel, now) {
+        if (!travel) return;
+        travel.progressAt = now;
+        travel.best = Infinity;
+        travel.walkAt = 0;
+    }
+
+    // Another flow (NPC detour, potion refill, HP wait, a conversation) owns this tick: the walks
+    // Auto Quests was on are paused, not stalled.
+    function holdQuestTravel(now) {
+        if (questSearch && questSearch.travel) restartQuestTravel(questSearch.travel, now);
+        if (questTownTravel) restartQuestTravel(questTownTravel.travel, now);
+    }
+
+    // One step of a walk to travel.dest: 'arrived', 'travelling' or 'failed'. Paths are asked for
+    // again whenever the hero has stopped (the game walks one path at a time); when the whole way
+    // is refused, half and then a quarter of it along the straight line.
+    function questTravelStep(api, travel, now) {
+        if (!travel.startedAt) {
+            travel.startedAt = now;
+            travel.progressAt = now;
+        }
+        if (!travel.snapped) {
+            travel.snapped = true;
+            // Head for land: a region centre or gate tile in water could never be "arrived" at.
+            var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(travel.dest) : null;
+            if (land && typeof land.x === 'number' && typeof land.y === 'number') travel.dest = { x: land.x, y: land.y };
+        }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') {
+            return now - travel.progressAt > QUEST_TRAVEL_STALL_MS ? 'failed' : 'travelling';
+        }
+        var d = tileDistance(me, travel.dest);
+        if (d <= travel.range) return 'arrived';
+        if (d < travel.best - 0.5) { travel.best = d; travel.progressAt = now; }
+        if (now - travel.progressAt > QUEST_TRAVEL_STALL_MS) return 'failed';
+        var moving = typeof api.moving === 'function' && api.moving();
+        if (travel.walkAt && (moving || now - travel.walkAt < QUEST_TRAVEL_REPATH_MS)) return 'travelling';
+        var fractions = [1, 0.5, 0.25];
+        for (var i = 0; i < fractions.length; i++) {
+            var f = fractions[i];
+            var hop = f === 1 ? travel.dest : { x: Math.round(me.x + (travel.dest.x - me.x) * f), y: Math.round(me.y + (travel.dest.y - me.y) * f) };
+            if (f < 1 && tileDistance(me, hop) < QUEST_TRAVEL_MIN_HOP) break;
+            if (api.walkTo({ x: hop.x, y: hop.y }) !== false) {
+                travel.walkAt = now;
+                return 'travelling';
+            }
+        }
+        return 'failed';
+    }
+
+    // Getting into a town: a teleport into it, or (Teleport off) a walk to its gate first.
+    // Returns 'entered', 'travelling' or 'failed'.
+    function questTownStep(api, town, key, now) {
+        if (questTeleports()) return typeof api.enterTown === 'function' && api.enterTown(town) ? 'entered' : 'failed';
+        if (!questTownTravel || questTownTravel.key !== key) {
+            var tile = typeof api.townTile === 'function' ? api.townTile(town) : null;
+            if (!tile) return 'failed';
+            questTownTravel = { key: key, travel: makeQuestTravel(tile, QUEST_TRAVEL_ARRIVE) };
+        }
+        var result = questTravelStep(api, questTownTravel.travel, now);
+        if (result === 'travelling') return result;
+        questTownTravel = null;
+        if (result === 'failed') return 'failed';
+        return api.enterTown(town, true) ? 'entered' : 'failed';
+    }
 
     function resetAutoQuestState() {
         questRunId++;
+        questTownTravel = null;
         if (questPendingEngage) questPendingEngage.cancelled = true;
         questPendingEngage = null;
         questSearch = null;
         questTalkTarget = null;
         questTownLeaving = null;
         questNpcJob = null;
+        questNpcVisit = null;
+        questDropBuild = null;
+        questShopWork = null;
+        questTownVisit = null;
         questConversationStartedAt = 0;
         questWasInBattle = false;
         questIdleNotified = false;
@@ -1499,7 +1676,17 @@
 
     // Back to looking around where the hero is (after a fight, a refused or lost target): a fresh
     // scan once the map has settled, then the patrol carries on from the point it was walking to.
-    function resumeQuestSearch(search, now) {
+    // fought: the hero just came out of a battle, which is not a stalled walk.
+    function resumeQuestSearch(search, now, fought) {
+        search.mobId = null;
+        search.mobDest = null;
+        if (search.travel) {
+            // Still on the way (walking): carry on walking there.
+            search.phase = 'travel';
+            if (fought) restartQuestTravel(search.travel, now);
+            else search.travel.walkAt = 0;
+            return;
+        }
         search.phase = 'waitScan';
         search.teleportAt = now;
         search.waypointAt = 0;
@@ -1515,6 +1702,11 @@
             if (!candidate || questSkippedMobs.has(candidate.id)) continue;
             if ((search.fails[candidate.id] || 0) >= 3) continue;
             mobs.push(candidate);
+        }
+        if (Array.isArray(objective.typeIds)) {
+            // Item hunts: only the monsters that drop it, or ones another quest still needs.
+            var wanted = mobs.filter(function (m) { return objective.typeIds.indexOf(m.type_id) !== -1; });
+            return chooseQuestMob(wanted, null, api.origin()) || nearestNeededMob(mobs, questNeeded, api.origin());
         }
         return chooseQuestMob(mobs, objective.typeId, api.origin()) ||
             nearestNeededMob(mobs, questNeeded, api.origin());
@@ -1600,9 +1792,15 @@
             if (tileDistance(me, point) <= QUEST_POINT_ARRIVE) { next(); continue; }
             if (!search.waypointAt) {
                 if (tileDistance(me, point) > QUEST_PATROL_JUMP) {
-                    api.teleportTo({ x: point.x, y: point.y });
-                    search.phase = 'waitScan';
-                    search.teleportAt = now;
+                    if (questTeleports()) {
+                        if (api.teleportTo({ x: point.x, y: point.y }) === false) { next(); continue; }
+                        search.phase = 'waitScan';
+                        search.teleportAt = now;
+                    } else {
+                        search.travel = makeQuestTravel(point, QUEST_POINT_ARRIVE);
+                        search.phase = 'travel';
+                        questSearchTravel(api, search, null, now);
+                    }
                     search.scanAt = now;
                     return;
                 }
@@ -1616,10 +1814,48 @@
         }
     }
 
+    // Walking to a quest location or a far patrol point: rescan now and then and fight a needed mob
+    // met on the way; on arrival look around as after a teleport, a walk that stalls skips the place.
+    function questSearchTravel(api, search, objective, now) {
+        // Stalled (also after chasing mobs that could not be reached): this place is skipped below.
+        if (!search.travel.startedAt) { search.travel.startedAt = now; search.travel.progressAt = now; }
+        var stalled = now - search.travel.progressAt > QUEST_TRAVEL_STALL_MS;
+        if (objective && !stalled) {
+            if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+                search.scanAt = now;
+                api.scan();
+            }
+            var mob = pickQuestTarget(api, search, objective);
+            if (mob) {
+                startQuestApproach(api, search, mob, now);
+                return;
+            }
+        }
+        var result = questTravelStep(api, search.travel, now);
+        if (result === 'travelling') return;
+        search.travel = null;
+        if (result === 'arrived') {
+            search.phase = 'waitScan';
+            search.teleportAt = now;
+            search.waypointAt = 0;
+            if (typeof api.scan === 'function') api.scan();
+            search.scanAt = now;
+            return;
+        }
+        if (search.patrol) {
+            search.patrolIndex++;
+            search.waypointAt = 0;
+            search.phase = 'patrol';
+            return;
+        }
+        search.locationIndex++;
+        search.phase = 'teleport';
+    }
+
     function performQuestKill(api, objective, now) {
         if (!questSearch || questSearch.key !== objective.key) {
             questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0,
-                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0 };
+                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0, travel: null };
         }
         var search = questSearch;
         if (questPendingEngage) return;
@@ -1629,6 +1865,10 @@
         }
         if (search.phase === 'patrol') {
             patrolQuestRegion(api, search, objective, now);
+            return;
+        }
+        if (search.phase === 'travel') {
+            questSearchTravel(api, search, objective, now);
             return;
         }
         if (search.phase === 'waitScan') {
@@ -1667,6 +1907,8 @@
             return;
         }
         var loc = locations[search.locationIndex];
+        search.region = loc.region || null;
+        search.patrol = null;
         if (loc.current) {
             var current = api.origin();
             if (!current || typeof current.x !== 'number' || typeof current.y !== 'number') {
@@ -1674,11 +1916,20 @@
                 search.teleportAt = now;
                 return;
             }
-            api.teleportTo(current);
+            if (questTeleports()) api.teleportTo(current);
+            else if (typeof api.scan === 'function') api.scan();
+        } else if (questTeleports()) {
+            if (api.teleportTo({ x: loc.x, y: loc.y }) === false) {
+                search.locationIndex++;
+                return;
+            }
         } else {
-            api.teleportTo({ x: loc.x, y: loc.y });
+            search.travel = makeQuestTravel(loc, QUEST_TRAVEL_ARRIVE);
+            search.phase = 'travel';
+            search.scanAt = now;
+            questSearchTravel(api, search, objective, now);
+            return;
         }
-        search.region = loc.region || null;
         search.patrol = null;
         search.phase = 'waitScan';
         search.teleportAt = now;
@@ -1727,6 +1978,95 @@
         return hero && typeof hero.tier === 'number' ? hero.tier : 0;
     }
 
+    // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
+    // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
+    function startNpcJob(bridge, npcUuid, now) {
+        questNpcTried.add('npc:' + npcUuid);
+        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId };
+        questNpcJob = job;
+        try {
+            bridge.get(bridge.endpoints.npc, { npc_uuid: npcUuid }).then(function (res) {
+                if (questNpcJob !== job || job.runId !== questRunId) return;
+                job.actions = npcQuestActions(res && res.result, questHeroTier());
+                job.at = Date.now();
+                if (!job.actions.length) questNpcJob = null;
+            }, function () {
+                if (questNpcJob !== job) return;
+                questNpcJob = null;
+                questData.needRefresh = true;
+            });
+        } catch (e) {
+            questNpcJob = null;
+        }
+        return job;
+    }
+
+    function advanceNpcJob(bridge, now) {
+        var job = questNpcJob;
+        if (!job) return;
+        if (!job.actions) {
+            if (now - job.at > QUEST_NPC_JOB_TIMEOUT_MS) questNpcJob = null;
+            return;
+        }
+        if (now - job.at < 600) return;
+        if (job.index >= job.actions.length) {
+            questNpcJob = null;
+            questData.needRefresh = true;
+            return;
+        }
+        var step = job.actions[job.index++];
+        job.at = now;
+        bridge.post(bridge.endpoints.npc, { npc_uuid: job.npc, action: step.action, quest_uuid: step.quest.uuid });
+    }
+
+    // Accept New Quests on the world map: walk (or teleport) up to the nearest NPC showing a quest
+    // mark within QUEST_NPC_RANGE tiles, send the position, then work through its quests.
+    // Returns true while it owns this tick.
+    function performNpcPickup(api, bridge, now) {
+        if (!window.autoQuestAccept) return false;
+        if (questNpcJob) { advanceNpcJob(bridge, now); return true; }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
+        var npcs = typeof api.npcs === 'function' ? api.npcs() : [];
+        if (questNpcVisit) {
+            var target = null;
+            for (var v = 0; v < npcs.length; v++) if (npcs[v] && npcs[v].id === questNpcVisit.id) target = npcs[v];
+            if (!target || now - questNpcVisit.at > QUEST_NPC_VISIT_TIMEOUT_MS) { questNpcVisit = null; return false; }
+            if (tileDistance(me, target) <= ARRIVE_RANGE) {
+                var visit = questNpcVisit;
+                questNpcVisit = null;
+                var runId = questRunId;
+                var started = false;
+                var begin = function () {
+                    if (started || runId !== questRunId) return;
+                    started = true;
+                    startNpcJob(bridge, visit.uuid, Date.now());
+                };
+                if (typeof api.refresh === 'function') api.refresh(begin); else begin();
+                if (!started) questNpcJob = { npc: visit.uuid, actions: null, index: 0, at: now, runId: runId, waiting: true };
+                return true;
+            }
+            if (!questNpcVisit.dest || Math.abs(questNpcVisit.dest.x - target.x) + Math.abs(questNpcVisit.dest.y - target.y) > 1) {
+                questNpcVisit.dest = { x: target.x, y: target.y };
+                var moved = questTeleports() ? api.teleportTo({ x: target.x, y: target.y }) : api.walkTo({ x: target.x, y: target.y });
+                if (moved === false) { questNpcVisit = null; return false; }
+            }
+            return true;
+        }
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < npcs.length; i++) {
+            var npc = npcs[i];
+            if (!npc || !(npc.hasNew || npc.hasActive) || typeof npc.x !== 'number' || typeof npc.y !== 'number') continue;
+            if (questNpcTried.has('npc:' + npc.uuid)) continue;
+            var d = tileDistance(me, npc);
+            if (d <= QUEST_NPC_RANGE && d < bestD) { best = npc; bestD = d; }
+        }
+        if (!best) return false;
+        questNpcTried.add('npc:' + best.uuid);
+        questNpcVisit = { id: best.id, uuid: best.uuid, at: now, dest: null };
+        return performNpcPickup(api, bridge, now);
+    }
+
     function performTownStep(bridge, now) {
         var town = window.gigaTown;
         var state = town && town.townState;
@@ -1756,42 +2096,16 @@
         }
         if (window.autoQuestAccept) {
             if (questNpcJob) {
-                if (!questNpcJob.quests) return;
-                if (now - questNpcJob.at < 600) return;
-                if (questNpcJob.index >= questNpcJob.quests.length) {
-                    questNpcJob = null;
-                    questData.needRefresh = true;
-                } else {
-                    var quest = questNpcJob.quests[questNpcJob.index++];
-                    questNpcJob.at = now;
-                    bridge.post(bridge.endpoints.npc, { npc_uuid: questNpcJob.npc.uuid, action: 'accept', quest_uuid: quest.uuid });
-                    return;
-                }
+                advanceNpcJob(bridge, now);
+                if (questNpcJob) return;
             }
-            if (!questNpcJob) {
-                var npcs = Array.isArray(state.npcs) ? state.npcs : [];
-                for (var i = 0; i < npcs.length; i++) {
-                    var npc = npcs[i];
-                    if (!npc || !npc.uuid || !npc.has_new_quests) continue;
-                    var npcKey = 'npc:' + npc.uuid;
-                    if (questNpcTried.has(npcKey)) continue;
-                    questNpcTried.add(npcKey);
-                    var job = { npc: npc, quests: null, index: 0, at: now };
-                    questNpcJob = job;
-                    (function (targetJob) {
-                        bridge.get(bridge.endpoints.npc, { npc_uuid: targetJob.npc.uuid }).then(function (res) {
-                            targetJob.quests = npcQuestsToAccept(res && res.result, questHeroTier());
-                            targetJob.at = Date.now();
-                            if (!targetJob.quests.length && questNpcJob === targetJob) questNpcJob = null;
-                        }, function () {
-                            if (questNpcJob === targetJob) {
-                                questNpcJob = null;
-                                questData.needRefresh = true;
-                            }
-                        });
-                    })(job);
-                    return;
-                }
+            var npcs = Array.isArray(state.npcs) ? state.npcs : [];
+            for (var i = 0; i < npcs.length; i++) {
+                var npc = npcs[i];
+                if (!npc || !npc.uuid || !(npc.has_new_quests || npc.has_active_quests)) continue;
+                if (questNpcTried.has('npc:' + npc.uuid)) continue;
+                startNpcJob(bridge, npc.uuid, now);
+                return;
             }
             if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {
                 var allGivers = store.questgivers || {};
@@ -1808,10 +2122,381 @@
                 }
             }
         }
+        if (!questTalkTarget && !questNpcJob && !store.conversationOpen) {
+            if (performShopWork(bridge, townUuid, now)) return;
+            questShopWork = null;
+            if (questTownVisit && questTownVisit.town === townUuid) finishTownVisit();
+        }
         if (!questTalkTarget && !questNpcJob) {
             town.leave();
             questTownLeaving = town;
         }
+    }
+
+    /* ---- Auto Quests: quest items, shops and town tours ----------------- */
+    // Where items come from: the Monster/Boss codex lists each met monster's drops and "Found in"
+    // regions; shops are only known by opening them, so every town Auto Quests enters has its shop
+    // stock noted. Both are kept in localStorage.
+    var QUEST_DROPS_KEY = 'gigaQuestDrops';
+    var QUEST_SHOPS_KEY = 'gigaQuestShops';
+    var QUEST_DROPS_TTL_MS = 12 * 3600000;
+    var QUEST_DROPS_MAX_PAGES = 60;
+    var QUEST_SHOP_RESCAN_MS = 6 * 3600000;
+    var QUEST_SHOP_TYPES = [0, 10, 11, 40];
+    var QUEST_SHOP_PACE_MS = 700;
+    var QUEST_SHOP_REQUEST_TIMEOUT_MS = 15000;
+    var QUEST_BUY_RETRY_MS = 600000;
+    var QUEST_TOUR_REVISIT_MS = 30 * 60000;
+    var QUEST_BAZAAR_MAX_UNITS = 10;
+    var questDropBuild = null;
+    var questDropFailedAt = 0;
+    var QUEST_DROPS_RETRY_MS = 120000;
+    var questDropMissRun = -1;
+    var questShopWork = null;
+    var questTownVisit = null;
+    var questTourVisited = {};
+    var questBuyTried = makeSkipList(QUEST_BUY_RETRY_MS);
+    var QUEST_SESSION_TAG = Date.now() + ':' + Math.random();
+
+    function questRunTag() {
+        return QUEST_SESSION_TAG + ':' + questRunId;
+    }
+
+    function readStored(key) {
+        try {
+            var raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+
+    function writeStored(key, value) {
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
+    }
+
+    function shopKind(shop) {
+        if (!shop) return null;
+        var kind = shop.shop_type != null ? shop.shop_type : (typeof shop.type === 'number' ? shop.type : null);
+        if (kind === null || kind === '') return null;
+        kind = Number(kind);
+        return isNaN(kind) ? null : kind;
+    }
+
+    function shopPrice(entry) {
+        var price = Number(entry && (entry.price != null ? entry.price : entry.price_gold));
+        return price > 0 ? price : 0;
+    }
+
+    // Purchase requests as each shop's own Buy button sends them: Shop and Market take an
+    // item id and a quantity, Bazaar and Jeweller one item (by uuid) per request.
+    function shopBuyRequest(shopType, item, qty, shopUuid) {
+        var out = [];
+        if (!item || !(qty > 0)) return out;
+        if (shopType === 0 || shopType === 40) {
+            if (item.id != null) out.push({ item_id: item.id, action: 'buy', quantity: qty, uuid: shopUuid });
+        } else if (shopType === 10 || shopType === 11) {
+            if (item.uuid == null) return out;
+            for (var i = 0; i < Math.min(qty, QUEST_BAZAAR_MAX_UNITS); i++) out.push({ item_id: item.uuid, action: 'buy', uuid: shopUuid });
+        }
+        return out;
+    }
+
+    // Cheapest known shop selling the item (from the remembered catalog).
+    function findShopOffer(catalog, item) {
+        var shops = catalog && catalog.shops;
+        if (!shops) return null;
+        var best = null;
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var shop = shops[keys[i]];
+            if (!shop || QUEST_SHOP_TYPES.indexOf(shop.type) === -1 || !Array.isArray(shop.items)) continue;
+            for (var j = 0; j < shop.items.length; j++) {
+                var entry = shop.items[j];
+                if (!itemMatches(entry, item)) continue;
+                if (entry.quantity != null && !(Number(entry.quantity) > 0)) continue;
+                var price = shopPrice(entry);
+                if (!price) continue;
+                if (!best || price < best.price) best = { town: shop.town, shopUuid: keys[i], shopType: shop.type, item: entry, price: price };
+            }
+        }
+        return best;
+    }
+
+    function rememberShop(town, shop, kind, inventory) {
+        var catalog = readStored(QUEST_SHOPS_KEY) || {};
+        if (!catalog.shops) catalog.shops = {};
+        var items = [];
+        var list = Array.isArray(inventory) ? inventory : [];
+        for (var i = 0; i < list.length; i++) {
+            var e = list[i];
+            if (!e || !shopPrice(e)) continue;
+            items.push({ id: e.id, uuid: e.uuid, name: e.name, icon: e.icon, price: shopPrice(e), quantity: e.quantity });
+        }
+        catalog.shops[shop.uuid] = { town: town, name: shop.name, type: kind, at: Date.now(), items: items };
+        writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
+    function dropSources(index, item) {
+        var out = [];
+        var entries = index && index.entries;
+        if (!entries) return out;
+        var keys = Object.keys(entries);
+        for (var i = 0; i < keys.length; i++) {
+            var e = entries[keys[i]];
+            var drops = e && Array.isArray(e.drops) ? e.drops : [];
+            for (var j = 0; j < drops.length; j++) {
+                if (itemMatches(drops[j], item)) { out.push({ typeId: keys[i], seeds: e.seeds || '' }); break; }
+            }
+        }
+        return out;
+    }
+
+    // One codex page per call while the drop index is being built; returns the finished index or
+    // null while it is still being read.
+    function questDropIndex(bridge, now, wantFresh) {
+        var stored = readStored(QUEST_DROPS_KEY);
+        var fresh = stored && stored.entries && now - (stored.at || 0) < QUEST_DROPS_TTL_MS;
+        if (!questDropBuild && fresh && !(wantFresh && stored.runTag !== questRunTag())) return stored;
+        if (!bridge || !bridge.endpoints || !bridge.endpoints.codex) return stored || { entries: {} };
+        // The codex failed lately: use what is known (not marked as read this run) and try later.
+        if (!questDropBuild && questDropFailedAt && now - questDropFailedAt < QUEST_DROPS_RETRY_MS) return stored || { entries: {} };
+        if (!questDropBuild) questDropBuild = { category: 'monster', page: 1, entries: {}, pending: false, at: 0, runId: questRunId, runTag: questRunTag(), errors: 0, retryAt: 0 };
+        var build = questDropBuild;
+        if (build.pending) {
+            if (now - build.at > QUEST_SHOP_REQUEST_TIMEOUT_MS) build.pending = false; else return null;
+        }
+        if (now < build.retryAt) return null;
+        var finish = function () {
+            var index = { at: Date.now(), runTag: build.runTag, entries: build.entries };
+            writeStored(QUEST_DROPS_KEY, index);
+            if (questDropBuild === build) questDropBuild = null;
+        };
+        // Answers are matched to the page they were for: a late answer after a timeout is dropped.
+        var asked = build.seq = (build.seq || 0) + 1;
+        build.pending = true;
+        build.at = now;
+        try {
+            bridge.get(bridge.endpoints.codex, { category: build.category, page: build.page, q: '', t: 'all' }).then(function (res) {
+                if (questDropBuild !== build || build.runId !== questRunId || asked !== build.seq) return;
+                build.pending = false;
+                build.errors = 0;
+                var topics = res && Array.isArray(res.result) ? res.result : [];
+                for (var i = 0; i < topics.length; i++) {
+                    var topic = topics[i];
+                    if (!topic || !topic.uuid || !Array.isArray(topic.drops) || !topic.drops.length) continue;
+                    build.entries[topic.uuid] = { name: topic.name, seeds: topic.seeds_on || '',
+                        drops: topic.drops.map(function (d) { return { name: d && d.name, sprite: d && d.sprite }; }) };
+                }
+                if (res && res.has_next && build.page < QUEST_DROPS_MAX_PAGES) { build.page++; return; }
+                if (build.category === 'monster') { build.category = 'boss'; build.page = 1; return; }
+                finish();
+            }, function () {
+                if (questDropBuild !== build || asked !== build.seq) return;
+                build.pending = false;
+                build.errors++;
+                if (build.errors < 3) {
+                    build.retryAt = Date.now() + 5000 * build.errors;
+                    return;
+                }
+                // Give up for now without saving a partial list as if it were complete.
+                questDropBuild = null;
+                questDropFailedAt = Date.now();
+            });
+        } catch (e) {
+            questDropBuild = null;
+            questDropFailedAt = now;
+        }
+        return null;
+    }
+
+    function questGold() {
+        var hero = window.currentUser;
+        if (hero && typeof hero.gold === 'number') return hero.gold;
+        return potionGold();
+    }
+
+    function startTownVisit(town, reason, extra) {
+        questTownVisit = { key: reason + ':' + town, town: town, reason: reason, entered: false, enteredAt: 0, runId: questRunId };
+        if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) questTownVisit[k] = extra[k];
+        return questTownVisit;
+    }
+
+    function finishTownVisit() {
+        if (questTownVisit && questTownVisit.reason === 'tour') questTourVisited[questTownVisit.town] = Date.now();
+        // A buy visit is tried once per QUEST_BUY_RETRY_MS whatever happened (bought, refused, shop
+        // unreadable or gone), so an offer that cannot be bought never sends the hero back at once.
+        if (questTownVisit && questTownVisit.reason === 'buy' && questTownVisit.objectiveKey) questBuyTried.add(questTownVisit.objectiveKey);
+        questTownVisit = null;
+    }
+
+    function forgetShop(shopUuid) {
+        var catalog = readStored(QUEST_SHOPS_KEY);
+        if (!catalog || !catalog.shops || !catalog.shops[shopUuid]) return;
+        delete catalog.shops[shopUuid];
+        writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // On the world map: get into the visit's town (teleport or walk), then the town step takes over.
+    function performTownVisit(api, now) {
+        var visit = questTownVisit;
+        if (visit.entered) {
+            if (now - visit.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) finishTownVisit();
+            return;
+        }
+        var result = questTownStep(api, visit.town, visit.key, now);
+        if (result === 'travelling') return;
+        if (result === 'entered') {
+            visit.entered = true;
+            visit.enteredAt = now;
+            return;
+        }
+        if (visit.reason === 'buy' && visit.objectiveKey) questBuyTried.add(visit.objectiveKey);
+        finishTownVisit();
+    }
+
+    // Idle: the nearest town the hero may enter that was not toured lately.
+    function startTownTour(api, now) {
+        if (!window.autoQuestTour || !(window.autoQuestAccept || window.autoQuestBuy)) return false;
+        if (typeof api.towns !== 'function') return false;
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
+        var tier = questHeroTier();
+        var towns = api.towns() || [];
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < towns.length; i++) {
+            var town = towns[i];
+            if (!town || !town.uuid || typeof town.x !== 'number' || typeof town.y !== 'number') continue;
+            if (typeof town.tier === 'number' && town.tier > tier) continue;
+            if (questTourVisited[town.uuid] && now - questTourVisited[town.uuid] < QUEST_TOUR_REVISIT_MS) continue;
+            var d = tileDistance(me, town);
+            if (d < bestD) { best = town; bestD = d; }
+        }
+        if (!best) return false;
+        startTownVisit(best.uuid, 'tour');
+        performTownVisit(api, now);
+        return true;
+    }
+
+    // In a town: note what its shops sell (stale entries only) and, on a buy visit, buy the item.
+    // Returns true while there is shop work left.
+    function performShopWork(bridge, townUuid, now) {
+        if (!window.autoQuestBuy) return false;
+        var townApi = window.gigaTownApi;
+        if (!townApi || typeof townApi.shops !== 'function' || !bridge.endpoints || !bridge.endpoints.shopkeeper) return false;
+        var visit = questTownVisit && questTownVisit.town === townUuid ? questTownVisit : null;
+        var work = questShopWork;
+        if (!work || work.town !== townUuid || work.runId !== questRunId) {
+            var catalog = readStored(QUEST_SHOPS_KEY) || {};
+            var known = catalog.shops || {};
+            var queue = [];
+            var shops = townApi.shops() || [];
+            var present = {};
+            for (var s = 0; s < shops.length; s++) if (shops[s] && shops[s].uuid) present[shops[s].uuid] = true;
+            // Shops of this town the catalog remembers but the town no longer has.
+            var knownKeys = typeof townApi.loaded === 'function' && townApi.loaded() ? Object.keys(known) : [];
+            for (var k = 0; k < knownKeys.length; k++) {
+                if (known[knownKeys[k]] && known[knownKeys[k]].town === townUuid && !present[knownKeys[k]]) forgetShop(knownKeys[k]);
+            }
+            for (var i = 0; i < shops.length; i++) {
+                var shop = shops[i];
+                var kind = shopKind(shop);
+                if (!shop || !shop.uuid || QUEST_SHOP_TYPES.indexOf(kind) === -1) continue;
+                var isOffer = visit && visit.reason === 'buy' && visit.offer && visit.offer.shopUuid === shop.uuid;
+                if (!isOffer && known[shop.uuid] && now - (known[shop.uuid].at || 0) < QUEST_SHOP_RESCAN_MS) continue;
+                queue.push({ uuid: shop.uuid, name: shop.name, kind: kind, offer: !!isOffer });
+            }
+            work = questShopWork = { town: townUuid, queue: queue, buys: [], pending: false, at: 0, runId: questRunId };
+        }
+        if (work.pending) {
+            if (now - work.at < QUEST_SHOP_REQUEST_TIMEOUT_MS) return true;
+            work.pending = false;
+            work.buys = [];
+        }
+        if (now - work.at < QUEST_SHOP_PACE_MS) return true;
+        if (work.buys.length) {
+            var params = work.buys.shift();
+            work.pending = true;
+            work.at = now;
+            var objectiveKey = work.objectiveKey;
+            bridge.post(bridge.endpoints.shopkeeper, params).then(function (res) {
+                if (questShopWork !== work || work.runId !== questRunId) return;
+                work.pending = false;
+                if (!res || !res.success) work.buys = [];
+                if (!work.buys.length) {
+                    if (objectiveKey) questBuyTried.add(objectiveKey);
+                    questData.needRefresh = true;
+                }
+            }, function () {
+                if (questShopWork !== work) return;
+                work.pending = false;
+                work.buys = [];
+                if (objectiveKey) questBuyTried.add(objectiveKey);
+            });
+            return true;
+        }
+        if (work.queue.length) {
+            var next = work.queue.shift();
+            work.pending = true;
+            work.at = now;
+            bridge.get(bridge.endpoints.shopkeeper, { uuid: next.uuid }).then(function (res) {
+                if (questShopWork !== work || work.runId !== questRunId) return;
+                work.pending = false;
+                var inventory = res && res.result && Array.isArray(res.result.inventory) ? res.result.inventory : null;
+                if (!inventory) return;
+                rememberShop(townUuid, next, next.kind, inventory);
+                var buyVisit = questTownVisit;
+                if (!next.offer || !buyVisit || buyVisit.reason !== 'buy' || !buyVisit.item) return;
+                var entry = null;
+                for (var i = 0; i < inventory.length; i++) if (itemMatches(inventory[i], buyVisit.item)) { entry = inventory[i]; break; }
+                var price = shopPrice(entry);
+                if (!entry || !price) { questBuyTried.add(buyVisit.objectiveKey); return; }
+                var stock = entry.quantity != null ? Number(entry.quantity) : buyVisit.item.remaining;
+                var qty = Math.min(buyVisit.item.remaining, stock, Math.floor(questGold() / price));
+                work.buys = shopBuyRequest(next.kind, entry, qty, next.uuid);
+                work.objectiveKey = buyVisit.objectiveKey;
+                if (!work.buys.length) questBuyTried.add(buyVisit.objectiveKey);
+            }, function () {
+                if (questShopWork !== work) return;
+                work.pending = false;
+            });
+            return true;
+        }
+        return false;
+    }
+
+    // An item objective: buy it where a known shop sells it, else hunt the monsters that drop it.
+    function performQuestItem(api, bridge, objective, now) {
+        if (window.autoQuestBuy && !questBuyTried.has(objective.key)) {
+            var offer = findShopOffer(readStored(QUEST_SHOPS_KEY), objective);
+            if (offer && questGold() >= offer.price && offer.town) {
+                startTownVisit(offer.town, 'buy', { offer: offer, item: objective, objectiveKey: objective.key });
+                performTownVisit(api, now);
+                return;
+            }
+        }
+        var index = questDropIndex(bridge, now, questDropMissRun === questRunId);
+        if (!index) return;
+        var sources = dropSources(index, objective);
+        if (!sources.length) {
+            if (questDropMissRun !== questRunId && index.runTag !== questRunTag()) {
+                // Met new monsters since the index was read? Read the codex again once per run.
+                questDropMissRun = questRunId;
+                return;
+            }
+            restQuestObjective(objective);
+            return;
+        }
+        var typeIds = [], names = [];
+        for (var i = 0; i < sources.length; i++) {
+            typeIds.push(sources[i].typeId);
+            var parts = String(sources[i].seeds || '').split(',');
+            for (var p = 0; p < parts.length; p++) if (parts[p].trim()) names.push(parts[p].trim());
+        }
+        var regions = typeof api.regionsNamed === 'function' ? api.regionsNamed(names) : [];
+        var locations = [];
+        for (var r = 0; r < (regions || []).length; r++) locations.push({ region: regions[r] });
+        performQuestKill(api, { kind: 'kill', source: 'item', key: objective.key, typeId: null, typeIds: typeIds,
+            locations: locations, label: objective.label }, now);
     }
 
     function performAutoQuest() {
@@ -1825,14 +2510,15 @@
             questWasInBattle = false;
             if (questPendingEngage) questPendingEngage.cancelled = true;
             questPendingEngage = null;
-            // Keep the search: the patrol goes on from where the fight caught the hero.
-            if (questSearch) resumeQuestSearch(questSearch, Date.now());
+            // Keep the search: the patrol (or the walk) goes on from where the fight caught the hero.
+            if (questSearch) resumeQuestSearch(questSearch, Date.now(), true);
+            if (questTownTravel) restartQuestTravel(questTownTravel.travel, Date.now());
             questData.needRefresh = true;
             return;
         }
         var now = Date.now();
         // A potion refill trip owns the map (it travels to Origin Town and back).
-        if (window.gigaRefillActive) return;
+        if (window.gigaRefillActive) { holdQuestTravel(now); return; }
         if (questPendingEngage) {
             if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
             questPendingEngage.cancelled = true;
@@ -1844,8 +2530,11 @@
         }
         var bridge = window.gigaQuestBridge;
         if (!bridge) return;
+        // Accept New Quests switched off: forget a pending NPC visit or job (it would keep the hero in town).
+        if (!window.autoQuestAccept) { questNpcJob = null; questNpcVisit = null; }
         var store = bridge.storyStore || {};
         if (store.conversationOpen) {
+            holdQuestTravel(now);
             if (questTalkTarget && questConversationStartedAt && now - questConversationStartedAt > QUEST_CONVERSATION_TIMEOUT_MS) {
                 store.conversationOpen = false;
                 store.focusedQuestgiver = null;
@@ -1856,6 +2545,7 @@
             return;
         }
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) {
+            holdQuestTravel(now);
             if (!questLowNotified) {
                 questLowNotified = true;
                 notify('Auto Quests is waiting for HP/mana above the Auto Battle minimum');
@@ -1875,6 +2565,11 @@
         if (questTalkTarget && now - questTalkTarget.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) abandonQuestTalkTarget();
         var api = window.gigaSceneApi;
         if (!api) return;
+        if (performNpcPickup(api, bridge, now)) { holdQuestTravel(now); return; }
+        if (questTownVisit) {
+            performTownVisit(api, now);
+            return;
+        }
         var choice = {
             metaHints: store.metaHints,
             trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest),
@@ -1888,6 +2583,7 @@
         questNeeded = questNeededTypes(choice);
         var objective = chooseQuestObjective(choice);
         if (!objective) {
+            if (startTownTour(api, now)) return;
             if (!questIdleNotified) {
                 questIdleNotified = true;
                 choice.skipTried = null;
@@ -1911,13 +2607,19 @@
         if (objective.kind === 'talk') {
             if (questTalkTarget && questTalkTarget.key === objective.key) return;
             if (now - lastQuestActionAt < QUEST_ACTION_PACE_MS) return;
+            var entering = questTownStep(api, objective.town, objective.key, now);
+            if (entering === 'travelling') return;
             lastQuestActionAt = now;
-            if (typeof api.enterTown !== 'function' || !api.enterTown(objective.town)) {
+            if (entering !== 'entered') {
                 questSkipTried.add(objective.key);
                 return;
             }
             questTalkTarget = { key: objective.key, town: objective.town, giver: objective.giver,
                 source: objective.source, opened: false, enteredAt: now, runId: questRunId };
+            return;
+        }
+        if (objective.kind === 'item') {
+            performQuestItem(api, bridge, objective, now);
             return;
         }
         if (objective.kind === 'kill') {
@@ -2209,7 +2911,8 @@
             '.giga-qh-close:hover{background:#f6c453;color:#1a1a2e;}' +
             '.giga-qh-tabs{display:flex;border-bottom:1px solid rgba(255,196,97,.25);background:#161628;flex:0 0 auto;}' +
             '.giga-qh-tab{flex:1;background:transparent;border:none;border-bottom:2px solid transparent;color:#9e9488;' +
-            'padding:.7rem .4rem;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}' +
+            'padding:.7rem .15rem;font-size:.66rem;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;' +
+            'min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
             '.giga-qh-tab.active{color:#f6c453;border-bottom-color:#f6c453;background:rgba(246,196,83,.08);}' +
             '.giga-qh-body{padding:1rem 1.2rem 1.4rem;overflow-y:auto;flex:1 1 auto;}' +
             '.giga-qh-section-title{color:#f6c453;text-transform:uppercase;font-size:.8rem;letter-spacing:.08em;' +
@@ -2527,15 +3230,6 @@
             syncAutoFisher();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Quests', 'Teleport to quest regions, walk through them to find and kill required mobs, enter towns and talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
-            window.autoQuest = checked;
-            syncAutoQuests();
-            saveSettings();
-        }));
-        wrap.appendChild(makeToggle('Accept New Quests', 'While Auto Quests is on, visit quest givers with new quests and accept available quests', window.autoQuestAccept, function (checked) {
-            window.autoQuestAccept = checked;
-            saveSettings();
-        }));
         wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
             window.autoArena = checked;
             syncAutoArena();
@@ -2577,6 +3271,33 @@
         ], function () { return Number(window.partyBattleType) || 0; }, function (v) {
             window.partyBattleType = v;
             window.shouldPartyBattle = v > 0;
+        }));
+        return wrap;
+    }
+
+    function buildQuestsTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Auto Quests'));
+        wrap.appendChild(makeToggle('Auto Quests', 'Travel to quest regions and find and kill required mobs, collect quest items, talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
+            window.autoQuest = checked;
+            syncAutoQuests();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Teleport', 'Teleport between quest places (off: walk everywhere)', window.autoQuestTeleport, function (checked) {
+            window.autoQuestTeleport = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Accept New Quests', 'Take and turn in quests from NPCs on the map and in towns, and from quest givers with new quests', window.autoQuestAccept, function (checked) {
+            window.autoQuestAccept = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Buy Quest Items', 'Buy items a quest needs from a town shop that sells them (only the missing count)', window.autoQuestBuy, function (checked) {
+            window.autoQuestBuy = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Town Tour When Idle', 'With nothing else to do, visit unlocked towns to find quests and note what their shops sell', window.autoQuestTour, function (checked) {
+            window.autoQuestTour = checked;
+            saveSettings();
         }));
         return wrap;
     }
@@ -2753,6 +3474,7 @@
         var content;
         if (currentTab === 'teleport') content = buildTeleportTab();
         else if (currentTab === 'automation') content = buildAutomationTab();
+        else if (currentTab === 'quests') content = buildQuestsTab();
         else if (currentTab === 'refill') content = buildRefillTab();
         else if (currentTab === 'filters') content = buildFiltersTab();
         else content = buildHacksTab();
@@ -2787,7 +3509,7 @@
 
         tabsEl = document.createElement('div');
         tabsEl.className = 'giga-qh-tabs';
-        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
+        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['quests', 'Quests'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'giga-qh-tab';
