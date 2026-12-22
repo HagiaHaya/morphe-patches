@@ -49,15 +49,20 @@ object Constants {
         pepperSiteCompatibility("Pepper.com", "com.tippingcanoe.peppernl", "nl.pepper.com, the Netherlands"),
         pepperSiteCompatibility("Dealabs", "com.dealabs.apps.android", "dealabs.com, France"),
         pepperSiteCompatibility("mydealz", "com.tippingcanoe.mydealz", "mydealz.de, Germany"),
-        pepperSiteCompatibility("Hotukdeals", "com.tippingcanoe.hukd", "hotukdeals.com, the United Kingdom"),
-        pepperSiteCompatibility("Chollometro", "com.chollometro", "chollometro.com, Spain"),
+        pepperSiteCompatibility("Hotukdeals", "com.tippingcanoe.hukd", "hotukdeals.com, the United Kingdom", minSdk = 29),
+        pepperSiteCompatibility("Chollometro", "com.chollometro", "chollometro.com, Spain", minSdk = 32),
         pepperSiteCompatibility("Preisjäger", "com.preisjaeger", "preisjaeger.at, Austria"),
         pepperSiteCompatibility("PromoDescuentos", "com.tippingcanoe.promodescuentos", "promodescuentos.com, Mexico"),
-        pepperSiteCompatibility("Pepper", "com.pepperdeals", "pepperdeals.com, the United States"),
+        pepperSiteCompatibility("Pepper", "com.pepperdeals", "pepperdeals.com, the United States", minSdk = 32),
         pepperSiteCompatibility("Pepper", "se.pepperdeals", "pepperdeals.se, Sweden"),
     )
 
-    private fun pepperSiteCompatibility(name: String, packageName: String, website: String) = Compatibility(
+    private fun pepperSiteCompatibility(
+        name: String,
+        packageName: String,
+        website: String,
+        minSdk: Int? = null,
+    ) = Compatibility(
         name = name, // App name as it appears in the Android launcher.
         packageName = packageName,
         description = "Deals community of $website.",
@@ -68,6 +73,7 @@ object Constants {
             // supports the app applies to it, but the patched app was not tried on a device.
             AppTarget(
                 version = "8.22.05",
+                minSdk = minSdk,
                 isExperimental = true
             )
         )
@@ -83,7 +89,8 @@ object Constants {
         targets = listOf(
             // Version the patches were developed and verified against.
             AppTarget(
-                version = "26.12.20.0"
+                version = "26.12.30.0",
+                minSdk = 32
             ),
             // Slack is not obfuscated and the patches find its classes by name,
             // so they are expected to keep working with future app versions.
@@ -101,7 +108,8 @@ object Constants {
         appIconColor = 0x0A9F6A,
         targets = listOf(
             AppTarget(
-                version = "7.3.11"
+                version = "7.3.11",
+                minSdk = 32
             )
         )
     )
@@ -116,8 +124,39 @@ object Constants {
             // Version the patches were developed against. Unlimited hints edits the compiled
             // Dart code of this exact build, so other versions are not supported.
             AppTarget(
-                version = "2.24.2",
+                version = "2.24.3",
+                minSdk = 32,
                 isExperimental = true
+            )
+        )
+    )
+
+    val COMPATIBILITY_PIXEL_ART = Compatibility(
+        name = "Pixel Art", // App name as it appears in the Android launcher.
+        packageName = "com.europosit.pixelcoloring",
+        // APKMirror distributes it as a split APKM (base.apk plus one arm64-v8a config split);
+        // APKPure's version is an armeabi-v7a XAPK. Both are supported by the Unlock premium patch.
+        apkFileType = ApkFileType.APKM,
+        // The launcher icon is a white cat on a dark background, use that same dark navy.
+        appIconColor = 0x1B2447,
+        targets = listOf(
+            // Version the patches were developed against.
+            AppTarget(
+                version = "10.10.0"
+            )
+        )
+    )
+
+    val COMPATIBILITY_AETHRIC = Compatibility(
+        name = "Hero of Aethric",
+        packageName = "com.avalon.rpg",
+        apkFileType = ApkFileType.XAPK,
+        // The game icon has a dark fantasy theme, use a deep blue-purple.
+        appIconColor = 0x1A1A2E,
+        targets = listOf(
+            // Version the patch was developed against.
+            AppTarget(
+                version = "4.0.11"
             )
         )
     )

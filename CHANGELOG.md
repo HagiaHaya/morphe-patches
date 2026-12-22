@@ -1,3 +1,165 @@
+## [1.6.0-dev.20](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.19...v1.6.0-dev.20) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Harden Auto Quests buying, item hunts and walks ([aeca141](https://github.com/HagiaHaya/morphe-patches/commit/aeca1410ada94280d071bf50ccac1bf1b01f02a2))
+* **Aethric:** Keep map bridge teleports and walks out of water ([7a3176f](https://github.com/HagiaHaya/morphe-patches/commit/7a3176fa6d8571b4bafb502dde163c6701279dbc))
+* **Aethric:** Take NPC quests on the world map and in towns in Auto Quests ([4484a4f](https://github.com/HagiaHaya/morphe-patches/commit/4484a4fdb5b4038519334641f7e9582231798559))
+* **Aethric:** Walk instead of teleporting when Auto Quests Teleport is off ([65edb08](https://github.com/HagiaHaya/morphe-patches/commit/65edb087addee7bced71f169498e68fb87c3a144))
+
+### ✨ New Features
+
+* **Aethric:** Collect quest items and tour towns in Auto Quests ([5457e6f](https://github.com/HagiaHaya/morphe-patches/commit/5457e6fd85f6bbb0762372d8793188767f4ae49d))
+* **Aethric:** Move Auto Quests to a Quests tab with Teleport, Buy and Tour switches ([f3a5c49](https://github.com/HagiaHaya/morphe-patches/commit/f3a5c49e8781fb2c91f4c8aa68bdf01c974ffd6c))
+
+## [1.6.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.18...v1.6.0-dev.19) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Walk through quest regions in Auto Quests ([41c2ed6](https://github.com/HagiaHaya/morphe-patches/commit/41c2ed6ba756046e3eab1ebe895f192c6ea58c70))
+
+## [1.6.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.17...v1.6.0-dev.18) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Fix Potion Refill shop lookup and Auto Quests targets ([88cccd2](https://github.com/HagiaHaya/morphe-patches/commit/88cccd2161a23fc9208c35e6cf851cbe5982e4fc))
+
+## [1.6.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.16...v1.6.0-dev.17) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Harden Auto Quests state machine ([078d2f4](https://github.com/HagiaHaya/morphe-patches/commit/078d2f4d2d3b6e04ad9de5002ae59d2e9feb4b0f))
+* **Aethric:** Restore quest timer merge guards ([b3433fd](https://github.com/HagiaHaya/morphe-patches/commit/b3433fd4bfd55629f76dce71304c6aced4bf47f8))
+
+### ✨ New Features
+
+* **Aethric:** Add Auto Quests settings and toggles ([b6be3cd](https://github.com/HagiaHaya/morphe-patches/commit/b6be3cdede4358fb3f99c7b36de1b602ac8541d8))
+* **Aethric:** Auto Quests visits towns, talks to NPCs and accepts quests ([237a4a4](https://github.com/HagiaHaya/morphe-patches/commit/237a4a4f785dca79a8a2e903caf519d336d8c008))
+* **Aethric:** Chase and complete quest objectives ([7f31560](https://github.com/HagiaHaya/morphe-patches/commit/7f31560cc0544980b74b60dae8e5d67c241ebace))
+* **Aethric:** Expose quest and town bridges for Auto Quests ([c90b981](https://github.com/HagiaHaya/morphe-patches/commit/c90b981d4f5a7a8d5760a8715c140c35f7b3c336))
+* **Aethric:** Parse quest objectives for Auto Quests ([00b2eaf](https://github.com/HagiaHaya/morphe-patches/commit/00b2eaf9a4fe6d4707f6f9cd15ea5e26ffccaa3c))
+
+## [1.6.0-dev.16](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.15...v1.6.0-dev.16) (2026-12-21)
+
+### ✨ New Features
+
+* **Aethric:** Add Potion Refill settings and tab ([0a1ece0](https://github.com/HagiaHaya/morphe-patches/commit/0a1ece0f1c443ada33557620e2c2b014f6cca458))
+* **Aethric:** Add town and Market bridges for Potion Refill ([8842496](https://github.com/HagiaHaya/morphe-patches/commit/8842496458143b74a131eb70092477b7c16c919e))
+* **Aethric:** Automatically refill potions at the Origin Town Market ([726d348](https://github.com/HagiaHaya/morphe-patches/commit/726d3488869e88abf14cb4968ba0a921f04814da))
+
+## [1.6.0-dev.15](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.14...v1.6.0-dev.15) (2026-12-21)
+
+### ✨ New Features
+
+* **Aethric:** Add Auto Fisher automation ([fcd8e30](https://github.com/HagiaHaya/morphe-patches/commit/fcd8e3061650bb02fb8a1c8b6fd0561cf89d2e58))
+
+## [1.6.0-dev.14](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.13...v1.6.0-dev.14) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Improve auto battle timing, healing and quest targeting ([3f3b688](https://github.com/HagiaHaya/morphe-patches/commit/3f3b688475df1ed1ea2396aa120a8e54136b1229))
+
+## [1.6.0-dev.13](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.12...v1.6.0-dev.13) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle always fights packs; fix Interaction Range and Teleport pictures ([fb882b9](https://github.com/HagiaHaya/morphe-patches/commit/fb882b9cb8e9b9b74d6cd95b0fc6a79918764fd3))
+* **Aethric:** Auto Battle never starts a fight ([c2ea6f8](https://github.com/HagiaHaya/morphe-patches/commit/c2ea6f8d8dc0f6b41f2ba547fe3281ed20ab47a4))
+* **Aethric:** Auto Battle stalls in fights and never finishes them ([08a4903](https://github.com/HagiaHaya/morphe-patches/commit/08a4903434ea2a6967544ee6f1ddd067f966b60e))
+* **Aethric:** Tapping the map starts fights with unseen mobs ([896d6a7](https://github.com/HagiaHaya/morphe-patches/commit/896d6a7c543fd64c940936252ce3532e285e2986)), closes [#giga-right-bar](https://github.com/HagiaHaya/morphe-patches/issues/giga-right-bar)
+
+### ✨ New Features
+
+* **Aethric:** Add Quest Kills Only to Auto Battle, fix Auto Gather ([f45807e](https://github.com/HagiaHaya/morphe-patches/commit/f45807efbb8da30951b571b73642732f2b1151ab))
+
+## [1.6.0-dev.12](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.11...v1.6.0-dev.12) (2026-12-19)
+
+### ✨ New Features
+
+* **Aethric:** Auto Battle targets the nearest mob, with a distance cap ([f4d2e2e](https://github.com/HagiaHaya/morphe-patches/commit/f4d2e2ead7569df2d73f5b95a060ff306a30a5eb))
+
+## [1.6.0-dev.11](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.10...v1.6.0-dev.11) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle engages mobs directly instead of tapping markers ([61352b6](https://github.com/HagiaHaya/morphe-patches/commit/61352b690ea59ffbc73f99de9e6636f3155753dd))
+
+## [1.6.0-dev.10](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.9...v1.6.0-dev.10) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle never travels to the tapped mob ([c96766c](https://github.com/HagiaHaya/morphe-patches/commit/c96766c3ee5954e6a9acb9951b16ec10d235f4d5))
+* **Aethric:** Auto Continue doesn't dismiss the battle result screen ([cb125fb](https://github.com/HagiaHaya/morphe-patches/commit/cb125fb7f37b1e2506ef1f9807928368989b9c3e))
+
+## [1.6.0-dev.9](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.8...v1.6.0-dev.9) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle never starts a fight ([b3f1cf2](https://github.com/HagiaHaya/morphe-patches/commit/b3f1cf20007b584a7ba7d4aacc9b0237c7c381bc))
+* **Aethric:** Auto Heal never finds its HUD component ([9823dd3](https://github.com/HagiaHaya/morphe-patches/commit/9823dd32b310e0aa8f672e25efbc76f52619a6d8))
+* **Aethric:** Teleport and Auto Walk never find the game scene ([85a7a92](https://github.com/HagiaHaya/morphe-patches/commit/85a7a92fcd747cae5912a39b54903141f1b5a44c))
+
+## [1.6.0-dev.8](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.7...v1.6.0-dev.8) (2026-12-19)
+
+### ✨ New Features
+
+* build standalone quick hacks menu ([ce1575b](https://github.com/HagiaHaya/morphe-patches/commit/ce1575bfd3cfeb130926a3116a684cb7c7be3648))
+
+## [1.6.0-dev.7](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.6...v1.6.0-dev.7) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Restore PairIP strings and methods in bypass ([29f8e84](https://github.com/HagiaHaya/morphe-patches/commit/29f8e847b810d871cdb217bb8b21949e528e4623))
+
+### ✨ New Features
+
+* **Aethric:** Add PairIP bypass patch ([22caec7](https://github.com/HagiaHaya/morphe-patches/commit/22caec79aac7d9d6d3302927745320debc2f9ad5))
+
+## [1.6.0-dev.6](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.5...v1.6.0-dev.6) (2026-12-19)
+
+### ✨ New Features
+
+* **Aethric:** Add GigaAethric mod patch ([8531ddf](https://github.com/HagiaHaya/morphe-patches/commit/8531ddf8431685ac80fba3ac3f2eac44039ad9dd))
+* **Aethric:** Import complete GigaAethric bundle mods ([5e1decd](https://github.com/HagiaHaya/morphe-patches/commit/5e1decd8d8feca1aae05b2e643a47dce676f658f))
+
+## [1.6.0-dev.5](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.4...v1.6.0-dev.5) (2026-12-19)
+
+### ✨ New Features
+
+* **Pixel Art:** Add support with Remove ads ([cd8d08d](https://github.com/HagiaHaya/morphe-patches/commit/cd8d08dc5f1eae22ae07bb1d599de0bd2127402a))
+* **Pixel Art:** Add Unlock premium ([952a199](https://github.com/HagiaHaya/morphe-patches/commit/952a1996a317b85c79c3a3d25c43d71183db92d2)), closes [#1](https://github.com/HagiaHaya/morphe-patches/issues/1)
+
+## [1.6.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.3...v1.6.0-dev.4) (2026-12-19)
+
+### ✨ New Features
+
+* **Pepper:** Sanitize the links of deal descriptions and comments ([e4085b2](https://github.com/HagiaHaya/morphe-patches/commit/e4085b2b5adee1618710dc6e30db84b596ff4e13)), closes [#57](https://github.com/HagiaHaya/morphe-patches/issues/57)
+
+## [1.6.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.2...v1.6.0-dev.3) (2026-12-14)
+
+### 🚀 Updated App Support
+
+* **Slack:** Support version 26.12.30.0 ([507aa20](https://github.com/HagiaHaya/morphe-patches/commit/507aa20938fce881bcc6c0088f4b89ed53997862))
+
+## [1.6.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-13)
+
+### 🐛 Bug Fixes
+
+* **Jakdojade:** Also skip setMapType in the Fix map crash patch ([94a018f](https://github.com/HagiaHaya/morphe-patches/commit/94a018f8cea02efdd06541838b1743dc1159b84d))
+
+## [1.6.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.2-dev.1...v1.6.0-dev.1) (2026-12-13)
+
+### ✨ New Features
+
+* **Jakdojade:** Add the Fix map crash patch ([5a532f4](https://github.com/HagiaHaya/morphe-patches/commit/5a532f469f0ee9b5c64eada416133b765619b37a))
+
+## [1.5.2-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.1...v1.5.2-dev.1) (2026-12-13)
+
+### 🚀 Updated App Support
+
+* **Happy Color:** Re-derive Unlimited hints signature for 2.24.3 ([0418e01](https://github.com/HagiaHaya/morphe-patches/commit/0418e01d0a814530caad845bf26897f3f00a80e2))
+* **Happy Color:** Support version 2.24.3 ([4d37741](https://github.com/HagiaHaya/morphe-patches/commit/4d37741254a8ef2c539df21e2064ccd4b5513308))
+
 ## [1.5.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.0...v1.5.1) (2026-12-10)
 
 ### 🚀 Updated App Support

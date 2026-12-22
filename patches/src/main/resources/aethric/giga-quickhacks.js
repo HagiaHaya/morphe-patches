@@ -1,0 +1,3603 @@
+/*!
+ * GigaAethric - Quick Hacks UI (standalone, Vue-free)
+ * -----------------------------------------------------------------------
+ * Pure DOM + CSS with zero framework dependency. Loaded before the game's
+ * ES modules; opens from the floating side button or window.openGigaQuickHacks().
+ * -----------------------------------------------------------------------
+ */
+(function () {
+    'use strict';
+
+    if (window.__gigaQuickHacksLoaded) return;
+    window.__gigaQuickHacksLoaded = true;
+
+    function ensureGlobal(name, def) {
+        if (typeof window[name] === 'undefined') window[name] = def;
+    }
+
+    // Hacks
+    ensureGlobal('alwaysTeleport', false);
+    ensureGlobal('removeInteraction', true);
+    ensureGlobal('removeAnimations', true);
+    ensureGlobal('removeTurul', true);
+    ensureGlobal('removeFishing', true);
+    ensureGlobal('removeRenderingRange', true);
+    ensureGlobal('citiesRangeAndSpeed', true);
+    ensureGlobal('alwaysAllowFlee', true);
+
+    // Automation and automation configuration
+    ensureGlobal('autoGather', false);
+    ensureGlobal('autoFisher', false);
+    ensureGlobal('autoQuest', false);
+    ensureGlobal('autoQuestAccept', false);
+    ensureGlobal('autoQuestTeleport', true);
+    ensureGlobal('autoQuestBuy', true);
+    ensureGlobal('autoQuestTour', true);
+    ensureGlobal('autoPotionRefill', false);
+    ensureGlobal('potionRefillHealth', 'off');
+    ensureGlobal('potionRefillHealthLow', 10);
+    ensureGlobal('potionRefillHealthKeep', 20);
+    ensureGlobal('potionRefillMana', 'off');
+    ensureGlobal('potionRefillManaLow', 10);
+    ensureGlobal('potionRefillManaKeep', 20);
+    ensureGlobal('autoArena', false);
+    ensureGlobal('autoContinue', false);
+    ensureGlobal('autoRefresh', false);
+    ensureGlobal('autoWalk', 0);
+    ensureGlobal('walkFrequency', 0);
+    ensureGlobal('walkDelay', 10000);
+    ensureGlobal('allowWalk', false);
+    ensureGlobal('activateAutoBattle', false);
+    ensureGlobal('autoBattle', false);
+    ensureGlobal('battleAttack', true);
+    ensureGlobal('inBattle', false);
+    ensureGlobal('autoExit', true);
+    ensureGlobal('runOutOfMana', true);
+    ensureGlobal('forceExitBattle', false);
+    ensureGlobal('shouldPartyBattle', false);
+    ensureGlobal('partyBattleType', 0);
+    ensureGlobal('partyBattleMob', null);
+    ensureGlobal('autoBattleMinHpPercent', 20);
+    ensureGlobal('autoBattleMinManaPercent', 0);
+    ensureGlobal('inBattlePotions', false);
+    ensureGlobal('autoBattleMaxDistance', 0);
+    ensureGlobal('autoBattleQuestOnly', false);
+    ensureGlobal('lastWalk', Date.now());
+    ensureGlobal('refreshLastWalk', false);
+    ensureGlobal('battleToIgnore', []);
+
+    // Filters and misc
+    ensureGlobal('hideMobs', false);
+    ensureGlobal('showImmuneMobs', false);
+    ensureGlobal('ignoreBerserk', true);
+    ensureGlobal('onlyQuest', 0);
+    ensureGlobal('onlyBosses', 0);
+    ensureGlobal('minBelow', 0);
+    ensureGlobal('maxAbove', 0);
+    ensureGlobal('immuneMobs', [
+        'Greater Demon', 'Lost Pharaoh', 'Lizarr Lord', 'Ghost', 'Gheist',
+        'Spooky Ghost', 'Ancient Mimic', 'Orichalcum Golem', 'Terrifying Ghost',
+        'Knight Sirus', 'Mighty Mimic', 'Arisen Great Gazer'
+    ]);
+    ensureGlobal('mobsToIgnore', window.immuneMobs);
+    ensureGlobal('codexMobList', ['Tower Guardian']);
+    ensureGlobal('blackMobList', []);
+    ensureGlobal('currentUser', null);
+    ensureGlobal('totalExperience', 0);
+    ensureGlobal('totalGold', 0);
+    ensureGlobal('totalOrns', 0);
+    ensureGlobal('sessionStarted', Date.now());
+    ensureGlobal('currentZoom', 1.0);
+    ensureGlobal('startPosition', null);
+    ensureGlobal('attackOrder', ['Volley']);
+    ensureGlobal('spellToUse', ['summon chimera', 'summon garm', 'summon warg']);
+    ensureGlobal('availableSpells', null);
+
+    // Menu state
+    ensureGlobal('gigaQuickhacksOpen', false);
+
+    if (typeof window.saveProfile !== 'function') {
+        window.saveProfile = function () {};
+    }
+
+    function randomIntFromInterval(min, max) {
+        return Math.floor(Math.random() * (max - min + 1) + min);
+    }
+
+    /* ======================================================================
+     * 1b. Auto Quests objective parsing
+     * ==================================================================== */
+    function parseStoryObjectives(metaHints) {
+        var out = [];
+        if (!Array.isArray(metaHints)) return out;
+        for (var i = 0; i < metaHints.length; i++) {
+            var hint = metaHints[i];
+            if (!hint) continue;
+            if (hint.req_key === 'monsters') {
+                var meta = hint.req_meta_hint;
+                var amount = meta && meta.amount;
+                if (!amount || !(Number(amount.num_acquired) < Number(amount.num_required)) || !amount.thing) continue;
+                var locations = [];
+                var regions = Array.isArray(meta.monster_regions) ? meta.monster_regions : [];
+                for (var j = 0; j < regions.length; j++) {
+                    var entry = regions[j];
+                    if (!entry) continue;
+                    var pair = entry[1];
+                    if (Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number') {
+                        var spot = { x: pair[0], y: pair[1] };
+                        if (typeof entry[0] === 'string') spot.region = entry[0];
+                        locations.push(spot);
+                    } else if (typeof entry[0] === 'string') {
+                        locations.push({ region: entry[0] });
+                    }
+                }
+                out.push({
+                    kind: 'kill', source: 'story', key: 'story:kill:' + amount.thing,
+                    typeId: amount.thing, remaining: Number(amount.num_required) - Number(amount.num_acquired),
+                    locations: locations, label: hint.hint_text || amount.monster_name || amount.thing
+                });
+            } else if (hint.req_key === 'meet_npc') {
+                var town = hint.town_hint && hint.town_hint.town_id;
+                var giver = hint.questgiver_hint && hint.questgiver_hint.questgiver_uuid;
+                if (!town || !giver) continue;
+                out.push({ kind: 'talk', source: 'story', key: 'story:talk:' + giver, town: town, giver: giver, label: hint.hint_text || giver });
+            }
+        }
+        return out;
+    }
+
+    function trackerQuestList(trackerSync) {
+        var list = [];
+        var groups = trackerSync && trackerSync.result && trackerSync.result.quests;
+        if (!Array.isArray(groups)) return list;
+        for (var i = 0; i < groups.length; i++) {
+            var items = groups[i] && Array.isArray(groups[i].quests) ? groups[i].quests : [];
+            for (var j = 0; j < items.length; j++) {
+                if (items[j] && items[j].type === 'quest' && items[j].quest) list.push(items[j].quest);
+            }
+        }
+        return list;
+    }
+
+    function parseTrackedQuests(trackerSync, trackedQuest) {
+        var quests = trackerQuestList(trackerSync);
+        if (trackedQuest && trackedQuest.uuid) {
+            var exists = false;
+            for (var e = 0; e < quests.length; e++) if (quests[e].uuid === trackedQuest.uuid) exists = true;
+            if (!exists) quests.push(trackedQuest);
+        }
+        var out = [];
+        for (var q = 0; q < quests.length; q++) {
+            var quest = quests[q] || {};
+            var rawTasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            var tasks = [];
+            var allComplete = rawTasks.length > 0;
+            for (var t = 0; t < rawTasks.length; t++) {
+                var task = rawTasks[t] || {};
+                var progress = Array.isArray(task.progress) ? task.progress : [0, 1];
+                var done = Number(progress[0]) || 0;
+                var total = Number(progress[1]) || 0;
+                tasks.push({ key: task.key, subjectId: task.subject_id || null, done: done, total: total, label: task.label });
+                if (done < total) allComplete = false;
+            }
+            out.push({
+                uuid: quest.uuid, typeId: quest.type_id != null ? quest.type_id : null, name: quest.name,
+                canComplete: quest.can_complete === true, tasks: tasks, allComplete: allComplete
+            });
+        }
+        return out;
+    }
+
+    function questMonitorRegions(mapData) {
+        var out = [];
+        var targets = mapData && mapData.result && mapData.result.quest_targets;
+        if (!Array.isArray(targets)) return out;
+        for (var i = 0; i < targets.length; i++) {
+            var regions = targets[i] && targets[i].regions;
+            if (!Array.isArray(regions)) continue;
+            for (var j = 0; j < regions.length; j++) {
+                if (typeof regions[j] === 'string' && out.indexOf(regions[j]) === -1) out.push(regions[j]);
+            }
+        }
+        return out;
+    }
+
+    function parseTrackedObjectives(quests, mapData) {
+        var out = [];
+        var regionLocations = [];
+        var regions = questMonitorRegions(mapData);
+        for (var r = 0; r < regions.length; r++) regionLocations.push({ region: regions[r] });
+        var list = Array.isArray(quests) ? quests : [];
+        for (var c = 0; c < list.length; c++) {
+            var cq = list[c];
+            if (cq && cq.allComplete && cq.canComplete) {
+                out.push({ kind: 'complete', source: 'tracked', key: 'complete:' + cq.uuid, questUuid: cq.uuid, typeId: cq.typeId, label: cq.name });
+            }
+        }
+        for (var q = 0; q < list.length; q++) {
+            var quest = list[q];
+            if (!quest || quest.allComplete) continue;
+            var tasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            for (var t = 0; t < tasks.length; t++) {
+                var task = tasks[t];
+                if (!task || !(task.done < task.total)) continue;
+                if (task.key === 'monsters' && task.subjectId) {
+                    out.push({ kind: 'kill', source: 'tracked', key: 'tracked:kill:' + quest.uuid + ':' + task.subjectId + ':' + t,
+                        typeId: task.subjectId, remaining: task.total - task.done, locations: regionLocations.slice(), label: quest.name });
+                } else if (task.key === 'monsterslayer') {
+                    out.push({ kind: 'kill', source: 'tracked', key: 'tracked:kill:' + quest.uuid + ':*:' + t,
+                        typeId: null, remaining: task.total - task.done, locations: regionLocations.slice(), label: quest.name });
+                }
+            }
+        }
+        return out;
+    }
+
+    function parseAcceptObjectives(questgivers, skip) {
+        var out = [];
+        if (!questgivers) return out;
+        var keys = Object.keys(questgivers);
+        for (var i = 0; i < keys.length; i++) {
+            var g = questgivers[keys[i]];
+            if (!g || !g.has_new_quests || !g.questgiver_ref_id) continue;
+            var key = 'accept:' + g.uuid;
+            if (skip && skip(key)) continue;
+            out.push({ kind: 'talk', source: 'accept', key: key, town: g.questgiver_ref_id, giver: g.uuid, label: g.name || g.uuid });
+        }
+        return out;
+    }
+
+    // "Zdobądź przedmiot: Zielony Kryształ" -> "Zielony Kryształ" (the task label ends with the item name).
+    function itemTaskName(label) {
+        var text = String(label == null ? '' : label);
+        var at = text.lastIndexOf(': ');
+        return (at >= 0 ? text.slice(at + 2) : text).trim();
+    }
+
+    function normItemName(name) {
+        return String(name == null ? '' : name).trim().toLowerCase();
+    }
+
+    function spriteFile(path) {
+        var m = /([^\/?#]+)(?:[?#].*)?$/.exec(String(path || ''));
+        return m ? m[1].toLowerCase() : '';
+    }
+
+    // Does a shop entry or a codex drop {id, uuid, name, icon|sprite} stand for the quest item?
+    function itemMatches(entry, item) {
+        if (!entry || !item) return false;
+        if (item.itemId != null && (entry.id === item.itemId || entry.uuid === item.itemId)) return true;
+        if (item.name && normItemName(entry.name) === normItemName(item.name)) return true;
+        var sprite = spriteFile(item.sprite);
+        return !!sprite && spriteFile(entry.icon || entry.sprite) === sprite;
+    }
+
+    // Items still to collect: story hints (cls_key items) and tracked quest tasks with key "items".
+    function parseItemObjectives(metaHints, trackedQuests) {
+        var out = [];
+        var hints = Array.isArray(metaHints) ? metaHints : [];
+        for (var i = 0; i < hints.length; i++) {
+            var hint = hints[i];
+            var meta = hint && hint.req_meta_hint;
+            var amount = meta && meta.amount;
+            if (!meta || meta.cls_key !== 'items' || !amount) continue;
+            var left = Number(amount.num_required) - Number(amount.num_acquired);
+            if (!(left > 0)) continue;
+            var name = meta.item_name || amount.item_name || amount.name || itemTaskName(hint.hint_text);
+            out.push({ kind: 'item', source: 'story', key: 'story:item:' + (amount.thing || name), itemId: amount.thing || null,
+                name: name, sprite: meta.item_sprite || null, remaining: left,
+                town: (hint.town_hint && hint.town_hint.town_id) || null, label: hint.hint_text || name });
+        }
+        var quests = Array.isArray(trackedQuests) ? trackedQuests : [];
+        for (var q = 0; q < quests.length; q++) {
+            var quest = quests[q];
+            if (!quest || quest.allComplete) continue;
+            var tasks = Array.isArray(quest.tasks) ? quest.tasks : [];
+            for (var t = 0; t < tasks.length; t++) {
+                var task = tasks[t];
+                if (!task || task.key !== 'items' || !(task.done < task.total)) continue;
+                out.push({ kind: 'item', source: 'tracked', key: 'tracked:item:' + quest.uuid + ':' + task.subjectId + ':' + t,
+                    itemId: task.subjectId || null, name: itemTaskName(task.label), sprite: null,
+                    remaining: task.total - task.done, town: null, label: task.label || quest.name });
+            }
+        }
+        return out;
+    }
+
+    function chooseQuestObjective(data) {
+        data = data || {};
+        var skipped = function (objective) {
+            if (!objective) return true;
+            if (data.skipTried && data.skipTried.has(objective.key)) return true;
+            return objective.kind === 'complete' && data.completeTried && data.completeTried.has(objective.key);
+        };
+        var story = parseStoryObjectives(data.metaHints);
+        for (var s = 0; s < story.length; s++) if (!skipped(story[s])) return story[s];
+        var tracked = parseTrackedObjectives(data.trackedQuests || [], data.mapData);
+        for (var t = 0; t < tracked.length; t++) if (!skipped(tracked[t])) return tracked[t];
+        var items = parseItemObjectives(data.metaHints, data.trackedQuests || []);
+        for (var it = 0; it < items.length; it++) if (!skipped(items[it])) return items[it];
+        if (data.autoQuestAccept) {
+            var accept = parseAcceptObjectives(data.questgivers, function (key) {
+                return (data.acceptTried && data.acceptTried(key)) || (data.skipTried && data.skipTried.has(key));
+            });
+            if (accept.length) return accept[0];
+        }
+        return null;
+    }
+
+    function chooseQuestMob(mobs, typeId, origin) {
+        if (!Array.isArray(mobs) || !mobs.length) return null;
+        var candidates = [];
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (!m || !m.id || typeof m.x !== 'number' || typeof m.y !== 'number') continue;
+            if (typeId !== null && typeId !== undefined && m.type_id !== typeId) continue;
+            candidates.push(m);
+        }
+        if (!candidates.length) return null;
+        var preferred = [];
+        for (var p = 0; p < candidates.length; p++) {
+            if (candidates[p].needsQuest || candidates[p].is_quest) preferred.push(candidates[p]);
+        }
+        var pool = preferred.length ? preferred : candidates;
+        var best = pool[0], bestDist = Infinity;
+        if (origin && typeof origin.x === 'number' && typeof origin.y === 'number') {
+            for (var k = 0; k < pool.length; k++) {
+                var d = Math.sqrt((pool[k].x - origin.x) * (pool[k].x - origin.x) + (pool[k].y - origin.y) * (pool[k].y - origin.y));
+                if (d < bestDist) { bestDist = d; best = pool[k]; }
+            }
+        }
+        return best;
+    }
+
+    // Mob types any open kill objective still needs (story hints and tracked quests).
+    function questNeededTypes(data) {
+        var out = {};
+        var lists = [parseStoryObjectives(data && data.metaHints),
+            parseTrackedObjectives((data && data.trackedQuests) || [], data && data.mapData)];
+        for (var l = 0; l < lists.length; l++) {
+            for (var i = 0; i < lists[l].length; i++) {
+                var o = lists[l][i];
+                if (o && o.kind === 'kill' && o.typeId) out[o.typeId] = true;
+            }
+        }
+        return out;
+    }
+
+    // Nearest mob that some quest still needs: the game marks it, or its type is an open objective.
+    function nearestNeededMob(mobs, neededTypes, origin) {
+        if (!Array.isArray(mobs)) return null;
+        var pool = [];
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (m && (m.needsQuest || (neededTypes && m.type_id && neededTypes[m.type_id]))) pool.push(m);
+        }
+        return pool.length ? chooseQuestMob(pool.map(function (m) {
+            return { id: m.id, x: m.x, y: m.y, type_id: m.type_id };
+        }), null, origin) : null;
+    }
+
+    function npcQuestsToAccept(quests, heroTier) {
+        var out = [];
+        if (!Array.isArray(quests)) return out;
+        for (var i = 0; i < quests.length; i++) {
+            var q = quests[i];
+            if (!q || !q.uuid || !q.can_take || q.completed || q.accepted) continue;
+            if (q.tier != null && !(heroTier >= q.tier)) continue;
+            out.push(q);
+        }
+        return out;
+    }
+
+    // What to do with an NPC's quest list: accept what can be taken, turn in accepted quests
+    // whose tasks are all done (the NPC card shows Complete for them).
+    function npcQuestActions(quests, heroTier) {
+        var out = [];
+        if (!Array.isArray(quests)) return out;
+        var accept = npcQuestsToAccept(quests, heroTier);
+        for (var i = 0; i < quests.length; i++) {
+            var q = quests[i];
+            if (!q || !q.uuid || q.completed) continue;
+            if (accept.indexOf(q) !== -1) { out.push({ action: 'accept', quest: q }); continue; }
+            if (!q.accepted) continue;
+            var tasks = Array.isArray(q.tasks) ? q.tasks : [];
+            var done = tasks.length > 0;
+            for (var t = 0; t < tasks.length; t++) {
+                var p = tasks[t] && tasks[t].progress;
+                if (!Array.isArray(p) || !(Number(p[0]) >= Number(p[1]))) done = false;
+            }
+            if (done) out.push({ action: 'complete', quest: q });
+        }
+        return out;
+    }
+
+    var CITIES = [
+        { name: 'Origin Town', x: 184, y: 249, img: 'img/npcs/townfolk/loton/girl2.png' },
+        { name: 'Loton', x: 194, y: 260, img: 'img/npcs/townfolk/loton/mayor1.png' },
+        { name: 'Svarga', x: 254, y: 259, img: 'img/npcs/townfolk/svarga/svargan1.png' },
+        { name: 'Vinland', x: 201, y: 142, img: 'img/npcs/townfolk/loton/man1.png' },
+        { name: 'Lythryn', x: 254, y: 142, img: 'img/npcs/townfolk/lythryn/elf1.png' },
+        { name: 'Athantia', x: 359, y: 161, img: 'img/npcs/townfolk/athantia/athantian1.png' },
+        { name: 'Avalon', x: 505, y: 400, img: 'img/npcs/townfolk/avalon/avalon1.png' },
+        { name: 'Suddun', x: 314, y: 465, img: 'img/npcs/townfolk/suddun/suddun1.png' },
+        { name: 'Jotunheim', x: 178, y: 82, img: 'img/npcs/townfolk/jotunheim/jotunheim1.png' },
+        { name: 'Nothren', x: 246, y: 289, img: 'img/npcs/townfolk/nothren/nothren1.png' },
+        { name: 'Myrkheim', x: 34, y: 319, img: 'img/npcs/dwarf.png' },
+        { name: 'Lyonesse', x: 72, y: 101, img: 'img/npcs/townfolk/lyonesse/lyonesse1.png' },
+        { name: 'Balor', x: 28, y: 415, img: 'img/npcs/townfolk/balor/memory1.png' },
+        { name: 'T10 Area', x: 142, y: 185, img: 'img/bosses/odin.png' },
+        { name: 'Olympia', x: 535, y: 27, img: 'img/bosses/zeus.png' },
+        { name: 'Fishing Hut', x: 280, y: 268, img: 'img/packs/community/fish_f.png' },
+        { name: 'Tower of Oceanus', x: 496, y: 513, img: 'img/bosses/titan_oceanus.png' },
+        { name: 'Tower of Eos', x: 117, y: 17, img: 'img/bosses/titan_eos.png' },
+        { name: 'Tower of Prometheus', x: 21, y: 538, img: 'img/bosses/titan_prometheus.png' },
+        { name: 'Tower of Selene', x: 382, y: 357, img: 'img/bosses/titan_selene.png' },
+        { name: 'Tower of Themis', x: 18, y: 118, img: 'img/bosses/titan_themis.png' }
+    ];
+
+    var HACKS = [
+        { key: 'alwaysTeleport', label: 'Teleport Hack', desc: 'Instantly move to any tapped tile instead of walking' },
+        { key: 'removeInteraction', label: 'Interaction Range', desc: 'Interact with anything regardless of distance' },
+        { key: 'removeAnimations', label: 'Battle Animations', desc: 'Skip battle animations' },
+        { key: 'removeTurul', label: 'Bird Collision', desc: 'Disable collision in the Turul mini-game' },
+        { key: 'removeFishing', label: 'Fishing Hack', desc: 'Catch fish without using the rod' },
+        { key: 'removeRenderingRange', label: 'Render Distance', desc: 'Render every mob in the area, regardless of distance' },
+        { key: 'citiesRangeAndSpeed', label: 'Cities Speedhack', desc: 'Faster movement and larger range in cities and towers' },
+        { key: 'alwaysAllowFlee', label: 'Always Flee', desc: 'Allow the Flee option in every battle' }
+    ];
+
+    /* ======================================================================
+     * 1. Toasts and Vue helpers
+     * ==================================================================== */
+    var toastTimer = null;
+
+    function notify(message) {
+        injectStyles();
+        var el = document.getElementById('giga-qh-toast');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'giga-qh-toast';
+            el.className = 'giga-qh-toast';
+            document.body.appendChild(el);
+        }
+        el.textContent = message;
+        el.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
+    }
+
+    function findGameScene() {
+        var gs = window.gigaScene;
+        if (gs && typeof gs.mapClicked === 'function' &&
+            (typeof gs.forceLocation === 'function' || typeof gs.setDestination === 'function')) {
+            return gs;
+        }
+        var app = document.getElementById('app');
+        if (!app) return null;
+        var seen = typeof Set !== 'undefined' ? new Set() : null;
+        var nodes = app.querySelectorAll('*');
+        for (var i = 0; i < nodes.length; i++) {
+            var comp = nodes[i].__vueParentComponent;
+            while (comp) {
+                var proxy = comp.proxy || comp.ctx || comp;
+                if (proxy && !(seen && seen.has(proxy))) {
+                    if (seen) seen.add(proxy);
+                    if (typeof proxy.mapClicked === 'function' &&
+                        (typeof proxy.forceLocation === 'function' || typeof proxy.setDestination === 'function')) {
+                        return proxy;
+                    }
+                }
+                comp = comp.parent;
+            }
+        }
+        return null;
+    }
+
+    var componentCache = {};
+
+    function findVueComponentWithMethod(methodName) {
+        var cached = componentCache[methodName];
+        if (cached && typeof cached[methodName] === 'function') return cached;
+        var exposed = [window.gigaPlayer, window.gigaScene];
+        for (var k = 0; k < exposed.length; k++) {
+            if (exposed[k] && typeof exposed[k][methodName] === 'function') {
+                return exposed[k];
+            }
+        }
+        var app = document.getElementById('app');
+        if (!app) return null;
+        var nodes = app.querySelectorAll('*');
+        for (var i = 0; i < nodes.length; i++) {
+            var comp = nodes[i].__vueParentComponent;
+            while (comp) {
+                var proxy = comp.proxy || comp.ctx || comp;
+                if (proxy && typeof proxy[methodName] === 'function') {
+                    componentCache[methodName] = proxy;
+                    return proxy;
+                }
+                comp = comp.parent;
+            }
+        }
+        return null;
+    }
+
+    function teleportTo(x, y) {
+        var scene = findGameScene();
+        if (!scene) {
+            notify('Open the world map first.');
+            return false;
+        }
+        var location = { x: x, y: y };
+        try {
+            if (typeof scene.forceLocation === 'function') {
+                scene.forceLocation(location);
+            } else if (typeof scene.setDestination === 'function') {
+                scene.setDestination(location, true);
+            }
+            if (typeof scene.populate === 'function') scene.populate();
+            if (typeof scene.findPlace === 'function') scene.findPlace();
+            return true;
+        } catch (e) {
+            console.warn('[GigaQuickHacks] Teleport failed:', e);
+            notify('Teleport failed.');
+            return false;
+        }
+    }
+
+    /* ======================================================================
+     * 2. Automation helpers
+     * ==================================================================== */
+    function getAttackButton() {
+        return document.querySelector('.orna-arena-command-menu-attack');
+    }
+
+    // First button of the row that holds Attack: the default spell when the hero has one
+    // ("Slot 1"), otherwise Attack itself.
+    function getSlotOneButton() {
+        var atk = getAttackButton();
+        if (!atk || !atk.parentElement) return null;
+        return atk.parentElement.querySelector('.button') || atk;
+    }
+
+    // Disabled game buttons (spells without mana) keep their click handler, so a click on
+    // one only shows "Not enough mana" and never ends the turn.
+    function isDisabledButton(el) {
+        return !el || (el.classList && (el.classList.contains('button-disabled') ||
+            el.classList.contains('orna-ui-unavailable')));
+    }
+
+    // The command menu is greyed out while a turn is in flight, during the enemy turn
+    // and after the battle is over.
+    function isBattleBusy() {
+        var menu = document.querySelector('.orna-arena-command-menu');
+        return !menu || menu.classList.contains('orna-arena-command-menu-loading');
+    }
+
+    // Usable weapon ability (e.g. "Volley") or quick-action spell matching one of the texts.
+    function findBattleAction(texts) {
+        if (!texts || !texts.length) return null;
+        var nodes = document.querySelectorAll('.orna-arena-command-menu-quick-actions .button, .orna-arena-command-menu-defend');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!isUsableElement(el) || isDisabledButton(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            for (var j = 0; j < texts.length; j++) {
+                if (content.indexOf(String(texts[j]).toLowerCase()) !== -1) return el;
+            }
+        }
+        return null;
+    }
+
+    function getRightBar() {
+        return document.getElementById('giga-right-bar') || document.getElementById('mega-right-bar');
+    }
+
+    function isUsableElement(el) {
+        if (!el || el.disabled) return false;
+        if (el.closest && el.closest('#giga-quickhacks-overlay, #giga-fab')) return false;
+        if (!el.getClientRects || el.getClientRects().length === 0) return false;
+        return true;
+    }
+
+    function findClickableByText(text) {
+        var candidates = document.querySelectorAll('a, button, .button, [class*="button"]');
+        text = text.toLowerCase();
+        for (var i = 0; i < candidates.length; i++) {
+            var el = candidates[i];
+            if (!isUsableElement(el)) continue;
+            var content = (el.textContent || '').trim().toLowerCase();
+            if (content === text || content.indexOf(text) !== -1) return el;
+        }
+        return null;
+    }
+
+    function liveHero() {
+        // The map's own hero object is updated after every fight; currentUser is the session copy.
+        var api = window.gigaSceneApi;
+        return (api && typeof api.hero === 'function' && api.hero()) || window.currentUser;
+    }
+
+    function belowMinimum(u, hp, mana) {
+        return u && (u.current_hp * 100 < u.hp * hp || u.current_mana * 100 < u.mana * mana);
+    }
+
+    // accept(id) optionally limits which mobs may be picked (Quest Kills Only).
+    function pickMobElement(accept) {
+        var bar = getRightBar();
+        if (!bar) return null;
+        var mobs = Array.prototype.slice.call(bar.children).filter(function (el) {
+            var id = el.getAttribute('id');
+            return !isMobSkipped(id) && (!accept || accept(id));
+        });
+        if (!mobs.length) return null;
+        // Keep walking to the mob we already chose.
+        if (walkTarget) {
+            for (var w = 0; w < mobs.length; w++) {
+                if (mobs[w].getAttribute('id') === walkTarget) return mobs[w];
+            }
+        }
+        if (window.shouldPartyBattle && window.partyBattleMob) {
+            for (var i = 0; i < mobs.length; i++) {
+                if (mobs[i].getAttribute('id') == window.partyBattleMob) {
+                    window.partyBattleMob = null;
+                    return mobs[i];
+                }
+            }
+            if (window.partyBattleType == 2) return null;
+        }
+        if (window.partyBattleType == 2) return null;
+        // Prefer the nearest mob (live map positions, else the distance stored when the bar was
+        // filled); honor an optional max-distance cap.
+        var api = window.gigaSceneApi;
+        var me = api ? api.origin() : null;
+        var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
+        var nearest = null, nearestDist = Infinity, haveDist = false;
+        for (var k = 0; k < mobs.length; k++) {
+            var d = NaN;
+            var pos = me ? api.mob(mobs[k].getAttribute('id')) : null;
+            if (pos) d = Math.sqrt((pos.x - me.x) * (pos.x - me.x) + (pos.y - me.y) * (pos.y - me.y));
+            else d = parseFloat(mobs[k].getAttribute('data-dist'));
+            if (isNaN(d)) continue;
+            haveDist = true;
+            if (maxDist > 0 && d > maxDist) continue;
+            if (d < nearestDist) { nearestDist = d; nearest = mobs[k]; }
+        }
+        if (nearest) return nearest;
+        // No mob within range (or no distance data). If a max distance is set and we had
+        // distances, skip this tick rather than fighting a far-away mob.
+        if (haveDist && maxDist > 0) return null;
+        return mobs[randomIntFromInterval(0, mobs.length - 1)];
+    }
+
+    var gatherTimer = null;
+    var fisherTimer = null;
+    var questTimer = null;
+    var arenaTimer = null;
+    var battleTimer = null;
+    var continueTimer = null;
+    var healTimer = null;
+    var walkTimer = null;
+    var battleReadyAt = 0;
+    var lastHealAt = 0;
+    var emptyBagNotified = false;
+    var lastFishCastAt = 0;
+    var noLinesNotified = false;
+
+    /* ---- Walking to a map target (shared by Auto Gather and Auto Battle) - */
+    // The server only lets the hero fight a mob or open a chest right next to it, judged from
+    // the last position the map sent. So walk (or teleport, with the Teleport Hack) up to the
+    // target first, and give up on one that cannot be reached in WALK_TIMEOUT_MS.
+    var WALK_TIMEOUT_MS = 30000;
+    var ARRIVE_RANGE = 1.5;
+
+    function tileDistance(a, b) {
+        return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    }
+
+    function makeWalker() {
+        return { target: null, dest: null, startedAt: 0 };
+    }
+
+    // Returns 'arrived', 'walking' or 'timeout'.
+    function walkTowards(walker, api, id, pos, now) {
+        var me = api.origin();
+        if (me && tileDistance(me, pos) <= ARRIVE_RANGE) {
+            walker.target = null;
+            walker.dest = null;
+            return 'arrived';
+        }
+        if (walker.target !== id) {
+            walker.target = id;
+            walker.startedAt = now;
+            walker.dest = null;
+        } else if (now - walker.startedAt > WALK_TIMEOUT_MS) {
+            walker.target = null;
+            walker.dest = null;
+            return 'timeout';
+        }
+        // Re-path only when the target moved away from where we are heading.
+        if (!walker.dest || Math.abs(walker.dest.x - pos.x) + Math.abs(walker.dest.y - pos.y) > 1) {
+            walker.dest = { x: pos.x, y: pos.y };
+            if (window.alwaysTeleport) api.teleportTo(pos);
+            else api.walkTo(pos);
+        }
+        return 'walking';
+    }
+
+    function makeSkipList(skipMs) {
+        var until = {};
+        return {
+            has: function (id) {
+                if (!until[id]) return false;
+                if (Date.now() < until[id]) return true;
+                delete until[id];
+                return false;
+            },
+            add: function (id) { until[id] = Date.now() + skipMs; }
+        };
+    }
+
+    /* ---- Auto Gather -------------------------------------------------- */
+    // Opens nearby chests: walks to the nearest one and opens it like a tap would. A chest that
+    // is still there after GATHER_MAX_FAILS tries is skipped for a while.
+    var GATHER_MAX_FAILS = 3;
+    var GATHER_RETRY_MS = 4000;
+    var gatherWalker = makeWalker();
+    var skippedChests = makeSkipList(300000);
+    var chestTries = {};
+    var pendingChest = null;
+    var pendingChestAt = 0;
+
+    function gatherableChests(api) {
+        if (!api || typeof api.chests !== 'function') return [];
+        return api.chests().filter(function (c) { return !skippedChests.has(c.id); });
+    }
+
+    function gatherHasWork() {
+        return !!window.autoGather && gatherableChests(window.gigaSceneApi).length > 0;
+    }
+
+    function performGather() {
+        if (window.inBattle || window.gigaRefillActive || window.autoQuest) return;
+        var api = window.gigaSceneApi;
+        if (!api || typeof api.chests !== 'function') return; // only on the world map
+        var now = Date.now();
+        if (pendingChest) {
+            if (now - pendingChestAt < GATHER_RETRY_MS) return;
+            if (api.hasChest(pendingChest)) {
+                chestTries[pendingChest] = (chestTries[pendingChest] || 0) + 1;
+                if (chestTries[pendingChest] >= GATHER_MAX_FAILS) {
+                    skippedChests.add(pendingChest);
+                    delete chestTries[pendingChest];
+                }
+            } else {
+                delete chestTries[pendingChest];
+            }
+            pendingChest = null;
+        }
+        var me = api.origin();
+        var chests = gatherableChests(api);
+        if (!me || !chests.length) { gatherWalker.target = null; return; }
+        var target = null;
+        for (var i = 0; i < chests.length; i++) {
+            if (chests[i].id === gatherWalker.target) { target = chests[i]; break; }
+        }
+        if (!target) {
+            var best = Infinity;
+            chests.forEach(function (c) {
+                var d = tileDistance(me, c);
+                if (d < best) { best = d; target = c; }
+            });
+        }
+        var state = walkTowards(gatherWalker, api, target.id, target, now);
+        if (state === 'timeout') { skippedChests.add(target.id); return; }
+        if (state !== 'arrived') return;
+        pendingChest = target.id;
+        pendingChestAt = now;
+        api.openChest(target.id);
+    }
+
+    function autoGatherTick() {
+        if (!window.autoGather) { gatherTimer = null; return; }
+        try { performGather(); } catch (e) { console.warn('[GigaQuickHacks] autoGather error:', e); }
+        gatherTimer = setTimeout(autoGatherTick, 1000);
+    }
+
+    function syncAutoGather() {
+        if (window.autoGather && !gatherTimer) autoGatherTick();
+        if (!window.autoGather && gatherTimer) { clearTimeout(gatherTimer); gatherTimer = null; }
+    }
+
+    /* ---- Auto Rematch (arena) ------------------------------------------ */
+    function performArena() {
+        try {
+            var btn = findClickableByText('Rematch');
+            if (btn) btn.click();
+        } catch (e) {
+            console.warn('[GigaQuickHacks] autoArena error:', e);
+        }
+    }
+
+    function autoArenaTick() {
+        if (!window.autoArena) { arenaTimer = null; return; }
+        performArena();
+        arenaTimer = setTimeout(autoArenaTick, randomIntFromInterval(1500, 2800));
+    }
+
+    function syncAutoArena() {
+        if (window.autoArena && !arenaTimer) autoArenaTick();
+        if (!window.autoArena && arenaTimer) { clearTimeout(arenaTimer); arenaTimer = null; }
+    }
+
+    /* ---- Auto Continue -------------------------------------------------- */
+    function performContinue() {
+        var btn = findClickableByText('Continue') || findClickableByText('Next') || findClickableByText('Open');
+        if (btn) btn.click();
+    }
+
+    function autoContinueTick() {
+        if (!window.autoContinue) { continueTimer = null; return; }
+        try { performContinue(); } catch (e) { console.warn('[GigaQuickHacks] autoContinue error:', e); }
+        continueTimer = setTimeout(autoContinueTick, 350);
+    }
+
+    function syncAutoContinue() {
+        if (window.autoContinue && !continueTimer) autoContinueTick();
+        if (!window.autoContinue && continueTimer) { clearTimeout(continueTimer); continueTimer = null; }
+    }
+
+    /* ---- Auto Heal ------------------------------------------------------ */
+    function performAutoHeal() {
+        if (window.gigaRefillActive || window.inBattle || Date.now() - lastHealAt < 2500) return;
+        if (!belowMinimum(liveHero(), 90, 90)) return;
+        var proxy = window.gigaPlayer || findVueComponentWithMethod('autoHeal');
+        if (!proxy || proxy.loading || typeof proxy.autoHeal !== 'function') return;
+        var items = proxy.useableHealItems;
+        if (!items || !items.length) {
+            if (!emptyBagNotified) notify('No healing items left');
+            emptyBagNotified = true;
+            return;
+        }
+        emptyBagNotified = false;
+        lastHealAt = Date.now();
+        proxy.autoHeal();
+    }
+
+    function autoHealTick() {
+        if (!window.autoRefresh) { healTimer = null; return; }
+        try { performAutoHeal(); } catch (e) { console.warn('[GigaQuickHacks] autoRefresh error:', e); }
+        healTimer = setTimeout(autoHealTick, 1200);
+    }
+
+    function syncAutoHeal() {
+        if (window.autoRefresh && !healTimer) autoHealTick();
+        if (!window.autoRefresh && healTimer) { clearTimeout(healTimer); healTimer = null; }
+    }
+
+    /* ---- Auto Fisher ---------------------------------------------------- */
+    // Uses a Fishing Line from the bag, lets the fishing hook catch each polled interaction,
+    // fights fish battles, and recasts until turned off or out of lines.
+    var FISH_CAST_INTERVAL_MS = 2500;
+
+    function isFishingScene() {
+        return !!(document.getElementById('fishing-elm-node') || document.querySelector('.fishing'));
+    }
+
+    function fishingLineItem(player) {
+        var items = player && player.inventory;
+        if (!items || !items.length) return null;
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            if (!item || !item.id) continue;
+            if (typeof item.action_key !== 'string' || item.action_key.indexOf('fish_') !== 0) continue;
+            if (item.count !== undefined && !(item.count > 0)) continue;
+            return item;
+        }
+        return null;
+    }
+
+    function performAutoFish() {
+        if (!window.autoFisher || window.gigaRefillActive || window.autoQuest) return;
+        // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
+        if (window.inBattle) {
+            if (!window.activateAutoBattle) doBattleTurn();
+            return;
+        }
+        if (isFishingScene()) return;
+        if (!window.gigaSceneApi) return; // wait until the world map is back
+        var now = Date.now();
+        if (now - lastFishCastAt < FISH_CAST_INTERVAL_MS) return;
+        var player = window.gigaPlayer;
+        if (!player || player.loading || typeof player.useItem !== 'function') return;
+        var line = fishingLineItem(player);
+        if (!line) {
+            if (!noLinesNotified) {
+                notify('No fishing lines left');
+                noLinesNotified = true;
+            }
+            return;
+        }
+        noLinesNotified = false;
+        lastFishCastAt = now;
+        player.useItem(line);
+    }
+
+    function autoFisherTick() {
+        if (!window.autoFisher) { fisherTimer = null; return; }
+        try { performAutoFish(); } catch (e) { console.warn('[GigaQuickHacks] autoFisher error:', e); }
+        fisherTimer = setTimeout(autoFisherTick, 1000);
+    }
+
+    function syncAutoFisher() {
+        if (window.autoFisher && !fisherTimer) { lastFishCastAt = 0; noLinesNotified = false; autoFisherTick(); }
+        if (!window.autoFisher && fisherTimer) { clearTimeout(fisherTimer); fisherTimer = null; }
+    }
+
+    /* ---- Potion Refill -------------------------------------------------- */
+    // Buys chosen Health/Mana potions at the Origin Town Market when stock runs low.
+    var REFILL_TIER_LABELS = { small: 'Small', large: 'Large', greater: 'Greater', super: 'Super', x: 'X' };
+    var REFILL_TICK_MS = 1000;
+    var REFILL_PHASE_TIMEOUT_MS = 20000;
+    var REFILL_RETRY_MS = 300000;
+    var refillTimer = null;
+    var refill = null;
+    var refillNextAt = 0;
+    window.gigaRefillActive = false;
+
+    function potionIconKey(icon) {
+        var m = /(?:^|\/)(small|large|greater|super|x)_(health|mana)_potion\.png(?:[?#].*)?$/i.exec(String(icon || ''));
+        return m ? (m[1].toLowerCase() + '_' + m[2].toLowerCase()) : null;
+    }
+
+    function heldPotionCount(inventory, key) {
+        if (!inventory || !inventory.length) return 0;
+        var total = 0;
+        for (var i = 0; i < inventory.length; i++) {
+            var item = inventory[i];
+            if (!item || potionIconKey(item.icon) !== key) continue;
+            var count = Number(item.count);
+            if (!(count > 0)) continue;
+            total += count;
+        }
+        return total;
+    }
+
+    function refillGoal(kind, tier, low, keep) {
+        if (!tier || tier === 'off' || !REFILL_TIER_LABELS[tier]) return null;
+        low = Number(low) || 0;
+        keep = Number(keep) || 0;
+        if (low <= 0 || keep <= 0) return null;
+        return {
+            key: tier + '_' + kind,
+            name: REFILL_TIER_LABELS[tier] + ' ' + (kind === 'health' ? 'Health' : 'Mana') + ' Potion',
+            low: low,
+            keep: Math.max(low, keep)
+        };
+    }
+
+    function activePotionRefillGoals() {
+        var goals = [];
+        var health = refillGoal('health', window.potionRefillHealth, window.potionRefillHealthLow, window.potionRefillHealthKeep);
+        if (health) goals.push(health);
+        var mana = refillGoal('mana', window.potionRefillMana, window.potionRefillManaLow, window.potionRefillManaKeep);
+        if (mana) goals.push(mana);
+        return goals;
+    }
+
+    function purchaseQuantity(need, item, gold) {
+        if (!item || !(need > 0)) return 0;
+        if (item.quantity != null && !(item.quantity > 0)) return 0;
+        var price = Number(item.price);
+        if (!(price > 0)) return 0;
+        var affordable = Math.floor((Number(gold) || 0) / price);
+        var stock = item.quantity != null ? Number(item.quantity) : need;
+        var qty = Math.min(need, affordable, stock);
+        return qty > 0 ? qty : 0;
+    }
+
+    function potionInventory() {
+        var player = window.gigaPlayer;
+        return (player && player.inventory) || null;
+    }
+
+    function potionGold() {
+        var market = window.gigaMarket;
+        if (market && market.user && typeof market.user.gold === 'number') return market.user.gold;
+        var player = window.gigaPlayer;
+        if (player && player.user && typeof player.user.gold === 'number') return player.user.gold;
+        var hero = liveHero();
+        if (hero && typeof hero.gold === 'number') return hero.gold;
+        return 0;
+    }
+
+    function marketPotionItem(inventory, key) {
+        if (!inventory || !inventory.length) return null;
+        for (var i = 0; i < inventory.length; i++) {
+            var item = inventory[i];
+            if (!item || item.type !== 'useable') continue;
+            if (potionIconKey(item.icon) !== key) continue;
+            if (item.quantity != null && !(item.quantity > 0)) continue;
+            return item;
+        }
+        return null;
+    }
+
+    // Potions are sold by the Shop (type 0): the player's Shop building in Origin Town
+    // (`shop_type`) or a static town shop (numeric `type`). Type 40 is the Market modal.
+    function isPotionShop(shop) {
+        if (!shop) return false;
+        var kind = shop.shop_type != null ? shop.shop_type : (typeof shop.type === 'number' ? shop.type : null);
+        if (kind === null || kind === '') return false;
+        kind = Number(kind);
+        return kind === 0 || kind === 40;
+    }
+
+    function setRefillPhase(phase) {
+        if (!refill) return;
+        refill.phase = phase;
+        refill.phaseAt = Date.now();
+    }
+
+    function startRefillTrip(goals) {
+        var held = potionInventory() || [];
+        var queue = [];
+        var heldAtStart = {};
+        for (var i = 0; i < goals.length; i++) {
+            var goal = goals[i];
+            var count = heldPotionCount(held, goal.key);
+            heldAtStart[goal.key] = count;
+            if (count < goal.keep) {
+                queue.push({ key: goal.key, name: goal.name, keep: goal.keep });
+            }
+        }
+        refill = {
+            phase: 'start',
+            phaseAt: Date.now(),
+            heldAtStart: heldAtStart,
+            queue: queue,
+            index: 0,
+            bought: [],
+            short: [],
+            waiting: false,
+            shopUuid: null,
+            startedInHome: false,
+            enteredTown: false
+        };
+        window.gigaRefillActive = true;
+    }
+
+    function finalizeRefill(failMessage) {
+        if (!refill) {
+            window.gigaRefillActive = false;
+            return;
+        }
+        var boughtTotals = {};
+        for (var i = 0; i < refill.bought.length; i++) {
+            var bought = refill.bought[i];
+            boughtTotals[bought.key] = (boughtTotals[bought.key] || 0) + bought.qty;
+        }
+        var stillShort = [];
+        for (var q = 0; q < refill.queue.length; q++) {
+            var goal = refill.queue[q];
+            var after = (refill.heldAtStart[goal.key] || 0) + (boughtTotals[goal.key] || 0);
+            if (after < goal.keep) {
+                stillShort.push({ key: goal.key, name: goal.name, missing: goal.keep - after });
+            }
+        }
+        var message = '';
+        if (refill.bought.length) {
+            var boughtParts = [];
+            for (var b = 0; b < refill.bought.length; b++) {
+                boughtParts.push(refill.bought[b].qty + ' ' + refill.bought[b].name);
+            }
+            message = 'Refilled ' + boughtParts.join(', ');
+        }
+        if (failMessage) {
+            message = message ? message + '; ' + failMessage : failMessage;
+        } else if (stillShort.length) {
+            var shortParts = [];
+            for (var s = 0; s < stillShort.length; s++) {
+                shortParts.push(stillShort[s].name + ' (' + stillShort[s].missing + ' short)');
+            }
+            var shortText = 'Short on ' + shortParts.join(', ');
+            message = message ? message + '; ' + shortText : shortText;
+        }
+        if (message) notify(message);
+        refillNextAt = stillShort.length ? Date.now() + REFILL_RETRY_MS : 0;
+        refill = null;
+        window.gigaRefillActive = false;
+    }
+
+    function abortRefill(message) {
+        if (refill) {
+            try {
+                if (window.gigaMarket && typeof window.gigaMarket.closeShop === 'function') window.gigaMarket.closeShop();
+            } catch (e) { /* ignore */ }
+            if (refill.enteredTown && window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') {
+                try { window.gigaTownApi.leave(); } catch (e) { /* ignore */ }
+            }
+        }
+        finalizeRefill(message);
+    }
+
+    function advanceRefillTrip(now) {
+        if (!refill) return;
+        if (now - refill.phaseAt > REFILL_PHASE_TIMEOUT_MS) {
+            abortRefill('Potion refill timed out');
+            return;
+        }
+        var townApi = window.gigaTownApi;
+        var sceneApi = window.gigaSceneApi;
+        switch (refill.phase) {
+            case 'start':
+                if (townApi) {
+                    if (townApi.uuid && townApi.uuid() === 'home') {
+                        refill.startedInHome = true;
+                        setRefillPhase('wait-town');
+                    } else {
+                        if (typeof townApi.leave === 'function') townApi.leave();
+                        setRefillPhase('wait-world');
+                    }
+                } else if (sceneApi && typeof sceneApi.goToTown === 'function') {
+                    setRefillPhase('enter-town');
+                    try {
+                        sceneApi.goToTown('home', function () {
+                            if (!refill) return;
+                            refill.enteredTown = true;
+                            setRefillPhase('wait-town');
+                        }, function () {
+                            if (!refill) return;
+                            finalizeRefill('Could not enter Origin Town');
+                        });
+                    } catch (e) {
+                        finalizeRefill('Could not enter Origin Town');
+                    }
+                } else {
+                    finalizeRefill('Potion refill failed');
+                }
+                break;
+            case 'wait-world':
+                if (!window.gigaTownApi && window.gigaSceneApi && typeof window.gigaSceneApi.goToTown === 'function') {
+                    setRefillPhase('start');
+                }
+                break;
+            case 'enter-town':
+                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                    (!townApi.loaded || townApi.loaded())) {
+                    refill.enteredTown = true;
+                    setRefillPhase('wait-town');
+                }
+                break;
+            case 'wait-town':
+                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                    (!townApi.loaded || townApi.loaded())) {
+                    setRefillPhase('find-market');
+                }
+                break;
+            case 'find-market': {
+                var shops = (townApi && townApi.shops && townApi.shops()) || [];
+                var market = null;
+                for (var i = 0; i < shops.length; i++) {
+                    if (isPotionShop(shops[i])) {
+                        market = shops[i];
+                        break;
+                    }
+                }
+                if (!market) {
+                    if (refill.enteredTown && townApi && typeof townApi.leave === 'function') {
+                        try { townApi.leave(); } catch (e) { /* ignore */ }
+                    }
+                    finalizeRefill('No Market in Origin Town');
+                    break;
+                }
+                refill.shopUuid = market.uuid;
+                try {
+                    townApi.openShop(market);
+                } catch (e) {
+                    finalizeRefill('Could not open the Market');
+                    break;
+                }
+                setRefillPhase('wait-shop');
+                break;
+            }
+            case 'wait-shop': {
+                var mkt = window.gigaMarket;
+                if (mkt && mkt.shop && (!refill.shopUuid || mkt.shop.uuid === refill.shopUuid) && !mkt.loading) {
+                    setRefillPhase('buy');
+                }
+                break;
+            }
+            case 'buy':
+                if (refill.waiting) break;
+                if (!window.gigaMarket) { finalizeRefill('Market closed'); break; }
+                if (window.gigaMarket.loading) break;
+                if (refill.index >= refill.queue.length) { setRefillPhase('close'); break; }
+                {
+                    var goal = refill.queue[refill.index];
+                    var held = heldPotionCount(potionInventory(), goal.key);
+                    var need = goal.keep - held;
+                    if (need <= 0) { refill.index += 1; break; }
+                    var inventory = (window.gigaMarket.shop && window.gigaMarket.shop.inventory) || [];
+                    var item = marketPotionItem(inventory, goal.key);
+                    var qty = purchaseQuantity(need, item, potionGold());
+                    if (!qty) {
+                        refill.short.push({ key: goal.key, name: goal.name, want: need });
+                        refill.index += 1;
+                        break;
+                    }
+                    if (typeof window.gigaMarket.gigaBuy !== 'function') {
+                        finalizeRefill('Market unavailable');
+                        break;
+                    }
+                    refill.waiting = true;
+                    (function (buyGoal, buyQty, buyNeed, buyItem, indexAtBuy) {
+                        var finish = function (ok) {
+                            if (!refill || refill.index !== indexAtBuy) return;
+                            refill.waiting = false;
+                            if (ok) {
+                                refill.bought.push({ key: buyGoal.key, name: buyGoal.name, qty: buyQty });
+                                if (buyItem.quantity != null) {
+                                    buyItem.quantity = Math.max(0, Number(buyItem.quantity) - buyQty);
+                                }
+                            } else {
+                                refill.short.push({ key: buyGoal.key, name: buyGoal.name, want: buyNeed });
+                            }
+                            refill.index += 1;
+                        };
+                        try {
+                            window.gigaMarket.gigaBuy(buyItem, buyQty, finish);
+                        } catch (e) {
+                            finish(false);
+                        }
+                    })(goal, qty, need, item, refill.index);
+                }
+                break;
+            case 'close':
+                if (window.gigaMarket && typeof window.gigaMarket.closeShop === 'function') {
+                    try { window.gigaMarket.closeShop(); } catch (e) { /* ignore */ }
+                }
+                if (refill.enteredTown && window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') {
+                    try { window.gigaTownApi.leave(); } catch (e) { /* ignore */ }
+                    setRefillPhase('wait-world-exit');
+                } else {
+                    finalizeRefill();
+                }
+                break;
+            case 'wait-world-exit':
+                if (!window.gigaTownApi && window.gigaSceneApi) {
+                    finalizeRefill();
+                }
+                break;
+            default:
+                finalizeRefill('Potion refill failed');
+        }
+    }
+
+    function performPotionRefill() {
+        if (!window.autoPotionRefill) return;
+        var now = Date.now();
+        if (refill) {
+            advanceRefillTrip(now);
+            return;
+        }
+        if (now < refillNextAt) return;
+        if (window.inBattle || isFishingScene()) return;
+        var inventory = potionInventory();
+        if (!inventory) return;
+        var goals = activePotionRefillGoals();
+        if (!goals.length) return;
+        var low = false;
+        for (var i = 0; i < goals.length; i++) {
+            if (heldPotionCount(inventory, goals[i].key) < goals[i].low) {
+                low = true;
+                break;
+            }
+        }
+        if (!low) return;
+        startRefillTrip(goals);
+        advanceRefillTrip(now);
+    }
+
+    function autoRefillTick() {
+        if (!window.autoPotionRefill) { refillTimer = null; return; }
+        try { performPotionRefill(); } catch (e) { console.warn('[GigaQuickHacks] potionRefill error:', e); }
+        if (window.autoPotionRefill) refillTimer = setTimeout(autoRefillTick, REFILL_TICK_MS);
+        else refillTimer = null;
+    }
+
+    function syncAutoRefill() {
+        if (window.autoPotionRefill && !refillTimer) {
+            refillNextAt = 0;
+            autoRefillTick();
+        }
+        if (!window.autoPotionRefill) {
+            if (refillTimer) { clearTimeout(refillTimer); refillTimer = null; }
+            if (refill) { refill = null; window.gigaRefillActive = false; }
+            refillNextAt = 0;
+        }
+    }
+
+    /* ---- Auto Quests ---------------------------------------------------- */
+    var QUEST_TICK_MS = 1000;
+    var QUEST_REFRESH_MS = 10000;
+    var QUEST_TELEPORT_SETTLE_MS = 1500;
+    var QUEST_EMPTY_LOCATION_WAIT_MS = 4000;
+    var QUEST_CODEX_TTL_MS = 600000;
+    var QUEST_ENGAGE_TIMEOUT_MS = 8000;
+    var QUEST_DIALOG_CLICK_MS = 600;
+    var QUEST_TALK_TRIED_MS = 120000;
+    var QUEST_COMPLETE_TRIED_MS = 60000;
+    var QUEST_ACTION_PACE_MS = 700;
+    var QUEST_TOWN_ENTER_TIMEOUT_MS = 10000;
+    var QUEST_CONVERSATION_TIMEOUT_MS = 10000;
+    var QUEST_REFRESH_TIMEOUT_MS = 15000;
+    // Inside a quest region the hero walks a sweep of its rectangles (lanes QUEST_PATROL_LANE tiles
+    // apart, a point every QUEST_PATROL_STEP tiles) and asks the server for the mobs around it every
+    // QUEST_PATROL_SCAN_MS: the server only reports mobs near the position the map last sent.
+    var QUEST_PATROL_LANE = 12;
+    var QUEST_PATROL_STEP = 12;
+    var QUEST_PATROL_SCAN_MS = 4000;
+    var QUEST_PATROL_JUMP = 60; // farther than this (a far-off rectangle, after a defeat): teleport
+    var QUEST_POINT_ARRIVE = 2;
+    var QUEST_POINT_TIMEOUT_MS = 30000;
+    var QUEST_STOPPED_MS = 2500;
+    var QUEST_APPROACH_TIMEOUT_MS = 30000;
+    // Walking instead of teleporting (Teleport off): a walk ends when the hero stops getting closer
+    // for QUEST_TRAVEL_STALL_MS; a path the game refuses is tried again in shorter hops.
+    var QUEST_TRAVEL_STALL_MS = 15000;
+    var QUEST_TRAVEL_REPATH_MS = 1500;
+    var QUEST_TRAVEL_MIN_HOP = 8;
+    var QUEST_TRAVEL_ARRIVE = 3;
+
+    var questData = { trackerSync: null, mapData: null, refreshedAt: 0, loading: false, needRefresh: false, hasLoaded: false };
+    var questWasInBattle = false;
+    var questAcceptTried = makeSkipList(QUEST_TALK_TRIED_MS);
+    var questCompleteTried = makeSkipList(QUEST_COMPLETE_TRIED_MS);
+    var questSkipTried = makeSkipList(60000);
+    var questSkippedMobs = makeSkipList(60000);
+    var questCodexCache = {};
+    var questNeeded = {};
+    var questPendingEngage = null;
+    var questSearch = null;
+    var questTalkTarget = null;
+    var questTownLeaving = null;
+    var questNpcJob = null;
+    var QUEST_NPC_RETRY_MS = 600000;
+    var QUEST_NPC_RANGE = 40;
+    var QUEST_NPC_JOB_TIMEOUT_MS = 15000;
+    var QUEST_NPC_VISIT_TIMEOUT_MS = 30000;
+    var questNpcTried = makeSkipList(QUEST_NPC_RETRY_MS);
+    var questNpcVisit = null;
+    var questIdleNotified = false;
+    var questLowNotified = false;
+    var lastQuestActionAt = 0;
+    var lastConversationClickAt = 0;
+    var questConversationStartedAt = 0;
+    var questWasEnabled = false;
+    var questRunId = 0;
+    var questTownTravel = null;
+
+    function questTeleports() {
+        return window.autoQuestTeleport !== false;
+    }
+
+    function makeQuestTravel(dest, range) {
+        return { dest: { x: dest.x, y: dest.y }, range: range || QUEST_TRAVEL_ARRIVE, startedAt: 0, progressAt: 0, best: Infinity, walkAt: 0 };
+    }
+
+    // A fight or a pause is not a stall: count the stall time again from now.
+    function restartQuestTravel(travel, now) {
+        if (!travel) return;
+        travel.progressAt = now;
+        travel.best = Infinity;
+        travel.walkAt = 0;
+    }
+
+    // Another flow (NPC detour, potion refill, HP wait, a conversation) owns this tick: the walks
+    // Auto Quests was on are paused, not stalled.
+    function holdQuestTravel(now) {
+        if (questSearch && questSearch.travel) restartQuestTravel(questSearch.travel, now);
+        if (questTownTravel) restartQuestTravel(questTownTravel.travel, now);
+    }
+
+    // One step of a walk to travel.dest: 'arrived', 'travelling' or 'failed'. Paths are asked for
+    // again whenever the hero has stopped (the game walks one path at a time); when the whole way
+    // is refused, half and then a quarter of it along the straight line.
+    function questTravelStep(api, travel, now) {
+        if (!travel.startedAt) {
+            travel.startedAt = now;
+            travel.progressAt = now;
+        }
+        if (!travel.snapped) {
+            travel.snapped = true;
+            // Head for land: a region centre or gate tile in water could never be "arrived" at.
+            var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(travel.dest) : null;
+            if (land && typeof land.x === 'number' && typeof land.y === 'number') travel.dest = { x: land.x, y: land.y };
+        }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') {
+            return now - travel.progressAt > QUEST_TRAVEL_STALL_MS ? 'failed' : 'travelling';
+        }
+        var d = tileDistance(me, travel.dest);
+        if (d <= travel.range) return 'arrived';
+        if (d < travel.best - 0.5) { travel.best = d; travel.progressAt = now; }
+        if (now - travel.progressAt > QUEST_TRAVEL_STALL_MS) return 'failed';
+        var moving = typeof api.moving === 'function' && api.moving();
+        if (travel.walkAt && (moving || now - travel.walkAt < QUEST_TRAVEL_REPATH_MS)) return 'travelling';
+        var fractions = [1, 0.5, 0.25];
+        for (var i = 0; i < fractions.length; i++) {
+            var f = fractions[i];
+            var hop = f === 1 ? travel.dest : { x: Math.round(me.x + (travel.dest.x - me.x) * f), y: Math.round(me.y + (travel.dest.y - me.y) * f) };
+            if (f < 1 && tileDistance(me, hop) < QUEST_TRAVEL_MIN_HOP) break;
+            if (api.walkTo({ x: hop.x, y: hop.y }) !== false) {
+                travel.walkAt = now;
+                return 'travelling';
+            }
+        }
+        return 'failed';
+    }
+
+    // Getting into a town: a teleport into it, or (Teleport off) a walk to its gate first.
+    // Returns 'entered', 'travelling' or 'failed'.
+    function questTownStep(api, town, key, now) {
+        if (questTeleports()) return typeof api.enterTown === 'function' && api.enterTown(town) ? 'entered' : 'failed';
+        if (!questTownTravel || questTownTravel.key !== key) {
+            var tile = typeof api.townTile === 'function' ? api.townTile(town) : null;
+            if (!tile) return 'failed';
+            questTownTravel = { key: key, travel: makeQuestTravel(tile, QUEST_TRAVEL_ARRIVE), scanAt: now };
+        }
+        // Ask for the surroundings now and then on the way: NPCs met en route get visited.
+        if (now - questTownTravel.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+            questTownTravel.scanAt = now;
+            api.scan();
+        }
+        var result = questTravelStep(api, questTownTravel.travel, now);
+        if (result === 'travelling') return result;
+        questTownTravel = null;
+        if (result === 'failed') return 'failed';
+        return api.enterTown(town, true) ? 'entered' : 'failed';
+    }
+
+    function resetAutoQuestState() {
+        questRunId++;
+        questTownTravel = null;
+        if (questPendingEngage) questPendingEngage.cancelled = true;
+        questPendingEngage = null;
+        questSearch = null;
+        questTalkTarget = null;
+        questTownLeaving = null;
+        questNpcJob = null;
+        questNpcVisit = null;
+        questDropBuild = null;
+        questShopWork = null;
+        questTownVisit = null;
+        questConversationStartedAt = 0;
+        questWasInBattle = false;
+        questIdleNotified = false;
+        lastQuestActionAt = 0;
+        lastConversationClickAt = 0;
+        questData.needRefresh = true;
+        questData.hasLoaded = false;
+    }
+
+    function syncAutoQuests() {
+        if (!window.autoQuest) {
+            if (questWasEnabled || questTimer) resetAutoQuestState();
+            questWasEnabled = false;
+            if (questTimer) { clearTimeout(questTimer); questTimer = null; }
+            return;
+        }
+        if (!questWasEnabled) {
+            resetAutoQuestState();
+            questWasEnabled = true;
+        }
+        if (!questTimer) autoQuestTick();
+    }
+
+    function autoQuestTick() {
+        if (!window.autoQuest) { questTimer = null; return; }
+        try { performAutoQuest(); } catch (e) { console.warn('[GigaQuickHacks] autoQuest error:', e); }
+        if (window.autoQuest) questTimer = setTimeout(autoQuestTick, QUEST_TICK_MS);
+        else questTimer = null;
+    }
+
+    function refreshQuestData() {
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || questData.loading) return;
+        questData.loading = true;
+        var requests = [
+            bridge.post(bridge.endpoints.tracker, { action: 'sync' }),
+            bridge.get(bridge.endpoints.map),
+            typeof bridge.refreshStory === 'function' ? bridge.refreshStory() : null
+        ];
+        var timedOut = false;
+        var timeout = setTimeout(function () {
+            timedOut = true;
+            questData.loading = false;
+            questData.needRefresh = true;
+            questData.hasLoaded = true;
+            questData.refreshedAt = Date.now();
+        }, QUEST_REFRESH_TIMEOUT_MS);
+        Promise.all(requests).then(function (results) {
+            if (timedOut) return;
+            clearTimeout(timeout);
+            questData.trackerSync = results[0] || null;
+            questData.mapData = results[1] || null;
+            questData.refreshedAt = Date.now();
+            questData.loading = false;
+            questData.needRefresh = false;
+            questData.hasLoaded = true;
+        }, function () {
+            if (timedOut) return;
+            clearTimeout(timeout);
+            questData.loading = false;
+            questData.needRefresh = false;
+            questData.hasLoaded = true;
+            questData.refreshedAt = Date.now() + 2000;
+        });
+    }
+
+    function resolveQuestLocations(objective, api) {
+        var out = [];
+        var seen = {};
+        var push = function (x, y, region) {
+            var key = x + ',' + y;
+            if (seen[key]) return;
+            seen[key] = true;
+            var spot = { x: x, y: y };
+            if (region) spot.region = region;
+            out.push(spot);
+        };
+        var locations = (Array.isArray(objective.codexLocations) ? objective.codexLocations : [])
+            .concat(Array.isArray(objective.locations) ? objective.locations : []);
+        for (var i = 0; i < locations.length; i++) {
+            var loc = locations[i];
+            if (!loc) continue;
+            if (typeof loc.x === 'number' && typeof loc.y === 'number') {
+                push(loc.x, loc.y, loc.region);
+            } else if (loc.region && api && typeof api.regionCenter === 'function') {
+                var center = api.regionCenter(loc.region);
+                if (center) push(center.x, center.y, loc.region);
+            }
+        }
+        return out;
+    }
+
+    // One rectangle cut into cells of about QUEST_PATROL_LANE x QUEST_PATROL_STEP tiles, visited
+    // through their centres lane by lane (a serpentine), so the hero passes near every tile.
+    function patrolLanes(rect) {
+        var w = rect.right - rect.left, h = rect.bottom - rect.top;
+        var cols = Math.max(1, Math.round(w / QUEST_PATROL_STEP));
+        var rows = Math.max(1, Math.round(h / QUEST_PATROL_LANE));
+        var out = [];
+        for (var r = 0; r < rows; r++) {
+            var y = Math.round(rect.top + h * (r + 0.5) / rows);
+            for (var c = 0; c < cols; c++) {
+                var col = r % 2 ? cols - 1 - c : c;
+                out.push({ x: Math.round(rect.left + w * (col + 0.5) / cols), y: y });
+            }
+        }
+        return out;
+    }
+
+    // Walking route over every rectangle of a region: the nearest rectangle first, each one swept
+    // from the corner nearest to where the hero is, then the one nearest to where that sweep ended.
+    function questPatrolPoints(bounds, start) {
+        var rects = [];
+        var list = Array.isArray(bounds) ? bounds : [];
+        for (var i = 0; i < list.length; i++) {
+            var b = list[i];
+            if (b && typeof b.left === 'number' && typeof b.right === 'number' &&
+                typeof b.top === 'number' && typeof b.bottom === 'number' && b.right >= b.left && b.bottom >= b.top) rects.push(b);
+        }
+        var out = [];
+        var at = start && typeof start.x === 'number' && typeof start.y === 'number' ? start : null;
+        var rectDistance = function (rect) {
+            if (!at) return 0;
+            var dx = Math.max(rect.left - at.x, 0, at.x - rect.right);
+            var dy = Math.max(rect.top - at.y, 0, at.y - rect.bottom);
+            return dx * dx + dy * dy;
+        };
+        while (rects.length) {
+            var best = 0;
+            for (var k = 1; k < rects.length; k++) if (rectDistance(rects[k]) < rectDistance(rects[best])) best = k;
+            var rect = rects.splice(best, 1)[0];
+            var points = patrolLanes(rect);
+            // Mirror the sweep so it starts at the corner nearest to the hero.
+            var route = points, routeDist = Infinity;
+            for (var flip = 0; flip < 4; flip++) {
+                var mirrored = points.map(function (p) {
+                    return { x: flip & 1 ? rect.left + rect.right - p.x : p.x, y: flip & 2 ? rect.top + rect.bottom - p.y : p.y };
+                });
+                var d = at ? tileDistance(at, mirrored[0]) : 0;
+                if (d < routeDist) { routeDist = d; route = mirrored; }
+            }
+            out = out.concat(route);
+            at = route[route.length - 1];
+        }
+        return out;
+    }
+
+    // Tracked quests name only the monster type: its codex entry lists the regions it spawns in
+    // ("Found in:"), as localized names the map bridge turns into region uuids.
+    function codexSeedNames(response) {
+        var list = response && response.result;
+        var entry = Array.isArray(list) ? list[0] : null;
+        var text = entry && typeof entry.seeds_on === 'string' ? entry.seeds_on : '';
+        var out = [];
+        var parts = text.split(',');
+        for (var i = 0; i < parts.length; i++) {
+            var name = parts[i].trim();
+            if (name) out.push(name);
+        }
+        return out;
+    }
+
+    // Region locations for a monster type, or null while the codex lookup is in flight.
+    function questCodexLocations(typeId, now) {
+        var cached = questCodexCache[typeId];
+        if (cached && cached.loading) {
+            if (now - cached.at < QUEST_REFRESH_TIMEOUT_MS) return null;
+            cached.loading = false;
+            cached.regions = [];
+            cached.at = now;
+        }
+        if (cached && now - cached.at < QUEST_CODEX_TTL_MS) {
+            var out = [];
+            for (var i = 0; i < cached.regions.length; i++) out.push({ region: cached.regions[i] });
+            return out;
+        }
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || !bridge.endpoints || !bridge.endpoints.codex || typeof bridge.get !== 'function') return [];
+        var entry = { loading: true, at: now, regions: [] };
+        questCodexCache[typeId] = entry;
+        var done = function (regions) {
+            if (questCodexCache[typeId] !== entry) return;
+            entry.loading = false;
+            entry.regions = regions;
+            entry.at = Date.now();
+        };
+        try {
+            bridge.get(bridge.endpoints.codex, { entry: typeId }).then(function (res) {
+                var api = window.gigaSceneApi;
+                var names = codexSeedNames(res);
+                var regions = api && typeof api.regionsNamed === 'function' ? api.regionsNamed(names) : [];
+                done(Array.isArray(regions) ? regions : []);
+            }, function () { done([]); });
+        } catch (e) {
+            done([]);
+            return [];
+        }
+        return null;
+    }
+
+    // A full pass over every location found nothing: rest this objective so the others get a turn.
+    function restQuestObjective(objective) {
+        questSkipTried.add(objective.key);
+        questSearch = null;
+        questData.needRefresh = true;
+    }
+
+    // Back to looking around where the hero is (after a fight, a refused or lost target): a fresh
+    // scan once the map has settled, then the patrol carries on from the point it was walking to.
+    // fought: the hero just came out of a battle, which is not a stalled walk.
+    function resumeQuestSearch(search, now, fought) {
+        search.mobId = null;
+        search.mobDest = null;
+        if (search.travel) {
+            // Still on the way (walking): carry on walking there.
+            search.phase = 'travel';
+            if (fought) restartQuestTravel(search.travel, now);
+            else search.travel.walkAt = 0;
+            return;
+        }
+        search.phase = 'waitScan';
+        search.teleportAt = now;
+        search.waypointAt = 0;
+        search.mobId = null;
+        search.mobDest = null;
+    }
+
+    function pickQuestTarget(api, search, objective) {
+        var allMobs = typeof api.mobs === 'function' ? api.mobs() : [];
+        var mobs = [];
+        for (var m = 0; m < allMobs.length; m++) {
+            var candidate = allMobs[m];
+            if (!candidate || questSkippedMobs.has(candidate.id)) continue;
+            if ((search.fails[candidate.id] || 0) >= 3) continue;
+            mobs.push(candidate);
+        }
+        if (Array.isArray(objective.typeIds)) {
+            // Item hunts: only the monsters that drop it, or ones another quest still needs.
+            var wanted = mobs.filter(function (m) { return objective.typeIds.indexOf(m.type_id) !== -1; });
+            return chooseQuestMob(wanted, null, api.origin()) || nearestNeededMob(mobs, questNeeded, api.origin());
+        }
+        return chooseQuestMob(mobs, objective.typeId, api.origin()) ||
+            nearestNeededMob(mobs, questNeeded, api.origin());
+    }
+
+    function startQuestEngage(api, search, id, now) {
+        search.phase = 'wait';
+        var pending = { id: id, at: now, runId: questRunId, cancelled: false };
+        questPendingEngage = pending;
+        api.engage(id, function () {
+            if (pending.cancelled || pending.runId !== questRunId) return;
+            questSkippedMobs.add(id);
+        }, function () {
+            if (pending.cancelled || pending.runId !== questRunId || questPendingEngage !== pending) return;
+            search.fails[id] = (search.fails[id] || 0) + 1;
+            if (search.fails[id] >= 3) questSkippedMobs.add(id);
+            questPendingEngage = null;
+            resumeQuestSearch(search, Date.now());
+        });
+    }
+
+    // Walk up to the target (the server only starts a fight right next to it), following it when
+    // the server has it somewhere else; a target that cannot be reached is left alone for a while.
+    function approachQuestMob(api, search, now) {
+        var id = search.mobId;
+        var all = typeof api.mobs === 'function' ? api.mobs() : [];
+        var mob = null;
+        for (var i = 0; i < all.length; i++) if (all[i] && all[i].id === id) { mob = all[i]; break; }
+        if (!mob || questSkippedMobs.has(id)) {
+            resumeQuestSearch(search, now);
+            return;
+        }
+        var me = api.origin();
+        if (me && tileDistance(me, mob) <= ARRIVE_RANGE) {
+            startQuestEngage(api, search, id, now);
+            return;
+        }
+        if (now - search.mobAt > QUEST_APPROACH_TIMEOUT_MS) {
+            questSkippedMobs.add(id);
+            resumeQuestSearch(search, now);
+            return;
+        }
+        if (!search.mobDest || Math.abs(search.mobDest.x - mob.x) + Math.abs(search.mobDest.y - mob.y) > 1) {
+            search.mobDest = { x: mob.x, y: mob.y };
+            if (api.walkTo({ x: mob.x, y: mob.y }) === false) {
+                questSkippedMobs.add(id);
+                resumeQuestSearch(search, now);
+            }
+        }
+    }
+
+    function startQuestApproach(api, search, mob, now) {
+        search.phase = 'approach';
+        search.mobId = mob.id;
+        search.mobAt = now;
+        search.mobDest = null;
+        approachQuestMob(api, search, now);
+    }
+
+    // One step of the walk through the region: rescan now and then, go for a target as soon as one
+    // shows up, otherwise head for the next patrol point (skipping ones the hero cannot get to).
+    function patrolQuestRegion(api, search, objective, now) {
+        if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+            search.scanAt = now;
+            api.scan();
+        }
+        var mob = pickQuestTarget(api, search, objective);
+        if (mob) {
+            startQuestApproach(api, search, mob, now);
+            return;
+        }
+        var next = function () { search.patrolIndex++; search.waypointAt = 0; };
+        for (var guard = 0; guard <= search.patrol.length; guard++) {
+            var point = search.patrol[search.patrolIndex];
+            if (!point) {
+                search.locationIndex++;
+                search.patrol = null;
+                search.phase = 'teleport';
+                return;
+            }
+            var me = api.origin();
+            if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return;
+            if (tileDistance(me, point) <= QUEST_POINT_ARRIVE) { next(); continue; }
+            if (!search.waypointAt) {
+                if (tileDistance(me, point) > QUEST_PATROL_JUMP) {
+                    if (questTeleports()) {
+                        if (api.teleportTo({ x: point.x, y: point.y }) === false) { next(); continue; }
+                        search.phase = 'waitScan';
+                        search.teleportAt = now;
+                    } else {
+                        search.travel = makeQuestTravel(point, QUEST_POINT_ARRIVE);
+                        search.phase = 'travel';
+                        questSearchTravel(api, search, null, now);
+                    }
+                    search.scanAt = now;
+                    return;
+                }
+                if (api.walkTo({ x: point.x, y: point.y }) === false) { next(); continue; }
+                search.waypointAt = now;
+                return;
+            }
+            if (now - search.waypointAt > QUEST_POINT_TIMEOUT_MS) { next(); continue; }
+            if (typeof api.moving === 'function' && !api.moving() && now - search.waypointAt > QUEST_STOPPED_MS) { next(); continue; }
+            return;
+        }
+    }
+
+    // Walking to a quest location or a far patrol point: rescan now and then and fight a needed mob
+    // met on the way; on arrival look around as after a teleport, a walk that stalls skips the place.
+    function questSearchTravel(api, search, objective, now) {
+        // Stalled (also after chasing mobs that could not be reached): this place is skipped below.
+        if (!search.travel.startedAt) { search.travel.startedAt = now; search.travel.progressAt = now; }
+        var stalled = now - search.travel.progressAt > QUEST_TRAVEL_STALL_MS;
+        if (objective && !stalled) {
+            if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+                search.scanAt = now;
+                api.scan();
+            }
+            var mob = pickQuestTarget(api, search, objective);
+            if (mob) {
+                startQuestApproach(api, search, mob, now);
+                return;
+            }
+        }
+        var result = questTravelStep(api, search.travel, now);
+        if (result === 'travelling') return;
+        search.travel = null;
+        if (result === 'arrived') {
+            search.phase = 'waitScan';
+            search.teleportAt = now;
+            search.waypointAt = 0;
+            if (typeof api.scan === 'function') api.scan();
+            search.scanAt = now;
+            return;
+        }
+        if (search.patrol) {
+            search.patrolIndex++;
+            search.waypointAt = 0;
+            search.phase = 'patrol';
+            return;
+        }
+        search.locationIndex++;
+        search.phase = 'teleport';
+    }
+
+    function performQuestKill(api, objective, now) {
+        if (!questSearch || questSearch.key !== objective.key) {
+            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0,
+                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0, travel: null };
+        }
+        var search = questSearch;
+        if (questPendingEngage) return;
+        if (search.phase === 'approach') {
+            approachQuestMob(api, search, now);
+            return;
+        }
+        if (search.phase === 'patrol') {
+            patrolQuestRegion(api, search, objective, now);
+            return;
+        }
+        if (search.phase === 'travel') {
+            questSearchTravel(api, search, objective, now);
+            return;
+        }
+        if (search.phase === 'waitScan') {
+            if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS) return;
+            var mob = pickQuestTarget(api, search, objective);
+            if (mob) {
+                startQuestApproach(api, search, mob, now);
+                return;
+            }
+            if (!search.patrol) {
+                var bounds = search.region && typeof api.regionBounds === 'function' ? api.regionBounds(search.region) : [];
+                search.patrol = questPatrolPoints(bounds, api.origin());
+                search.patrolIndex = 0;
+                search.waypointAt = 0;
+            }
+            if (search.patrol.length) {
+                search.phase = 'patrol';
+                patrolQuestRegion(api, search, objective, now);
+            } else {
+                search.phase = 'waitEmpty';
+            }
+            return;
+        }
+        if (search.phase === 'waitEmpty') {
+            if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS + QUEST_EMPTY_LOCATION_WAIT_MS) return;
+            search.locationIndex++;
+            search.patrol = null;
+            search.phase = 'teleport';
+            return;
+        }
+        // Reaching a quest location is a teleport; inside it the hero walks (patrolQuestRegion).
+        var locations = resolveQuestLocations(objective, api);
+        if (!locations.length) locations = [{ current: true }];
+        if (search.locationIndex >= locations.length) {
+            restQuestObjective(objective);
+            return;
+        }
+        var loc = locations[search.locationIndex];
+        search.region = loc.region || null;
+        search.patrol = null;
+        if (loc.current) {
+            var current = api.origin();
+            if (!current || typeof current.x !== 'number' || typeof current.y !== 'number') {
+                search.phase = 'waitEmpty';
+                search.teleportAt = now;
+                return;
+            }
+            if (questTeleports()) api.teleportTo(current);
+            else if (typeof api.scan === 'function') api.scan();
+        } else if (questTeleports()) {
+            if (api.teleportTo({ x: loc.x, y: loc.y }) === false) {
+                search.locationIndex++;
+                return;
+            }
+        } else {
+            search.travel = makeQuestTravel(loc, QUEST_TRAVEL_ARRIVE);
+            search.phase = 'travel';
+            search.scanAt = now;
+            questSearchTravel(api, search, objective, now);
+            return;
+        }
+        search.patrol = null;
+        search.phase = 'waitScan';
+        search.teleportAt = now;
+        search.scanAt = now;
+    }
+
+    function findConversationButton() {
+        var nodes = document.querySelectorAll('.conversation-window-button');
+        var usable = [];
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (!el) continue;
+            var cls = String(el.className || '');
+            if (cls.indexOf('conversation-window-button-disabled') !== -1) continue;
+            if (el.getClientRects && el.getClientRects().length === 0) continue;
+            usable.push(el);
+        }
+        if (!usable.length) return null;
+        for (var j = 0; j < usable.length; j++) {
+            var text = String(usable[j].textContent || '').trim().toLowerCase();
+            if (text === 'continue' || text === 'next') return usable[j];
+        }
+        return usable[usable.length - 1];
+    }
+
+    function advanceQuestConversation(now) {
+        if (now - lastConversationClickAt < QUEST_DIALOG_CLICK_MS) return false;
+        var button = findConversationButton();
+        if (!button) return false;
+        lastConversationClickAt = now;
+        button.click();
+        return true;
+    }
+
+    function abandonQuestTalkTarget() {
+        if (!questTalkTarget) return;
+        questSkipTried.add(questTalkTarget.key);
+        if (questTalkTarget.source === 'accept') questAcceptTried.add(questTalkTarget.key);
+        questTalkTarget = null;
+        questConversationStartedAt = 0;
+        questData.needRefresh = true;
+    }
+
+    function questHeroTier() {
+        var hero = window.currentUser || liveHero();
+        return hero && typeof hero.tier === 'number' ? hero.tier : 0;
+    }
+
+    // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
+    // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
+    function startNpcJob(bridge, npcUuid, now, inTown) {
+        questNpcTried.add('npc:' + npcUuid);
+        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
+        questNpcJob = job;
+        try {
+            bridge.get(bridge.endpoints.npc, { npc_uuid: npcUuid }).then(function (res) {
+                if (questNpcJob !== job || job.runId !== questRunId) return;
+                job.actions = npcQuestActions(res && res.result, questHeroTier());
+                job.at = Date.now();
+                if (!job.actions.length) questNpcJob = null;
+            }, function () {
+                if (questNpcJob !== job) return;
+                questNpcJob = null;
+                questData.needRefresh = true;
+            });
+        } catch (e) {
+            questNpcJob = null;
+        }
+        return job;
+    }
+
+    function advanceNpcJob(bridge, now) {
+        var job = questNpcJob;
+        if (!job) return;
+        if (!job.actions) {
+            if (now - job.at > QUEST_NPC_JOB_TIMEOUT_MS) questNpcJob = null;
+            return;
+        }
+        if (now - job.at < 600) return;
+        if (job.index >= job.actions.length) {
+            questNpcJob = null;
+            questData.needRefresh = true;
+            return;
+        }
+        var step = job.actions[job.index++];
+        job.at = now;
+        bridge.post(bridge.endpoints.npc, { npc_uuid: job.npc, action: step.action, quest_uuid: step.quest.uuid });
+    }
+
+    // On the world map (always while Auto Quests is on, whatever Accept New Quests says): walk (or
+    // teleport) up to the nearest NPC showing a quest mark within QUEST_NPC_RANGE tiles, send the
+    // position, then work through its quests. NPCs met on the way to a quest place count the same.
+    // Returns true while it owns this tick.
+    function performNpcPickup(api, bridge, now) {
+        if (questNpcJob) { advanceNpcJob(bridge, now); return true; }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
+        var npcs = typeof api.npcs === 'function' ? api.npcs() : [];
+        if (questNpcVisit) {
+            var target = null;
+            for (var v = 0; v < npcs.length; v++) if (npcs[v] && npcs[v].id === questNpcVisit.id) target = npcs[v];
+            if (!target || now - questNpcVisit.at > QUEST_NPC_VISIT_TIMEOUT_MS) { questNpcVisit = null; return false; }
+            if (tileDistance(me, target) <= ARRIVE_RANGE) {
+                var visit = questNpcVisit;
+                questNpcVisit = null;
+                var runId = questRunId;
+                var started = false;
+                var begin = function () {
+                    if (started || runId !== questRunId) return;
+                    started = true;
+                    startNpcJob(bridge, visit.uuid, Date.now());
+                };
+                if (typeof api.refresh === 'function') api.refresh(begin); else begin();
+                if (!started) questNpcJob = { npc: visit.uuid, actions: null, index: 0, at: now, runId: runId, waiting: true };
+                return true;
+            }
+            if (!questNpcVisit.dest || Math.abs(questNpcVisit.dest.x - target.x) + Math.abs(questNpcVisit.dest.y - target.y) > 1) {
+                questNpcVisit.dest = { x: target.x, y: target.y };
+                var moved = questTeleports() ? api.teleportTo({ x: target.x, y: target.y }) : api.walkTo({ x: target.x, y: target.y });
+                if (moved === false) { questNpcVisit = null; return false; }
+            }
+            return true;
+        }
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < npcs.length; i++) {
+            var npc = npcs[i];
+            if (!npc || !(npc.hasNew || npc.hasActive) || typeof npc.x !== 'number' || typeof npc.y !== 'number') continue;
+            if (questNpcTried.has('npc:' + npc.uuid)) continue;
+            var d = tileDistance(me, npc);
+            if (d <= QUEST_NPC_RANGE && d < bestD) { best = npc; bestD = d; }
+        }
+        if (!best) return false;
+        questNpcTried.add('npc:' + best.uuid);
+        questNpcVisit = { id: best.id, uuid: best.uuid, at: now, dest: null };
+        return performNpcPickup(api, bridge, now);
+    }
+
+    function performTownStep(bridge, now) {
+        var town = window.gigaTown;
+        var state = town && town.townState;
+        if (!state) return;
+        if (questTownLeaving === town) return;
+        // A world-map NPC job cannot go on in a town, and town NPCs need Accept New Quests.
+        if (questNpcJob && (!questNpcJob.town || !window.autoQuestAccept)) questNpcJob = null;
+        questNpcVisit = null;
+        var townUuid = town.town && town.town.uuid;
+        if (questTalkTarget && questTalkTarget.town !== townUuid) {
+            questTalkTarget = null;
+            questConversationStartedAt = 0;
+            town.leave();
+            questTownLeaving = town;
+            return;
+        }
+        var store = bridge.storyStore || {};
+        if (questTalkTarget && !questTalkTarget.opened) {
+            var giver = store.questgivers && store.questgivers[questTalkTarget.giver];
+            if (giver && typeof bridge.openQuestgiver === 'function') {
+                bridge.openQuestgiver(questTalkTarget.giver);
+                questTalkTarget.opened = true;
+                questConversationStartedAt = now;
+                return;
+            }
+            abandonQuestTalkTarget();
+        }
+        if (questTalkTarget && questTalkTarget.opened && !store.conversationOpen) {
+            abandonQuestTalkTarget();
+        }
+        if (window.autoQuestAccept) {
+            if (questNpcJob) {
+                advanceNpcJob(bridge, now);
+                if (questNpcJob) return;
+            }
+            var npcs = Array.isArray(state.npcs) ? state.npcs : [];
+            for (var i = 0; i < npcs.length; i++) {
+                var npc = npcs[i];
+                if (!npc || !npc.uuid || !(npc.has_new_quests || npc.has_active_quests)) continue;
+                if (questNpcTried.has('npc:' + npc.uuid)) continue;
+                startNpcJob(bridge, npc.uuid, now, true);
+                return;
+            }
+            if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {
+                var allGivers = store.questgivers || {};
+                var keys = Object.keys(allGivers);
+                for (var g = 0; g < keys.length; g++) {
+                    var item = allGivers[keys[g]];
+                    if (!item || !item.has_new_quests || item.questgiver_ref_id !== townUuid) continue;
+                    if (questAcceptTried.has('accept:' + item.uuid)) continue;
+                    bridge.openQuestgiver(item.uuid);
+                    questTalkTarget = { key: 'accept:' + item.uuid, town: townUuid, giver: item.uuid,
+                        source: 'accept', opened: true, enteredAt: now, runId: questRunId };
+                    questConversationStartedAt = now;
+                    return;
+                }
+            }
+        }
+        if (!questTalkTarget && !questNpcJob && !store.conversationOpen) {
+            if (performShopWork(bridge, townUuid, now)) return;
+            questShopWork = null;
+            if (questTownVisit && questTownVisit.town === townUuid) finishTownVisit();
+        }
+        if (!questTalkTarget && !questNpcJob) {
+            town.leave();
+            questTownLeaving = town;
+        }
+    }
+
+    /* ---- Auto Quests: quest items, shops and town tours ----------------- */
+    // Where items come from: the Monster/Boss codex lists each met monster's drops and "Found in"
+    // regions; shops are only known by opening them, so every town Auto Quests enters has its shop
+    // stock noted. Both are kept in localStorage.
+    var QUEST_DROPS_KEY = 'gigaQuestDrops';
+    var QUEST_SHOPS_KEY = 'gigaQuestShops';
+    var QUEST_DROPS_TTL_MS = 12 * 3600000;
+    var QUEST_DROPS_MAX_PAGES = 60;
+    var QUEST_SHOP_RESCAN_MS = 6 * 3600000;
+    var QUEST_SHOP_TYPES = [0, 10, 11, 40];
+    var QUEST_SHOP_PACE_MS = 700;
+    var QUEST_SHOP_REQUEST_TIMEOUT_MS = 15000;
+    var QUEST_BUY_RETRY_MS = 600000;
+    var QUEST_TOUR_REVISIT_MS = 30 * 60000;
+    var QUEST_BAZAAR_MAX_UNITS = 10;
+    var questDropBuild = null;
+    var questDropFailedAt = 0;
+    var QUEST_DROPS_RETRY_MS = 120000;
+    var questDropMissRun = -1;
+    var questShopWork = null;
+    var questTownVisit = null;
+    var questTourVisited = {};
+    var questBuyTried = makeSkipList(QUEST_BUY_RETRY_MS);
+    var QUEST_SESSION_TAG = Date.now() + ':' + Math.random();
+
+    function questRunTag() {
+        return QUEST_SESSION_TAG + ':' + questRunId;
+    }
+
+    function readStored(key) {
+        try {
+            var raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+
+    function writeStored(key, value) {
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
+    }
+
+    function shopKind(shop) {
+        if (!shop) return null;
+        var kind = shop.shop_type != null ? shop.shop_type : (typeof shop.type === 'number' ? shop.type : null);
+        if (kind === null || kind === '') return null;
+        kind = Number(kind);
+        return isNaN(kind) ? null : kind;
+    }
+
+    function shopPrice(entry) {
+        var price = Number(entry && (entry.price != null ? entry.price : entry.price_gold));
+        return price > 0 ? price : 0;
+    }
+
+    // Purchase requests as each shop's own Buy button sends them: Shop and Market take an
+    // item id and a quantity, Bazaar and Jeweller one item (by uuid) per request.
+    function shopBuyRequest(shopType, item, qty, shopUuid) {
+        var out = [];
+        if (!item || !(qty > 0)) return out;
+        if (shopType === 0 || shopType === 40) {
+            if (item.id != null) out.push({ item_id: item.id, action: 'buy', quantity: qty, uuid: shopUuid });
+        } else if (shopType === 10 || shopType === 11) {
+            if (item.uuid == null) return out;
+            for (var i = 0; i < Math.min(qty, QUEST_BAZAAR_MAX_UNITS); i++) out.push({ item_id: item.uuid, action: 'buy', uuid: shopUuid });
+        }
+        return out;
+    }
+
+    // Cheapest known shop selling the item (from the remembered catalog).
+    function findShopOffer(catalog, item) {
+        var shops = catalog && catalog.shops;
+        if (!shops) return null;
+        var best = null;
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var shop = shops[keys[i]];
+            if (!shop || QUEST_SHOP_TYPES.indexOf(shop.type) === -1 || !Array.isArray(shop.items)) continue;
+            for (var j = 0; j < shop.items.length; j++) {
+                var entry = shop.items[j];
+                if (!itemMatches(entry, item)) continue;
+                if (entry.quantity != null && !(Number(entry.quantity) > 0)) continue;
+                var price = shopPrice(entry);
+                if (!price) continue;
+                if (!best || price < best.price) best = { town: shop.town, shopUuid: keys[i], shopType: shop.type, item: entry, price: price };
+            }
+        }
+        return best;
+    }
+
+    function rememberShop(town, shop, kind, inventory) {
+        var catalog = readStored(QUEST_SHOPS_KEY) || {};
+        if (!catalog.shops) catalog.shops = {};
+        var items = [];
+        var list = Array.isArray(inventory) ? inventory : [];
+        for (var i = 0; i < list.length; i++) {
+            var e = list[i];
+            if (!e || !shopPrice(e)) continue;
+            items.push({ id: e.id, uuid: e.uuid, name: e.name, icon: e.icon, price: shopPrice(e), quantity: e.quantity });
+        }
+        catalog.shops[shop.uuid] = { town: town, name: shop.name, type: kind, at: Date.now(), items: items };
+        writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
+    function dropSources(index, item) {
+        var out = [];
+        var entries = index && index.entries;
+        if (!entries) return out;
+        var keys = Object.keys(entries);
+        for (var i = 0; i < keys.length; i++) {
+            var e = entries[keys[i]];
+            var drops = e && Array.isArray(e.drops) ? e.drops : [];
+            for (var j = 0; j < drops.length; j++) {
+                if (itemMatches(drops[j], item)) { out.push({ typeId: keys[i], seeds: e.seeds || '' }); break; }
+            }
+        }
+        return out;
+    }
+
+    // One codex page per call while the drop index is being built; returns the finished index or
+    // null while it is still being read.
+    function questDropIndex(bridge, now, wantFresh) {
+        var stored = readStored(QUEST_DROPS_KEY);
+        var fresh = stored && stored.entries && now - (stored.at || 0) < QUEST_DROPS_TTL_MS;
+        if (!questDropBuild && fresh && !(wantFresh && stored.runTag !== questRunTag())) return stored;
+        if (!bridge || !bridge.endpoints || !bridge.endpoints.codex) return stored || { entries: {} };
+        // The codex failed lately: use what is known (not marked as read this run) and try later.
+        if (!questDropBuild && questDropFailedAt && now - questDropFailedAt < QUEST_DROPS_RETRY_MS) return stored || { entries: {} };
+        if (!questDropBuild) questDropBuild = { category: 'monster', page: 1, entries: {}, pending: false, at: 0, runId: questRunId, runTag: questRunTag(), errors: 0, retryAt: 0 };
+        var build = questDropBuild;
+        if (build.pending) {
+            if (now - build.at > QUEST_SHOP_REQUEST_TIMEOUT_MS) build.pending = false; else return null;
+        }
+        if (now < build.retryAt) return null;
+        var finish = function () {
+            var index = { at: Date.now(), runTag: build.runTag, entries: build.entries };
+            writeStored(QUEST_DROPS_KEY, index);
+            if (questDropBuild === build) questDropBuild = null;
+        };
+        // Answers are matched to the page they were for: a late answer after a timeout is dropped.
+        var asked = build.seq = (build.seq || 0) + 1;
+        build.pending = true;
+        build.at = now;
+        try {
+            bridge.get(bridge.endpoints.codex, { category: build.category, page: build.page, q: '', t: 'all' }).then(function (res) {
+                if (questDropBuild !== build || build.runId !== questRunId || asked !== build.seq) return;
+                build.pending = false;
+                build.errors = 0;
+                var topics = res && Array.isArray(res.result) ? res.result : [];
+                for (var i = 0; i < topics.length; i++) {
+                    var topic = topics[i];
+                    if (!topic || !topic.uuid || !Array.isArray(topic.drops) || !topic.drops.length) continue;
+                    build.entries[topic.uuid] = { name: topic.name, seeds: topic.seeds_on || '',
+                        drops: topic.drops.map(function (d) { return { name: d && d.name, sprite: d && d.sprite }; }) };
+                }
+                if (res && res.has_next && build.page < QUEST_DROPS_MAX_PAGES) { build.page++; return; }
+                if (build.category === 'monster') { build.category = 'boss'; build.page = 1; return; }
+                finish();
+            }, function () {
+                if (questDropBuild !== build || asked !== build.seq) return;
+                build.pending = false;
+                build.errors++;
+                if (build.errors < 3) {
+                    build.retryAt = Date.now() + 5000 * build.errors;
+                    return;
+                }
+                // Give up for now without saving a partial list as if it were complete.
+                questDropBuild = null;
+                questDropFailedAt = Date.now();
+            });
+        } catch (e) {
+            questDropBuild = null;
+            questDropFailedAt = now;
+        }
+        return null;
+    }
+
+    function questGold() {
+        var hero = window.currentUser;
+        if (hero && typeof hero.gold === 'number') return hero.gold;
+        return potionGold();
+    }
+
+    function startTownVisit(town, reason, extra) {
+        questTownVisit = { key: reason + ':' + town, town: town, reason: reason, entered: false, enteredAt: 0, runId: questRunId };
+        if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) questTownVisit[k] = extra[k];
+        return questTownVisit;
+    }
+
+    function finishTownVisit() {
+        if (questTownVisit && questTownVisit.reason === 'tour') questTourVisited[questTownVisit.town] = Date.now();
+        // A buy visit is tried once per QUEST_BUY_RETRY_MS whatever happened (bought, refused, shop
+        // unreadable or gone), so an offer that cannot be bought never sends the hero back at once.
+        if (questTownVisit && questTownVisit.reason === 'buy' && questTownVisit.objectiveKey) questBuyTried.add(questTownVisit.objectiveKey);
+        questTownVisit = null;
+    }
+
+    function forgetShop(shopUuid) {
+        var catalog = readStored(QUEST_SHOPS_KEY);
+        if (!catalog || !catalog.shops || !catalog.shops[shopUuid]) return;
+        delete catalog.shops[shopUuid];
+        writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // On the world map: get into the visit's town (teleport or walk), then the town step takes over.
+    function performTownVisit(api, now) {
+        var visit = questTownVisit;
+        if (visit.entered) {
+            if (now - visit.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) finishTownVisit();
+            return;
+        }
+        var result = questTownStep(api, visit.town, visit.key, now);
+        if (result === 'travelling') return;
+        if (result === 'entered') {
+            visit.entered = true;
+            visit.enteredAt = now;
+            return;
+        }
+        if (visit.reason === 'buy' && visit.objectiveKey) questBuyTried.add(visit.objectiveKey);
+        finishTownVisit();
+    }
+
+    // Idle: the nearest town the hero may enter that was not toured lately.
+    function startTownTour(api, now) {
+        if (!window.autoQuestTour || !(window.autoQuestAccept || window.autoQuestBuy)) return false;
+        if (typeof api.towns !== 'function') return false;
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
+        var tier = questHeroTier();
+        var towns = api.towns() || [];
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < towns.length; i++) {
+            var town = towns[i];
+            if (!town || !town.uuid || typeof town.x !== 'number' || typeof town.y !== 'number') continue;
+            if (typeof town.tier === 'number' && town.tier > tier) continue;
+            if (questTourVisited[town.uuid] && now - questTourVisited[town.uuid] < QUEST_TOUR_REVISIT_MS) continue;
+            var d = tileDistance(me, town);
+            if (d < bestD) { best = town; bestD = d; }
+        }
+        if (!best) return false;
+        startTownVisit(best.uuid, 'tour');
+        performTownVisit(api, now);
+        return true;
+    }
+
+    // In a town: note what its shops sell (stale entries only) and, on a buy visit, buy the item.
+    // Returns true while there is shop work left.
+    function performShopWork(bridge, townUuid, now) {
+        if (!window.autoQuestBuy) return false;
+        var townApi = window.gigaTownApi;
+        if (!townApi || typeof townApi.shops !== 'function' || !bridge.endpoints || !bridge.endpoints.shopkeeper) return false;
+        var visit = questTownVisit && questTownVisit.town === townUuid ? questTownVisit : null;
+        var work = questShopWork;
+        if (!work || work.town !== townUuid || work.runId !== questRunId) {
+            var catalog = readStored(QUEST_SHOPS_KEY) || {};
+            var known = catalog.shops || {};
+            var queue = [];
+            var shops = townApi.shops() || [];
+            var present = {};
+            for (var s = 0; s < shops.length; s++) if (shops[s] && shops[s].uuid) present[shops[s].uuid] = true;
+            // Shops of this town the catalog remembers but the town no longer has.
+            var knownKeys = typeof townApi.loaded === 'function' && townApi.loaded() ? Object.keys(known) : [];
+            for (var k = 0; k < knownKeys.length; k++) {
+                if (known[knownKeys[k]] && known[knownKeys[k]].town === townUuid && !present[knownKeys[k]]) forgetShop(knownKeys[k]);
+            }
+            for (var i = 0; i < shops.length; i++) {
+                var shop = shops[i];
+                var kind = shopKind(shop);
+                if (!shop || !shop.uuid || QUEST_SHOP_TYPES.indexOf(kind) === -1) continue;
+                var isOffer = visit && visit.reason === 'buy' && visit.offer && visit.offer.shopUuid === shop.uuid;
+                if (!isOffer && known[shop.uuid] && now - (known[shop.uuid].at || 0) < QUEST_SHOP_RESCAN_MS) continue;
+                queue.push({ uuid: shop.uuid, name: shop.name, kind: kind, offer: !!isOffer });
+            }
+            work = questShopWork = { town: townUuid, queue: queue, buys: [], pending: false, at: 0, runId: questRunId };
+        }
+        if (work.pending) {
+            if (now - work.at < QUEST_SHOP_REQUEST_TIMEOUT_MS) return true;
+            work.pending = false;
+            work.buys = [];
+        }
+        if (now - work.at < QUEST_SHOP_PACE_MS) return true;
+        if (work.buys.length) {
+            var params = work.buys.shift();
+            work.pending = true;
+            work.at = now;
+            var objectiveKey = work.objectiveKey;
+            bridge.post(bridge.endpoints.shopkeeper, params).then(function (res) {
+                if (questShopWork !== work || work.runId !== questRunId) return;
+                work.pending = false;
+                if (!res || !res.success) work.buys = [];
+                if (!work.buys.length) {
+                    if (objectiveKey) questBuyTried.add(objectiveKey);
+                    questData.needRefresh = true;
+                }
+            }, function () {
+                if (questShopWork !== work) return;
+                work.pending = false;
+                work.buys = [];
+                if (objectiveKey) questBuyTried.add(objectiveKey);
+            });
+            return true;
+        }
+        if (work.queue.length) {
+            var next = work.queue.shift();
+            work.pending = true;
+            work.at = now;
+            bridge.get(bridge.endpoints.shopkeeper, { uuid: next.uuid }).then(function (res) {
+                if (questShopWork !== work || work.runId !== questRunId) return;
+                work.pending = false;
+                var inventory = res && res.result && Array.isArray(res.result.inventory) ? res.result.inventory : null;
+                if (!inventory) return;
+                rememberShop(townUuid, next, next.kind, inventory);
+                var buyVisit = questTownVisit;
+                if (!next.offer || !buyVisit || buyVisit.reason !== 'buy' || !buyVisit.item) return;
+                var entry = null;
+                for (var i = 0; i < inventory.length; i++) if (itemMatches(inventory[i], buyVisit.item)) { entry = inventory[i]; break; }
+                var price = shopPrice(entry);
+                if (!entry || !price) { questBuyTried.add(buyVisit.objectiveKey); return; }
+                var stock = entry.quantity != null ? Number(entry.quantity) : buyVisit.item.remaining;
+                var qty = Math.min(buyVisit.item.remaining, stock, Math.floor(questGold() / price));
+                work.buys = shopBuyRequest(next.kind, entry, qty, next.uuid);
+                work.objectiveKey = buyVisit.objectiveKey;
+                if (!work.buys.length) questBuyTried.add(buyVisit.objectiveKey);
+            }, function () {
+                if (questShopWork !== work) return;
+                work.pending = false;
+            });
+            return true;
+        }
+        return false;
+    }
+
+    // An item objective: buy it where a known shop sells it, else hunt the monsters that drop it.
+    function performQuestItem(api, bridge, objective, now) {
+        if (window.autoQuestBuy && !questBuyTried.has(objective.key)) {
+            var offer = findShopOffer(readStored(QUEST_SHOPS_KEY), objective);
+            if (offer && questGold() >= offer.price && offer.town) {
+                startTownVisit(offer.town, 'buy', { offer: offer, item: objective, objectiveKey: objective.key });
+                performTownVisit(api, now);
+                return;
+            }
+        }
+        var index = questDropIndex(bridge, now, questDropMissRun === questRunId);
+        if (!index) return;
+        var sources = dropSources(index, objective);
+        if (!sources.length) {
+            if (questDropMissRun !== questRunId && index.runTag !== questRunTag()) {
+                // Met new monsters since the index was read? Read the codex again once per run.
+                questDropMissRun = questRunId;
+                return;
+            }
+            restQuestObjective(objective);
+            return;
+        }
+        var typeIds = [], names = [];
+        for (var i = 0; i < sources.length; i++) {
+            typeIds.push(sources[i].typeId);
+            var parts = String(sources[i].seeds || '').split(',');
+            for (var p = 0; p < parts.length; p++) if (parts[p].trim()) names.push(parts[p].trim());
+        }
+        var regions = typeof api.regionsNamed === 'function' ? api.regionsNamed(names) : [];
+        var locations = [];
+        for (var r = 0; r < (regions || []).length; r++) locations.push({ region: regions[r] });
+        performQuestKill(api, { kind: 'kill', source: 'item', key: objective.key, typeId: null, typeIds: typeIds,
+            locations: locations, label: objective.label }, now);
+    }
+
+    function performAutoQuest() {
+        if (!window.autoQuest) return;
+        if (window.inBattle) {
+            questWasInBattle = true;
+            if (!window.activateAutoBattle) doBattleTurn();
+            return;
+        }
+        if (questWasInBattle) {
+            questWasInBattle = false;
+            if (questPendingEngage) questPendingEngage.cancelled = true;
+            questPendingEngage = null;
+            // Keep the search: the patrol (or the walk) goes on from where the fight caught the hero.
+            if (questSearch) resumeQuestSearch(questSearch, Date.now(), true);
+            if (questTownTravel) restartQuestTravel(questTownTravel.travel, Date.now());
+            questData.needRefresh = true;
+            return;
+        }
+        var now = Date.now();
+        // A potion refill trip owns the map (it travels to Origin Town and back).
+        if (window.gigaRefillActive) { holdQuestTravel(now); return; }
+        if (questPendingEngage) {
+            if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
+            questPendingEngage.cancelled = true;
+            if (questSearch && questPendingEngage.id) {
+                questSearch.fails[questPendingEngage.id] = (questSearch.fails[questPendingEngage.id] || 0) + 1;
+                resumeQuestSearch(questSearch, now);
+            }
+            questPendingEngage = null;
+        }
+        var bridge = window.gigaQuestBridge;
+        if (!bridge) return;
+        var store = bridge.storyStore || {};
+        if (store.conversationOpen) {
+            holdQuestTravel(now);
+            if (questTalkTarget && questConversationStartedAt && now - questConversationStartedAt > QUEST_CONVERSATION_TIMEOUT_MS) {
+                store.conversationOpen = false;
+                store.focusedQuestgiver = null;
+                abandonQuestTalkTarget();
+                return;
+            }
+            advanceQuestConversation(now);
+            return;
+        }
+        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) {
+            holdQuestTravel(now);
+            if (!questLowNotified) {
+                questLowNotified = true;
+                notify('Auto Quests is waiting for HP/mana above the Auto Battle minimum');
+            }
+            return;
+        }
+        questLowNotified = false;
+        if (!questData.hasLoaded || questData.needRefresh || now - questData.refreshedAt >= QUEST_REFRESH_MS) {
+            if (!questData.loading) refreshQuestData();
+            if (!questData.hasLoaded || questData.loading || questData.needRefresh) return;
+        }
+        if (window.gigaTown) {
+            performTownStep(bridge, now);
+            return;
+        }
+        questTownLeaving = null;
+        if (questTalkTarget && now - questTalkTarget.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) abandonQuestTalkTarget();
+        var api = window.gigaSceneApi;
+        if (!api) return;
+        if (performNpcPickup(api, bridge, now)) { holdQuestTravel(now); return; }
+        if (questTownVisit) {
+            performTownVisit(api, now);
+            return;
+        }
+        var choice = {
+            metaHints: store.metaHints,
+            trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest),
+            mapData: questData.mapData,
+            questgivers: store.questgivers,
+            autoQuestAccept: window.autoQuestAccept,
+            skipTried: questSkipTried,
+            completeTried: questCompleteTried,
+            acceptTried: function (key) { return questAcceptTried.has(key); }
+        };
+        questNeeded = questNeededTypes(choice);
+        var objective = chooseQuestObjective(choice);
+        if (!objective) {
+            if (startTownTour(api, now)) return;
+            if (!questIdleNotified) {
+                questIdleNotified = true;
+                choice.skipTried = null;
+                notify(chooseQuestObjective(choice) ? 'No quest targets found nearby; retrying in a minute'
+                    : 'No automatic quest objectives left');
+            }
+            return;
+        }
+        questIdleNotified = false;
+        if (objective.kind === 'complete') {
+            lastQuestActionAt = now;
+            questCompleteTried.add(objective.key);
+            var request = bridge.post(bridge.endpoints.tracker, { action: 'complete', uuid: objective.questUuid, type_id: objective.typeId });
+            if (request && typeof request.then === 'function') {
+                request.then(function () { questData.needRefresh = true; }, function () { questData.needRefresh = true; });
+            } else {
+                questData.needRefresh = true;
+            }
+            return;
+        }
+        if (objective.kind === 'talk') {
+            if (questTalkTarget && questTalkTarget.key === objective.key) return;
+            if (now - lastQuestActionAt < QUEST_ACTION_PACE_MS) return;
+            var entering = questTownStep(api, objective.town, objective.key, now);
+            if (entering === 'travelling') return;
+            lastQuestActionAt = now;
+            if (entering !== 'entered') {
+                questSkipTried.add(objective.key);
+                return;
+            }
+            questTalkTarget = { key: objective.key, town: objective.town, giver: objective.giver,
+                source: objective.source, opened: false, enteredAt: now, runId: questRunId };
+            return;
+        }
+        if (objective.kind === 'item') {
+            performQuestItem(api, bridge, objective, now);
+            return;
+        }
+        if (objective.kind === 'kill') {
+            if (objective.typeId && (objective.source === 'tracked' || !objective.locations || !objective.locations.length)) {
+                var codexLocations = questCodexLocations(objective.typeId, now);
+                if (codexLocations === null) return;
+                objective.codexLocations = codexLocations;
+            }
+            performQuestKill(api, objective, now);
+        }
+    }
+
+    /* ---- Auto Walk ------------------------------------------------------ */
+    function ensureStartPosition() {
+        if (window.startPosition != null) return true;
+        var u = window.currentUser;
+        if (u && u.location) {
+            window.startPosition = [u.location.longitude, u.location.latitude];
+            return true;
+        }
+        return false;
+    }
+
+    function performWalk() {
+        if (!window.autoWalk || window.gigaRefillActive || window.autoQuest) return;
+        if (!ensureStartPosition()) return;
+        var scene = findGameScene();
+        if (!scene || typeof scene.setDestination !== 'function') return;
+        var bar = getRightBar();
+        window.allowWalk = !bar || bar.children.length === 0;
+        var now = Date.now();
+        if (window.autoWalk == 3) {
+            if ((window.refreshLastWalk && now > window.lastWalk + window.walkDelay / 2 && window.walkFrequency < 1) ||
+                (window.walkFrequency > 1 && window.allowWalk)) {
+                window.lastWalk = now;
+                window.refreshLastWalk = false;
+                scene.setDestination({ x: window.startPosition[0], y: window.startPosition[1] });
+            }
+        } else if (!window.inBattle && now > window.lastWalk + window.walkDelay) {
+            if (window.walkFrequency < 1 || (window.walkFrequency > 1 && window.allowWalk)) {
+                window.lastWalk = now;
+                var range = window.autoWalk == 1 ? 5 : 8;
+                var walkTo = {
+                    x: window.startPosition[0] + randomIntFromInterval(-range, range),
+                    y: window.startPosition[1] + randomIntFromInterval(-range, range)
+                };
+                scene.setDestination(walkTo);
+            }
+        }
+    }
+
+    function autoWalkTick() {
+        if (!window.autoWalk) { walkTimer = null; return; }
+        try { performWalk(); } catch (e) { console.warn('[GigaQuickHacks] autoWalk error:', e); }
+        walkTimer = setTimeout(autoWalkTick, 250);
+    }
+
+    function syncAutoWalk() {
+        if (window.autoWalk && !walkTimer) autoWalkTick();
+        if (!window.autoWalk && walkTimer) { clearTimeout(walkTimer); walkTimer = null; }
+    }
+
+    /* ---- Auto Battle ---------------------------------------------------- */
+    // Leave the battle the way the Flee button does; Exit if the battle component is gone.
+    var BATTLE_STALL_MS = 10000;
+    var lastBattleProgress = 0;
+    var battleStallSince = 0;
+
+    function leaveBattle() {
+        var battle = window.gigaBattle;
+        if (battle && typeof battle.queueFlee === 'function') {
+            try { battle.queueFlee(); return; } catch (e) { console.warn('[GigaQuickHacks] flee failed:', e); }
+        }
+        if (battle && typeof battle.closeBattle === 'function') {
+            try { battle.closeBattle(); return; } catch (e) { console.warn('[GigaQuickHacks] exit failed:', e); }
+        }
+        window.forceExitBattle = true;
+    }
+
+    // A mob that refuses ENGAGE_MAX_FAILS fights in a row, or cannot be reached, is skipped
+    // for a while.
+    var ENGAGE_MAX_FAILS = 3;
+    var battleWalker = makeWalker();
+    var skippedMobList = makeSkipList(120000);
+    var engageFails = {};
+    var walkTarget = null; // mob Auto Battle is walking to (kept while it stays in the bar)
+    var questDoneNotified = false;
+
+    function isMobSkipped(id) {
+        return skippedMobList.has(id);
+    }
+
+    function skipMob(id) {
+        skippedMobList.add(id);
+        delete engageFails[id];
+        if (walkTarget === id) walkTarget = null;
+    }
+
+    // Quest Kills Only: which mob ids may be picked, or null when the filter is off.
+    function questFilter(api) {
+        if (!window.autoBattleQuestOnly || !api || typeof api.questNeeds !== 'function') return null;
+        return function (id) { return !!api.questNeeds(id); };
+    }
+
+    function noteQuestMobs(found) {
+        if (!window.autoBattleQuestOnly) { questDoneNotified = false; return; }
+        if (found) { questDoneNotified = false; return; }
+        if (questDoneNotified) return;
+        questDoneNotified = true;
+        if (window.onlyBosses == 1) notify('No quest bosses nearby. Check Filters > Bosses.');
+        else notify('No quest mobs nearby');
+    }
+
+    function doStartBattle() {
+        if (window.inBattle || window.gigaRefillActive) return;
+        var api = window.gigaSceneApi;
+        if (!api) return; // only on the world map
+        var now = Date.now();
+        if (now < battleReadyAt) return;
+        if (window.autoFisher) return; // Auto Fisher owns the map while it is on
+        if (window.autoQuest) return; // Auto Quests owns the map while it is on
+        if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
+        if (window.gigaPlayer && window.gigaPlayer.loading) return;
+        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
+        var target = pickMobElement(questFilter(api));
+        noteQuestMobs(!!target);
+        if (!target) { walkTarget = null; return; }
+        var id = target.getAttribute('id');
+        var mob = api.mob(id);
+        if (!api.origin() || !mob) { skipMob(id); return; }
+        walkTarget = id;
+        var state = walkTowards(battleWalker, api, id, mob, now);
+        if (state === 'timeout') { skipMob(id); return; }
+        if (state === 'walking') { battleReadyAt = now + 1000; return; }
+        walkTarget = null;
+        battleReadyAt = now + 5000;
+        api.engage(id, function () {
+            // Fought (won or fled): the server refuses it again until it respawns, and the map
+            // only drops it a little later, so do not pick it again.
+            skipMob(id);
+        }, function () {
+            engageFails[id] = (engageFails[id] || 0) + 1;
+            if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);
+            battleReadyAt = Date.now() + 1500;
+        });
+    }
+
+    // The battle inventory uses localized names. Only match the game's standard potion icons.
+    function choosePotion(items, kind, missing) {
+        var enough = null, largest = null;
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var icon = /(?:^|\/)(?:small|large|greater|super|x)_(health|mana)_potion\.png(?:[?#].*)?$/i.exec(item.icon);
+            if (!icon || icon[1].toLowerCase() !== kind || !item.id || !(item.count > 0)) continue;
+            var power = Number(item.power);
+            if (!Number.isFinite(power) || power <= 0) continue;
+            if (power >= missing && (!enough || power < enough.power)) enough = item;
+            if (!largest || power > largest.power) largest = item;
+        }
+        return enough || largest;
+    }
+
+    var lastPotionBattle = null, lastPotionState = null;
+
+    function tryBattlePotion(view) {
+        var battle = view.battle;
+        if (!battle || !view.user || battle.turn !== view.user.uuid || !battle.itemsEnabled ||
+            !view.target || !view.hasUseables || typeof view.queueItem !== 'function') return false;
+        // Actors are replaced after each result. Read the current hero, never the map copy.
+        var actor = view.actor;
+        if (!actor || !(actor.hp > 0)) return false;
+        var hpLow = actor.hp * 100 < actor.total_hp * window.autoBattleMinHpPercent;
+        var manaLow = actor.has_mana && actor.mana * 100 < actor.total_mana * window.autoBattleMinManaPercent;
+        if (!hpLow && !manaLow) return false;
+        var items = view.availableItems;
+        var potion = hpLow && choosePotion(items, 'health', actor.total_hp - actor.hp);
+        if (!potion && manaLow) potion = choosePotion(items, 'mana', actor.total_mana - actor.mana);
+        if (!potion) return false;
+        view.queueItem(potion);
+        lastPotionBattle = battle.uuid;
+        lastPotionState = battle.stateId;
+        return true;
+    }
+
+    function doBattleTurn() {
+        if (window.forceExitBattle) return;
+        if (isBattleBusy()) return;
+        var view = window.gigaBattle;
+        if (view && (view.replay || view.finished || view.loading || view.draining ||
+            view.callbackLoading || view.reconnectLoading || !view.ourTurn)) return;
+        // The game updates battleInstanceTimestamp on every turn result. A turn that stays
+        // open while we keep clicking means the clicks do not reach the server.
+        if (window.battleInstanceTimestamp !== lastBattleProgress) {
+            lastBattleProgress = window.battleInstanceTimestamp;
+            battleStallSince = 0;
+        }
+        if (!battleStallSince) {
+            battleStallSince = Date.now();
+        } else if (Date.now() - battleStallSince > BATTLE_STALL_MS) {
+            battleStallSince = 0;
+            leaveBattle();
+            return;
+        }
+        // A potion is the entire turn, including ticks while waiting for the next state.
+        if (view && view.battle && view.battle.stateId != null &&
+            lastPotionBattle === view.battle.uuid && lastPotionState === view.battle.stateId) return;
+        if (window.inBattlePotions && view && tryBattlePotion(view)) return;
+        var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
+        if (!action) {
+            if (window.battleAttack) {
+                action = getAttackButton();
+            } else {
+                action = getSlotOneButton();
+                if (isDisabledButton(action)) {
+                    // Slot 1 is a spell without mana left.
+                    if (window.runOutOfMana) { leaveBattle(); return; }
+                    action = getAttackButton();
+                }
+            }
+        }
+        if (isUsableElement(action) && !isDisabledButton(action)) action.click();
+    }
+
+    function autoBattleTick() {
+        if (!window.activateAutoBattle) { battleTimer = null; return; }
+        try {
+            if (!window.inBattle) doStartBattle();
+            else {
+                // The 5s deadline is a watchdog for an unanswered engage request, not a
+                // cooldown between fights. Once combat opens, do not make a short fight
+                // wait out the remainder before walking to or engaging the next mob.
+                battleReadyAt = 0;
+                doBattleTurn();
+            }
+        } catch (e) {
+            console.warn('[GigaQuickHacks] autoBattle error:', e);
+        }
+        if (window.activateAutoBattle) battleTimer = setTimeout(autoBattleTick, randomIntFromInterval(500, 800));
+        else battleTimer = null;
+    }
+
+    function syncAutoBattle() {
+        if (window.activateAutoBattle && !battleTimer) autoBattleTick();
+        if (!window.activateAutoBattle && battleTimer) { clearTimeout(battleTimer); battleTimer = null; }
+    }
+
+    function setAutoBattle(active) {
+        window.activateAutoBattle = !!active;
+        window.autoBattle = !!active;
+        syncAutoBattle();
+    }
+
+    function syncAllLoops() {
+        syncAutoGather();
+        syncAutoFisher();
+        syncAutoQuests();
+        syncAutoRefill();
+        syncAutoArena();
+        syncAutoContinue();
+        syncAutoHeal();
+        syncAutoWalk();
+        syncAutoBattle();
+    }
+
+    function saveSettings() {
+        try { window.saveProfile(); } catch (e) { console.warn('[GigaQuickHacks] saveProfile failed:', e); }
+    }
+
+    /* ======================================================================
+     * 3. Styles
+     * ==================================================================== */
+    function injectStyles() {
+        if (document.getElementById('giga-quickhacks-style')) return;
+        var style = document.createElement('style');
+        style.id = 'giga-quickhacks-style';
+        style.textContent =
+            '.giga-qh-outer{position:fixed;inset:0;z-index:99999;overflow:hidden;' +
+            'background:rgba(8,7,12,.88);display:flex;align-items:center;justify-content:center;' +
+            'padding:1rem;font-family:Merriweather,Inter,Arial,Helvetica,sans-serif;}' +
+            '.giga-qh-inner{width:min(660px,96vw);max-height:88vh;display:flex;flex-direction:column;' +
+            'background:linear-gradient(160deg,#20203a,#121122);border:2px solid rgba(255,196,97,.6);' +
+            'border-radius:10px;box-shadow:0 10px 34px #000c;color:#f1e6d8;overflow:hidden;}' +
+            '.giga-qh-heading{display:flex;align-items:center;justify-content:space-between;padding:1rem 1.2rem;' +
+            'border-bottom:1px solid rgba(255,196,97,.35);background:#1a1a2e;flex:0 0 auto;gap:.75rem;}' +
+            '.giga-qh-heading h2{margin:0;color:#f6c453;letter-spacing:.05em;text-transform:uppercase;font-size:1.05rem;}' +
+            '.giga-qh-close{cursor:pointer;color:#f6c453;border:1px solid #f6c453;border-radius:50%;width:2rem;height:2rem;' +
+            'display:flex;align-items:center;justify-content:center;font-size:1.05rem;line-height:1;background:transparent;' +
+            'transition:background .15s,color .15s;flex:0 0 auto;}' +
+            '.giga-qh-close:hover{background:#f6c453;color:#1a1a2e;}' +
+            '.giga-qh-tabs{display:flex;border-bottom:1px solid rgba(255,196,97,.25);background:#161628;flex:0 0 auto;}' +
+            '.giga-qh-tab{flex:1;background:transparent;border:none;border-bottom:2px solid transparent;color:#9e9488;' +
+            'padding:.7rem .15rem;font-size:.66rem;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;' +
+            'min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
+            '.giga-qh-tab.active{color:#f6c453;border-bottom-color:#f6c453;background:rgba(246,196,83,.08);}' +
+            '.giga-qh-body{padding:1rem 1.2rem 1.4rem;overflow-y:auto;flex:1 1 auto;}' +
+            '.giga-qh-section-title{color:#f6c453;text-transform:uppercase;font-size:.8rem;letter-spacing:.08em;' +
+            'margin:1.15rem 0 .55rem;border-bottom:1px solid rgba(255,196,97,.25);padding-bottom:.3rem;}' +
+            '.giga-qh-section-title:first-child{margin-top:0;}' +
+            '.giga-qh-city-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:.5rem;}' +
+            '.giga-qh-city{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:.3rem;' +
+            'padding:.5rem .3rem;border:1px solid rgba(255,196,97,.3);border-radius:6px;background:rgba(255,255,255,.03);' +
+            'cursor:pointer;color:#e8ddcf;text-align:center;font-size:.72rem;transition:background .15s,border-color .15s;}' +
+            '.giga-qh-city:hover{background:rgba(246,196,83,.15);border-color:#f6c453;}' +
+            '.giga-qh-city img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated;' +
+            'border-radius:4px;background:rgba(0,0,0,.35);}' +
+            '.giga-qh-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;' +
+            'padding:.6rem .15rem;border-bottom:1px solid rgba(255,255,255,.07);}' +
+            '.giga-qh-row:last-child{border-bottom:none;}' +
+            '.giga-qh-label{display:flex;flex-direction:column;min-width:0;}' +
+            '.giga-qh-label strong{color:#f1e6d8;font-size:.84rem;font-weight:600;}' +
+            '.giga-qh-label span{color:#a99d8c;font-size:.7rem;line-height:1.3;}' +
+            '.giga-qh-switch{position:relative;display:inline-block;width:44px;height:24px;flex:0 0 auto;}' +
+            '.giga-qh-switch input{opacity:0;width:0;height:0;}' +
+            '.giga-qh-slider{position:absolute;inset:0;cursor:pointer;background:#45405a;border-radius:24px;' +
+            'transition:background .15s;border:1px solid rgba(255,196,97,.3);}' +
+            '.giga-qh-slider:before{content:"";position:absolute;height:16px;width:16px;left:3px;top:3px;' +
+            'background:#cabfb6;border-radius:50%;transition:transform .15s,background .15s;}' +
+            '.giga-qh-switch input:checked + .giga-qh-slider{background:#8a5a1f;}' +
+            '.giga-qh-switch input:checked + .giga-qh-slider:before{transform:translateX(20px);background:#f6c453;}' +
+            '.giga-qh-seg{display:flex;border:1px solid rgba(255,196,97,.4);border-radius:6px;overflow:hidden;flex:0 0 auto;}' +
+            '.giga-qh-seg button{padding:.42rem .65rem;background:transparent;color:#cabfb6;border:none;' +
+            'cursor:pointer;font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;}' +
+            '.giga-qh-seg button.active{background:#f6c453;color:#1a1a2e;font-weight:bold;}' +
+            '.giga-qh-cycle{border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
+            'color:#f6c453;padding:.42rem .65rem;font-size:.72rem;cursor:pointer;text-align:center;' +
+            'min-width:5.2rem;max-width:11rem;}' +
+            '.giga-qh-cycle:active{transform:translateY(1px);}' +
+            '.giga-qh-stepper{display:flex;align-items:center;gap:.35rem;flex:0 0 auto;}' +
+            '.giga-qh-step-btn{width:28px;height:28px;border:1px solid rgba(255,196,97,.5);border-radius:50%;' +
+            'background:rgba(246,196,83,.1);color:#f6c453;font-size:1rem;line-height:1;cursor:pointer;}' +
+            '.giga-qh-step-btn:disabled{opacity:.35;cursor:default;}' +
+            '.giga-qh-step-val{min-width:2.8rem;text-align:center;color:#f1e6d8;font-size:.76rem;}' +
+            '.giga-qh-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.5rem 0 .8rem;}' +
+            '.giga-qh-stat{background:rgba(0,0,0,.25);border:1px solid rgba(255,196,97,.2);border-radius:6px;padding:.55rem .65rem;}' +
+            '.giga-qh-stat span{display:block;color:#a99d8c;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;}' +
+            '.giga-qh-stat strong{display:block;color:#f6c453;font-size:.86rem;margin-top:.15rem;}' +
+            '.giga-qh-reset{width:100%;border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
+            'color:#f6c453;padding:.55rem .7rem;font-size:.74rem;cursor:pointer;margin-top:.5rem;}' +
+            '.giga-qh-hint{color:#8e8478;font-size:.68rem;line-height:1.35;margin:.5rem 0 0;}' +
+            '.giga-qh-fab{position:fixed;left:0;top:40%;z-index:9000;width:46px;height:54px;' +
+            'border:1px solid rgba(255,196,97,.7);border-left:none;border-radius:0 27px 27px 0;' +
+            'background:linear-gradient(150deg,#262442,#151425);box-shadow:0 4px 14px #000b;' +
+            'display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px 0 1px;' +
+            'transition:transform .15s,filter .15s;}' +
+            '.giga-qh-fab:active{transform:translateX(2px);filter:brightness(1.3);}' +
+            '.giga-qh-fab img{width:30px;height:30px;object-fit:contain;pointer-events:none;}' +
+            '.giga-qh-fab.giga-qh-fab-hidden{display:none;}' +
+            '.giga-qh-toast{position:fixed;left:50%;bottom:8rem;transform:translate(-50%,10px);z-index:120000;' +
+            'background:#1b1a30;border:1px solid #f6c453;color:#f6c453;padding:.55rem .9rem;border-radius:6px;' +
+            'font-size:.78rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;}' +
+            '.giga-qh-toast.show{opacity:1;transform:translate(-50%,0);}';
+        document.head.appendChild(style);
+    }
+
+    /* ======================================================================
+     * 4. Floating button
+     * ==================================================================== */
+    var fabEl = null;
+    var fabVisibilityTimer = null;
+
+    function ensureFab() {
+        injectStyles();
+        if (!fabEl || !fabEl.isConnected) {
+            fabEl = document.createElement('div');
+            fabEl.id = 'giga-fab';
+            fabEl.className = 'giga-qh-fab';
+            fabEl.title = 'Quick Hacks';
+            var img = document.createElement('img');
+            img.src = 'img/npcs/wise_man1.png';
+            img.alt = 'Quick Hacks';
+            fabEl.appendChild(img);
+            fabEl.addEventListener('click', function () { window.openGigaQuickHacks(); });
+            document.body.appendChild(fabEl);
+        }
+        if (!fabVisibilityTimer) {
+            fabVisibilityTimer = setInterval(function () {
+                if (!fabEl) return;
+                var inGame = !!document.querySelector('.playerbar');
+                fabEl.classList.toggle('giga-qh-fab-hidden', !inGame);
+            }, 1000);
+        }
+    }
+
+    /* ======================================================================
+     * 5. UI construction
+     * ==================================================================== */
+    var rootEl = null;
+    var bodyEl = null;
+    var tabsEl = null;
+    var currentTab = 'hacks';
+    var statsTimer = null;
+
+    function makeRow(label, desc, rightEl) {
+        var row = document.createElement('div');
+        row.className = 'giga-qh-row';
+        var labelWrap = document.createElement('div');
+        labelWrap.className = 'giga-qh-label';
+        var strong = document.createElement('strong');
+        strong.textContent = label;
+        labelWrap.appendChild(strong);
+        if (desc) {
+            var span = document.createElement('span');
+            span.textContent = desc;
+            labelWrap.appendChild(span);
+        }
+        row.appendChild(labelWrap);
+        if (rightEl) row.appendChild(rightEl);
+        return row;
+    }
+
+    function makeToggle(label, desc, checked, onChange) {
+        var switchLabel = document.createElement('label');
+        switchLabel.className = 'giga-qh-switch';
+        var input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = !!checked;
+        var slider = document.createElement('span');
+        slider.className = 'giga-qh-slider';
+        switchLabel.appendChild(input);
+        switchLabel.appendChild(slider);
+        input.addEventListener('change', function () { onChange(input.checked); });
+        return makeRow(label, desc, switchLabel);
+    }
+
+    function makeCycle(label, desc, options, getValue, setValue) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'giga-qh-cycle';
+        function currentIndex() {
+            var value = getValue();
+            for (var i = 0; i < options.length; i++) {
+                if (options[i].value === value) return i;
+            }
+            return 0;
+        }
+        function refresh() {
+            btn.textContent = options[currentIndex()].label;
+        }
+        btn.addEventListener('click', function () {
+            var index = (currentIndex() + 1) % options.length;
+            setValue(options[index].value);
+            refresh();
+            saveSettings();
+        });
+        refresh();
+        return makeRow(label, desc, btn);
+    }
+
+    function makeStepper(label, desc, getValue, setValue, step, min, max, formatter) {
+        var wrap = document.createElement('div');
+        wrap.className = 'giga-qh-stepper';
+        var minus = document.createElement('button');
+        minus.type = 'button';
+        minus.className = 'giga-qh-step-btn';
+        minus.textContent = '-';
+        var val = document.createElement('div');
+        val.className = 'giga-qh-step-val';
+        var plus = document.createElement('button');
+        plus.type = 'button';
+        plus.className = 'giga-qh-step-btn';
+        plus.textContent = '+';
+        function refresh() {
+            var v = getValue();
+            if (typeof v !== 'number' || isNaN(v)) v = min;
+            val.textContent = formatter ? formatter(v) : String(v);
+            minus.disabled = v <= min;
+            plus.disabled = v >= max;
+        }
+        minus.addEventListener('click', function () {
+            var v = Math.max(min, getValue() - step);
+            setValue(v);
+            refresh();
+            saveSettings();
+        });
+        plus.addEventListener('click', function () {
+            var v = Math.min(max, getValue() + step);
+            setValue(v);
+            refresh();
+            saveSettings();
+        });
+        refresh();
+        wrap.appendChild(minus);
+        wrap.appendChild(val);
+        wrap.appendChild(plus);
+        return makeRow(label, desc, wrap);
+    }
+
+    function makeSegmented(label, desc, options, getValue, setValue) {
+        var seg = document.createElement('div');
+        seg.className = 'giga-qh-seg';
+        var buttons = [];
+        function refresh() {
+            var v = getValue();
+            buttons.forEach(function (b) { b.classList.toggle('active', b._value === v); });
+        }
+        options.forEach(function (opt) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = opt.label;
+            b._value = opt.value;
+            b.addEventListener('click', function () {
+                setValue(opt.value);
+                refresh();
+                saveSettings();
+            });
+            buttons.push(b);
+            seg.appendChild(b);
+        });
+        refresh();
+        return makeRow(label, desc, seg);
+    }
+
+    function sectionTitle(text) {
+        var el = document.createElement('div');
+        el.className = 'giga-qh-section-title';
+        el.textContent = text;
+        return el;
+    }
+
+    function buildTeleportTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Instant Teleport'));
+        var grid = document.createElement('div');
+        grid.className = 'giga-qh-city-grid';
+        CITIES.forEach(function (city) {
+            var btn = document.createElement('div');
+            btn.className = 'giga-qh-city';
+            btn.title = city.name + ' (' + city.x + ', ' + city.y + ')';
+            var img = document.createElement('img');
+            img.src = city.img;
+            img.alt = city.name;
+            img.loading = 'lazy';
+            var name = document.createElement('div');
+            name.textContent = city.name;
+            btn.appendChild(img);
+            btn.appendChild(name);
+            btn.addEventListener('click', function () {
+                if (teleportTo(city.x, city.y)) window.gigaQuickhacksOpen = false;
+            });
+            grid.appendChild(btn);
+        });
+        wrap.appendChild(grid);
+        var hint = document.createElement('p');
+        hint.className = 'giga-qh-hint';
+        hint.textContent = 'Teleport closes the menu and moves you to the chosen place. Open the world map first.';
+        wrap.appendChild(hint);
+        return wrap;
+    }
+
+    function buildHacksTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Hacks'));
+        HACKS.forEach(function (hack) {
+            wrap.appendChild(makeToggle(hack.label, hack.desc, window[hack.key], function (checked) {
+                window[hack.key] = checked;
+                saveSettings();
+            }));
+        });
+        return wrap;
+    }
+
+    function buildAutomationTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Battle'));
+
+        wrap.appendChild(makeToggle('Auto Battle', 'Find and fight mobs automatically', window.activateAutoBattle, function (checked) {
+            setAutoBattle(checked);
+            saveSettings();
+        }));
+        wrap.appendChild(makeSegmented('Battle Action', 'Default action for every turn', [
+            { label: 'Attack', value: true },
+            { label: 'Slot 1', value: false }
+        ], function () { return !!window.battleAttack; }, function (value) { window.battleAttack = value; }));
+        wrap.appendChild(makeStepper('Minimum HP', 'Stop starting fights below this HP', function () {
+            return window.autoBattleMinHpPercent;
+        }, function (v) { window.autoBattleMinHpPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeStepper('Minimum Mana', 'Stop starting fights below this mana', function () {
+            return window.autoBattleMinManaPercent;
+        }, function (v) { window.autoBattleMinManaPercent = v; saveSettings(); }, 5, 0, 100, function (v) { return v + '%'; }));
+        wrap.appendChild(makeToggle('In-Battle Potions', 'Spend a turn on a potion below Minimum HP or Mana. HP first. A 0% minimum disables that trigger.', window.inBattlePotions, function (checked) {
+            window.inBattlePotions = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeStepper('Max Distance', 'Only fight mobs within this many tiles (0 = anywhere, nearest first)', function () {
+            return window.autoBattleMaxDistance;
+        }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
+        wrap.appendChild(makeToggle('Quest Kills Only', 'Only fight mobs your quests still need; wait when none are near', window.autoBattleQuestOnly, function (checked) {
+            window.autoBattleQuestOnly = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
+            window.autoExit = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Run When Out Of Mana', 'Flee when the Slot 1 spell runs out of mana (off: attack instead)', window.runOutOfMana, function (checked) {
+            window.runOutOfMana = checked;
+            saveSettings();
+        }));
+
+        wrap.appendChild(sectionTitle('Automation'));
+        wrap.appendChild(makeToggle('Auto Gather', 'Walk to nearby chests and open them (before Auto Battle)', window.autoGather, function (checked) {
+            window.autoGather = checked;
+            syncAutoGather();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Fisher', 'Use Fishing Lines near water and catch fish until turned off', window.autoFisher, function (checked) {
+            window.autoFisher = checked;
+            syncAutoFisher();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
+            window.autoArena = checked;
+            syncAutoArena();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Continue', 'Click Continue, Next and Open prompts', window.autoContinue, function (checked) {
+            window.autoContinue = checked;
+            syncAutoContinue();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle', window.autoRefresh, function (checked) {
+            window.autoRefresh = checked;
+            syncAutoHeal();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Auto Walk', 'Walk around the current position when idle', [
+            { label: 'OFF', value: 0 },
+            { label: '5sq radius', value: 1 },
+            { label: '8sq radius', value: 2 },
+            { label: 'Refresh pos', value: 3 }
+        ], function () { return Number(window.autoWalk) || 0; }, function (v) {
+            window.autoWalk = v;
+            if (v !== 0 && ensureStartPosition()) notify('Auto Walk starting');
+            syncAutoWalk();
+        }));
+        wrap.appendChild(makeCycle('Walk Frequency', 'How often Auto Walk moves you', [
+            { label: '10s', value: 0 },
+            { label: '20s', value: 1 },
+            { label: 'After mobs', value: 2 }
+        ], function () { return Number(window.walkFrequency) || 0; }, function (v) {
+            window.walkFrequency = v;
+            window.walkDelay = v === 1 ? 20000 : 10000;
+            window.allowWalk = false;
+        }));
+        wrap.appendChild(makeCycle('Party Battle', 'When Auto Battle should start a party battle', [
+            { label: 'Never', value: 0 },
+            { label: 'Always', value: 1 },
+            { label: 'Only', value: 2 }
+        ], function () { return Number(window.partyBattleType) || 0; }, function (v) {
+            window.partyBattleType = v;
+            window.shouldPartyBattle = v > 0;
+        }));
+        return wrap;
+    }
+
+    function buildQuestsTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Auto Quests'));
+        wrap.appendChild(makeToggle('Auto Quests', 'Travel to quest regions and find and kill required mobs, collect quest items, talk to quest NPCs, take quests from NPCs met on the map, then turn in finished quests', window.autoQuest, function (checked) {
+            window.autoQuest = checked;
+            syncAutoQuests();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Teleport', 'Teleport between quest places (off: walk everywhere)', window.autoQuestTeleport, function (checked) {
+            window.autoQuestTeleport = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Accept New Quests', 'In towns, take and turn in NPC quests and visit quest givers with new quests (NPCs met on the map are always visited)', window.autoQuestAccept, function (checked) {
+            window.autoQuestAccept = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Buy Quest Items', 'Buy items a quest needs from a town shop that sells them (only the missing count)', window.autoQuestBuy, function (checked) {
+            window.autoQuestBuy = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Town Tour When Idle', 'With nothing else to do, visit unlocked towns to find quests and note what their shops sell', window.autoQuestTour, function (checked) {
+            window.autoQuestTour = checked;
+            saveSettings();
+        }));
+        return wrap;
+    }
+
+    var REFILL_TIER_OPTIONS = [
+        { label: 'OFF', value: 'off' },
+        { label: 'Small', value: 'small' },
+        { label: 'Large', value: 'large' },
+        { label: 'Greater', value: 'greater' },
+        { label: 'Super', value: 'super' },
+        { label: 'X', value: 'x' }
+    ];
+
+    function buildRefillTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Potion Refill'));
+        wrap.appendChild(makeToggle('Auto Potion Refill', 'Buy chosen potions at the Origin Town Market when stock runs low', window.autoPotionRefill, function (checked) {
+            window.autoPotionRefill = checked;
+            syncAutoRefill();
+            saveSettings();
+        }));
+        wrap.appendChild(sectionTitle('Health Potion'));
+        wrap.appendChild(makeCycle('Health Potion', 'Tier to keep in stock', REFILL_TIER_OPTIONS, function () {
+            return window.potionRefillHealth || 'off';
+        }, function (v) { window.potionRefillHealth = v; }));
+        wrap.appendChild(makeStepper('Health Refill Below', 'Refill when Health Potions fall below this count', function () {
+            return Number(window.potionRefillHealthLow) || 0;
+        }, function (v) { window.potionRefillHealthLow = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(makeStepper('Health Keep At', 'Buy up to this many Health Potions', function () {
+            return Number(window.potionRefillHealthKeep) || 0;
+        }, function (v) { window.potionRefillHealthKeep = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(sectionTitle('Mana Potion'));
+        wrap.appendChild(makeCycle('Mana Potion', 'Tier to keep in stock', REFILL_TIER_OPTIONS, function () {
+            return window.potionRefillMana || 'off';
+        }, function (v) { window.potionRefillMana = v; }));
+        wrap.appendChild(makeStepper('Mana Refill Below', 'Refill when Mana Potions fall below this count', function () {
+            return Number(window.potionRefillManaLow) || 0;
+        }, function (v) { window.potionRefillManaLow = v; }, 1, 1, 999, function (v) { return String(v); }));
+        wrap.appendChild(makeStepper('Mana Keep At', 'Buy up to this many Mana Potions', function () {
+            return Number(window.potionRefillManaKeep) || 0;
+        }, function (v) { window.potionRefillManaKeep = v; }, 1, 1, 999, function (v) { return String(v); }));
+        var hint = document.createElement('p');
+        hint.className = 'giga-qh-hint';
+        hint.textContent = 'Refill Below is the low-water mark that starts a trip; Keep At is the amount bought up to, limited by the Market stock and gold. If Keep At is lower than Refill Below, Refill Below becomes the target.';
+        wrap.appendChild(hint);
+        return wrap;
+    }
+
+    function buildFiltersTab() {
+        var wrap = document.createElement('div');
+        function refreshMobs() {
+            questDoneNotified = false;
+            var scene = window.gigaScene;
+            if (scene && typeof scene.refreshMobBar === 'function') scene.refreshMobBar();
+        }
+        wrap.appendChild(sectionTitle('Monster Filters'));
+
+        wrap.appendChild(makeCycle('Bosses', 'Only bosses excludes regular enemies from Auto Battle, even quest mobs', [
+            { label: 'Show bosses', value: 0 },
+            { label: 'Only bosses', value: 1 },
+            { label: 'Hide bosses', value: 2 },
+            { label: 'Always show', value: 3 }
+        ], function () { return Number(window.onlyBosses) || 0; }, function (v) { window.onlyBosses = v; refreshMobs(); }));
+
+        wrap.appendChild(makeCycle('Quest Mobs', 'How quest monsters are shown', [
+            { label: 'Show all mobs', value: 0 },
+            { label: 'Only quest', value: 1 },
+            { label: 'Hide quest', value: 2 },
+            { label: 'Always show', value: 3 }
+        ], function () { return Number(window.onlyQuest) || 0; }, function (v) { window.onlyQuest = v; refreshMobs(); }));
+
+        wrap.appendChild(makeToggle('Hide Berserk Mobs', 'Ignore berserk monsters in the mob bar', window.ignoreBerserk, function (checked) {
+            window.ignoreBerserk = checked;
+            refreshMobs();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Show Immune Mobs', 'Show monsters that are immune to melee', window.showImmuneMobs, function (checked) {
+            window.showImmuneMobs = checked;
+            window.mobsToIgnore = checked ? [] : (window.immuneMobs || []);
+            refreshMobs();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Hide Mob Bar', 'Hide the right-side monster list completely', window.hideMobs, function (checked) {
+            window.hideMobs = checked;
+            refreshMobs();
+            saveSettings();
+        }));
+
+        wrap.appendChild(makeStepper('Show Below Level', 'Include monsters this many levels below you', function () {
+            return Number(window.minBelow) || 0;
+        }, function (v) { window.minBelow = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));
+        wrap.appendChild(makeStepper('Show Above Level', 'Include monsters this many levels above you', function () {
+            return Number(window.maxAbove) || 0;
+        }, function (v) { window.maxAbove = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));
+
+        var resetFilters = document.createElement('button');
+        resetFilters.type = 'button';
+        resetFilters.className = 'giga-qh-reset';
+        resetFilters.textContent = 'Reset Filters';
+        resetFilters.addEventListener('click', function () {
+            window.minBelow = 0;
+            window.maxAbove = 0;
+            window.ignoreBerserk = true;
+            window.mobsToIgnore = window.immuneMobs || [];
+            window.showImmuneMobs = false;
+            window.onlyBosses = 0;
+            window.onlyQuest = 0;
+            if (window.hideMobs) window.hideMobs = false;
+            refreshMobs();
+            saveSettings();
+            renderTab();
+            notify('Filters reset');
+        });
+        wrap.appendChild(resetFilters);
+
+        wrap.appendChild(sectionTitle('Display'));
+        wrap.appendChild(makeStepper('Zoom', 'Scale the game interface', function () {
+            return Number(window.currentZoom) || 1;
+        }, function (v) {
+            window.currentZoom = v;
+            if (document.body) document.body.style.zoom = v;
+        }, 0.1, 0.6, 1.4, function (v) { return Math.round(v * 100) + '%'; }));
+
+        wrap.appendChild(sectionTitle('Session'));
+        var stats = document.createElement('div');
+        stats.className = 'giga-qh-stat-grid';
+        stats.innerHTML =
+            '<div class="giga-qh-stat"><span>Experience</span><strong id="giga-stat-exp">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Gold</span><strong id="giga-stat-gold">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Orns</span><strong id="giga-stat-orns">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Session</span><strong id="giga-stat-time">0m</strong></div>';
+        wrap.appendChild(stats);
+        updateStats();
+        var resetStats = document.createElement('button');
+        resetStats.type = 'button';
+        resetStats.className = 'giga-qh-reset';
+        resetStats.textContent = 'Reset Statistics';
+        resetStats.addEventListener('click', function () {
+            window.totalExperience = 0;
+            window.totalGold = 0;
+            window.totalOrns = 0;
+            window.sessionStarted = Date.now();
+            updateStats();
+        });
+        wrap.appendChild(resetStats);
+        return wrap;
+    }
+
+    function formatNumber(v) {
+        v = Number(v) || 0;
+        try { return v.toLocaleString(); } catch (e) { return String(v); }
+    }
+
+    function updateStats() {
+        var expEl = document.getElementById('giga-stat-exp');
+        if (!expEl) return;
+        var gold = document.getElementById('giga-stat-gold');
+        var orns = document.getElementById('giga-stat-orns');
+        var time = document.getElementById('giga-stat-time');
+        if (expEl) expEl.textContent = formatNumber(window.totalExperience);
+        if (gold) gold.textContent = formatNumber(window.totalGold);
+        if (orns) orns.textContent = formatNumber(window.totalOrns);
+        if (time) {
+            var seconds = Math.max(0, Math.floor((Date.now() - (window.sessionStarted || Date.now())) / 1000));
+            var hours = Math.floor(seconds / 3600);
+            var minutes = Math.floor((seconds % 3600) / 60);
+            time.textContent = hours > 0 ? hours + 'h ' + minutes + 'm' : minutes + 'm';
+        }
+    }
+
+    function renderTab() {
+        if (!bodyEl) return;
+        bodyEl.replaceChildren();
+        var content;
+        if (currentTab === 'teleport') content = buildTeleportTab();
+        else if (currentTab === 'automation') content = buildAutomationTab();
+        else if (currentTab === 'quests') content = buildQuestsTab();
+        else if (currentTab === 'refill') content = buildRefillTab();
+        else if (currentTab === 'filters') content = buildFiltersTab();
+        else content = buildHacksTab();
+        bodyEl.appendChild(content);
+        if (tabsEl) {
+            Array.prototype.forEach.call(tabsEl.children, function (btn) {
+                btn.classList.toggle('active', btn._tab === currentTab);
+            });
+        }
+        if (currentTab === 'filters') updateStats();
+    }
+
+    function buildUI() {
+        injectStyles();
+        var outer = document.createElement('div');
+        outer.className = 'itembag-outer inventory giga-qh-outer';
+        outer.id = 'giga-quickhacks-overlay';
+
+        var inner = document.createElement('div');
+        inner.className = 'itembag-inner giga-qh-inner';
+
+        var heading = document.createElement('div');
+        heading.className = 'itembag-heading giga-qh-heading';
+        var h2 = document.createElement('h2');
+        h2.textContent = 'Quick Hacks';
+        var closeBtn = document.createElement('div');
+        closeBtn.className = 'giga-qh-close';
+        closeBtn.textContent = '\u2715';
+        closeBtn.addEventListener('click', function () { window.gigaQuickhacksOpen = false; });
+        heading.appendChild(h2);
+        heading.appendChild(closeBtn);
+
+        tabsEl = document.createElement('div');
+        tabsEl.className = 'giga-qh-tabs';
+        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['quests', 'Quests'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'giga-qh-tab';
+            btn.textContent = entry[1];
+            btn._tab = entry[0];
+            btn.addEventListener('click', function () {
+                currentTab = entry[0];
+                renderTab();
+            });
+            tabsEl.appendChild(btn);
+        });
+
+        bodyEl = document.createElement('div');
+        bodyEl.className = 'itembag-inner-inner giga-qh-body';
+
+        inner.appendChild(heading);
+        inner.appendChild(tabsEl);
+        inner.appendChild(bodyEl);
+        outer.appendChild(inner);
+
+        outer.addEventListener('click', function (evt) {
+            if (evt.target === outer) window.gigaQuickhacksOpen = false;
+        });
+
+        return outer;
+    }
+
+    function openMenu() {
+        if (!rootEl) {
+            rootEl = buildUI();
+            document.body.appendChild(rootEl);
+        } else if (!rootEl.isConnected) {
+            document.body.appendChild(rootEl);
+        }
+        rootEl.style.display = 'flex';
+        renderTab();
+        if (statsTimer) clearInterval(statsTimer);
+        statsTimer = setInterval(function () {
+            if (window.gigaQuickhacksOpen) updateStats();
+        }, 1000);
+    }
+
+    function closeMenu() {
+        if (rootEl) rootEl.style.display = 'none';
+        if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+    }
+
+    (function setupWatcher() {
+        var internal = !!window.gigaQuickhacksOpen;
+        function applyState(value) {
+            internal = !!value;
+            if (internal) openMenu(); else closeMenu();
+        }
+        try {
+            Object.defineProperty(window, 'gigaQuickhacksOpen', {
+                configurable: true,
+                enumerable: true,
+                get: function () { return internal; },
+                set: function (value) {
+                    value = !!value;
+                    if (value !== internal) applyState(value);
+                    else internal = value;
+                }
+            });
+        } catch (e) {
+            setInterval(function () {
+                if (!!window.gigaQuickhacksOpen !== internal) applyState(window.gigaQuickhacksOpen);
+            }, 200);
+        }
+        if (internal) applyState(true);
+    })();
+
+    window.openGigaQuickHacks = function () { window.gigaQuickhacksOpen = true; };
+    window.closeGigaQuickHacks = function () { window.gigaQuickhacksOpen = false; };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            ensureFab();
+            syncAllLoops();
+        });
+    } else {
+        ensureFab();
+        syncAllLoops();
+    }
+})();

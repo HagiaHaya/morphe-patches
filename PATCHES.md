@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.5.1** (`main`) · **174 patches** across **14 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.20** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -18,7 +18,7 @@
 | **Filter deals** | Adds settings to hide deals and discussions from all lists by keyword, store, member, category, highest price or lowest temperature. |
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -42,7 +42,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -53,13 +53,24 @@
 
 ## Happy Color (com.pixel.art.coloring.color.number)
 
-**Supported versions:** `experimental 2.24.2`
+**Supported versions:** `experimental 2.24.3`
 
 | Patch | Details |
 |---|---|
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Remove ads** | Stops banner, interstitial and app-open ads from loading (AppLovin MAX). Rewarded ads for hints are left working. |
 | **Unlimited hints** | Enables the game's built-in unlimited hints mode, so using a hint never lowers the hint balance. Works only on arm64-v8a devices. |
+
+---
+
+## Hero of Aethric (com.avalon.rpg)
+
+**Supported versions:** `4.0.11`
+
+| Patch | Details |
+|---|---|
+| **GigaAethric** | Adds Quick Hacks UI with teleport, automation, and gameplay mods. |
+| **PairIP bypass** | Removes the PairIP protection so the modified APK starts without the Play Store. |
 
 ---
 
@@ -78,7 +89,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -95,6 +106,7 @@
 |---|---|
 | **Add mini-game shortcut** | Adds the built-in mini-game to the menu shown when you long-press the Jakdojade icon. Open Jakdojade once to add the shortcut. |
 | **Block tracking** | Blocks the analytics, crash reports and performance traces Jakdojade sends to Firebase, Facebook app events, the advertising ID, the start of the Google Mobile Ads SDK, the Onet ad server and the trackers Gemius, Koala Metrics, Proxi.cloud and Piano, whatever was chosen in the consent form. Route planning, timetables and navigation do not depend on them. |
+| **Fix map crash** | Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE. |
 | **GmsCore support** | Allows signing in with Google, finding the location and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Location from Google Play services** | Gets the location from Google Play services, when it is installed and turned on, instead of from MicroG-RE. Google Play services also finds the location from Wi-Fi networks and cell towers, so it finds it where GPS does not, such as indoors. Signing in with Google and notifications still use MicroG-RE. |
 | **Skip consent form** | Skips the consent form that Jakdojade opens on start until a choice is saved, and continues as if no consent was given. Where the page of the form cannot load, such as on networks that block ad domains, the form shows only a loading spinner for 10 seconds or more on every start. Opening the consent settings from the app still shows the form. |
@@ -117,7 +129,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -141,7 +153,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -165,7 +177,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -189,7 +201,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -213,12 +225,23 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
 | **Spoof contributor level** | Adds a setting to show Silver, Gold or Platinum in the app, such as on the profile, instead of the contributor level earned. It unlocks the app icons of the level, but rewards granted by Pepper, such as more deal stats, are not unlocked. |
 | **Unlock custom app icons** | Unlocks all app icons regardless of the contributor level, and offers the seasonal icons, such as the Black Friday one, all year round. |
+
+---
+
+## Pixel Art (com.europosit.pixelcoloring)
+
+**Supported versions:** `10.10.0`
+
+| Patch | Details |
+|---|---|
+| **Remove ads** | Stops banner, interstitial and app-open ads (Easybrain mediation). Rewarded ads for earning hints are left working. |
+| **Unlock premium** | Unlocks every premium feature of the game (premium pictures and books, no-ads state, trial perks) by making IAPWrapper.get_Subscribed return true in libil2cpp.so. Works on arm64-v8a and armeabi-v7a builds. |
 
 ---
 
@@ -237,7 +260,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -261,7 +284,7 @@
 | **GmsCore support** | Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services. |
 | **Price error alerts** | Adds a setting to get a notification of new deals with a discount of at least 70 to 95%, such as price errors. Checks every 10 minutes, also in the background. |
 | **Remove ads** | Removes the ads shown between deals and on the deal pages. |
-| **Sanitize deal links** | Opens the store page of a deal directly, instead of through redirects that track the click and add affiliate links. |
+| **Sanitize deal links** | Opens the store page of a deal and the links of its description and comments directly, instead of through redirects that track the click and add affiliate links. |
 | **Sanitize sharing links** | Shares the direct link to deals and discussions, instead of a link that redirects through a tracking service. |
 | **Search comments** | Adds "Search comments" to the menu of a deal, which loads all its comments and replies, and finds the ones with the words entered. |
 | **Show price with shipping** | Adds a setting to show the price with shipping next to the shipping costs of deals, such as "+ 9,99zł = 59,98zł". |
@@ -272,7 +295,7 @@
 
 ## Slack (com.Slack)
 
-**Supported versions:** `26.12.20.0`
+**Supported versions:** `26.12.30.0`
 
 | Patch | Details |
 |---|---|
