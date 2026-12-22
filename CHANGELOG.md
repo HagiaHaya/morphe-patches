@@ -1,3 +1,9 @@
+## [1.6.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.18...v1.6.0-dev.19) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Walk through quest regions in Auto Quests ([41c2ed6](https://github.com/HagiaHaya/morphe-patches/commit/41c2ed6ba756046e3eab1ebe895f192c6ea58c70))
+
 ## [1.6.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.17...v1.6.0-dev.18) (2026-12-22)
 
 ### 🐛 Bug Fixes
