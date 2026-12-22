@@ -1,3 +1,9 @@
+## [1.6.0-dev.21](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.20...v1.6.0-dev.21) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Always take quests from NPCs met outside towns ([56c18c5](https://github.com/HagiaHaya/morphe-patches/commit/56c18c52f29de0c4a57ee0db48754fecea9912f0))
+
 ## [1.6.0-dev.20](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.19...v1.6.0-dev.20) (2026-12-22)
 
 ### 🐛 Bug Fixes
