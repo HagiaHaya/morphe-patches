@@ -224,3 +224,75 @@ test('walk mode: after a fight on the way the walk to the region carries on', as
     assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 100, 100]]);
     assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
 });
+
+test('NPC quest actions accept takeable quests and turn in finished ones', () => {
+    const { window } = h.game();
+    const act = window.__qm.npcQuestActions;
+    const out = act([
+        { uuid: 'new', can_take: true, tier: 2 },
+        { uuid: 'high', can_take: true, tier: 20 },
+        { uuid: 'done', accepted: true, tasks: [{ progress: [3, 3] }, { progress: [1, 1] }] },
+        { uuid: 'half', accepted: true, tasks: [{ progress: [1, 3] }] },
+        { uuid: 'old', completed: true, can_take: true },
+        { uuid: 'taken', accepted: true, can_take: true, tasks: [] }
+    ], 10);
+    assert.deepEqual(plain(out.map(a => [a.action, a.quest.uuid])), [['accept', 'new'], ['complete', 'done']]);
+    assert.deepEqual(plain(act(null, 10)), []);
+});
+
+function npcGame() {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.window.autoQuestTour = false;
+    s.responses['GET npc'] = { success: true, result: [{ uuid: 'q1', can_take: true, tier: 1 }] };
+    return s;
+}
+
+test('a world-map NPC with a quest mark nearby is visited and its quest accepted', async () => {
+    const s = npcGame();
+    s.setNpcs([{ id: 'n1', uuid: 'n1', name: 'Hermit', x: 5, y: 5, hasNew: true, hasActive: false },
+        { id: 'n2', uuid: 'n2', name: 'Plain', x: 1, y: 1, hasNew: false, hasActive: false }]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick(); await s.flush();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 5, 5]]);
+    await s.run(2);
+    assert.ok(s.calls.some(c => c[0] === 'refresh'));
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'npc')), [['get', 'npc', { npc_uuid: 'n1' }]]);
+    await s.run(2);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'npc')),
+        [['post', 'npc', { npc_uuid: 'n1', action: 'accept', quest_uuid: 'q1' }]]);
+    await s.run(5);
+    assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'npc').length, 1, 'visited once');
+});
+
+test('walk mode walks to a nearby quest NPC; far NPCs and Accept off are left alone', async () => {
+    const s = npcGame();
+    s.window.autoQuestTeleport = false;
+    s.api.walkInstant = false;
+    s.setNpcs([{ id: 'n1', uuid: 'n1', x: 6, y: 8, hasNew: true }]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 6, 8]]);
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+
+    const far = npcGame();
+    far.setNpcs([{ id: 'n9', uuid: 'n9', x: 60, y: 60, hasNew: true }]);
+    await far.run(4);
+    assert.equal(far.calls.filter(c => c[0] === 'tp' || c[0] === 'walk').length, 0);
+
+    const off = npcGame();
+    off.window.autoQuestAccept = false;
+    off.setNpcs([{ id: 'n1', uuid: 'n1', x: 5, y: 5, hasNew: true }]);
+    await off.run(4);
+    assert.equal(off.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('a town NPC with a finished quest gets it turned in', async () => {
+    const s = npcGame();
+    s.responses['GET npc'] = { success: true, result: [{ uuid: 'q7', accepted: true, tasks: [{ progress: [5, 5] }] }] };
+    s.window.questTick(); await s.flush();
+    fakeTown(s.window, s.calls, 'loton', [{ uuid: 'npc1', has_active_quests: true }]);
+    await s.run(3);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'npc')),
+        [['post', 'npc', { npc_uuid: 'npc1', action: 'complete', quest_uuid: 'q7' }]]);
+});

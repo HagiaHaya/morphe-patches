@@ -324,9 +324,31 @@
         if (!Array.isArray(quests)) return out;
         for (var i = 0; i < quests.length; i++) {
             var q = quests[i];
-            if (!q || !q.uuid || !q.can_take || q.completed) continue;
+            if (!q || !q.uuid || !q.can_take || q.completed || q.accepted) continue;
             if (q.tier != null && !(heroTier >= q.tier)) continue;
             out.push(q);
+        }
+        return out;
+    }
+
+    // What to do with an NPC's quest list: accept what can be taken, turn in accepted quests
+    // whose tasks are all done (the NPC card shows Complete for them).
+    function npcQuestActions(quests, heroTier) {
+        var out = [];
+        if (!Array.isArray(quests)) return out;
+        var accept = npcQuestsToAccept(quests, heroTier);
+        for (var i = 0; i < quests.length; i++) {
+            var q = quests[i];
+            if (!q || !q.uuid || q.completed) continue;
+            if (accept.indexOf(q) !== -1) { out.push({ action: 'accept', quest: q }); continue; }
+            if (!q.accepted) continue;
+            var tasks = Array.isArray(q.tasks) ? q.tasks : [];
+            var done = tasks.length > 0;
+            for (var t = 0; t < tasks.length; t++) {
+                var p = tasks[t] && tasks[t].progress;
+                if (!Array.isArray(p) || !(Number(p[0]) >= Number(p[1]))) done = false;
+            }
+            if (done) out.push({ action: 'complete', quest: q });
         }
         return out;
     }
@@ -1282,7 +1304,12 @@
     var questTalkTarget = null;
     var questTownLeaving = null;
     var questNpcJob = null;
-    var questNpcTried = makeSkipList(QUEST_TALK_TRIED_MS);
+    var QUEST_NPC_RETRY_MS = 600000;
+    var QUEST_NPC_RANGE = 40;
+    var QUEST_NPC_JOB_TIMEOUT_MS = 15000;
+    var QUEST_NPC_VISIT_TIMEOUT_MS = 30000;
+    var questNpcTried = makeSkipList(QUEST_NPC_RETRY_MS);
+    var questNpcVisit = null;
     var questIdleNotified = false;
     var questLowNotified = false;
     var lastQuestActionAt = 0;
@@ -1361,6 +1388,7 @@
         questTalkTarget = null;
         questTownLeaving = null;
         questNpcJob = null;
+        questNpcVisit = null;
         questConversationStartedAt = 0;
         questWasInBattle = false;
         questIdleNotified = false;
@@ -1862,6 +1890,95 @@
         return hero && typeof hero.tier === 'number' ? hero.tier : 0;
     }
 
+    // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
+    // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
+    function startNpcJob(bridge, npcUuid, now) {
+        questNpcTried.add('npc:' + npcUuid);
+        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId };
+        questNpcJob = job;
+        try {
+            bridge.get(bridge.endpoints.npc, { npc_uuid: npcUuid }).then(function (res) {
+                if (questNpcJob !== job || job.runId !== questRunId) return;
+                job.actions = npcQuestActions(res && res.result, questHeroTier());
+                job.at = Date.now();
+                if (!job.actions.length) questNpcJob = null;
+            }, function () {
+                if (questNpcJob !== job) return;
+                questNpcJob = null;
+                questData.needRefresh = true;
+            });
+        } catch (e) {
+            questNpcJob = null;
+        }
+        return job;
+    }
+
+    function advanceNpcJob(bridge, now) {
+        var job = questNpcJob;
+        if (!job) return;
+        if (!job.actions) {
+            if (now - job.at > QUEST_NPC_JOB_TIMEOUT_MS) questNpcJob = null;
+            return;
+        }
+        if (now - job.at < 600) return;
+        if (job.index >= job.actions.length) {
+            questNpcJob = null;
+            questData.needRefresh = true;
+            return;
+        }
+        var step = job.actions[job.index++];
+        job.at = now;
+        bridge.post(bridge.endpoints.npc, { npc_uuid: job.npc, action: step.action, quest_uuid: step.quest.uuid });
+    }
+
+    // Accept New Quests on the world map: walk (or teleport) up to the nearest NPC showing a quest
+    // mark within QUEST_NPC_RANGE tiles, send the position, then work through its quests.
+    // Returns true while it owns this tick.
+    function performNpcPickup(api, bridge, now) {
+        if (!window.autoQuestAccept) return false;
+        if (questNpcJob) { advanceNpcJob(bridge, now); return true; }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
+        var npcs = typeof api.npcs === 'function' ? api.npcs() : [];
+        if (questNpcVisit) {
+            var target = null;
+            for (var v = 0; v < npcs.length; v++) if (npcs[v] && npcs[v].id === questNpcVisit.id) target = npcs[v];
+            if (!target || now - questNpcVisit.at > QUEST_NPC_VISIT_TIMEOUT_MS) { questNpcVisit = null; return false; }
+            if (tileDistance(me, target) <= ARRIVE_RANGE) {
+                var visit = questNpcVisit;
+                questNpcVisit = null;
+                var runId = questRunId;
+                var started = false;
+                var begin = function () {
+                    if (started || runId !== questRunId) return;
+                    started = true;
+                    startNpcJob(bridge, visit.uuid, Date.now());
+                };
+                if (typeof api.refresh === 'function') api.refresh(begin); else begin();
+                if (!started) questNpcJob = { npc: visit.uuid, actions: null, index: 0, at: now, runId: runId, waiting: true };
+                return true;
+            }
+            if (!questNpcVisit.dest || Math.abs(questNpcVisit.dest.x - target.x) + Math.abs(questNpcVisit.dest.y - target.y) > 1) {
+                questNpcVisit.dest = { x: target.x, y: target.y };
+                var moved = questTeleports() ? api.teleportTo({ x: target.x, y: target.y }) : api.walkTo({ x: target.x, y: target.y });
+                if (moved === false) { questNpcVisit = null; return false; }
+            }
+            return true;
+        }
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < npcs.length; i++) {
+            var npc = npcs[i];
+            if (!npc || !(npc.hasNew || npc.hasActive) || typeof npc.x !== 'number' || typeof npc.y !== 'number') continue;
+            if (questNpcTried.has('npc:' + npc.uuid)) continue;
+            var d = tileDistance(me, npc);
+            if (d <= QUEST_NPC_RANGE && d < bestD) { best = npc; bestD = d; }
+        }
+        if (!best) return false;
+        questNpcTried.add('npc:' + best.uuid);
+        questNpcVisit = { id: best.id, uuid: best.uuid, at: now, dest: null };
+        return performNpcPickup(api, bridge, now);
+    }
+
     function performTownStep(bridge, now) {
         var town = window.gigaTown;
         var state = town && town.townState;
@@ -1891,42 +2008,16 @@
         }
         if (window.autoQuestAccept) {
             if (questNpcJob) {
-                if (!questNpcJob.quests) return;
-                if (now - questNpcJob.at < 600) return;
-                if (questNpcJob.index >= questNpcJob.quests.length) {
-                    questNpcJob = null;
-                    questData.needRefresh = true;
-                } else {
-                    var quest = questNpcJob.quests[questNpcJob.index++];
-                    questNpcJob.at = now;
-                    bridge.post(bridge.endpoints.npc, { npc_uuid: questNpcJob.npc.uuid, action: 'accept', quest_uuid: quest.uuid });
-                    return;
-                }
+                advanceNpcJob(bridge, now);
+                if (questNpcJob) return;
             }
-            if (!questNpcJob) {
-                var npcs = Array.isArray(state.npcs) ? state.npcs : [];
-                for (var i = 0; i < npcs.length; i++) {
-                    var npc = npcs[i];
-                    if (!npc || !npc.uuid || !npc.has_new_quests) continue;
-                    var npcKey = 'npc:' + npc.uuid;
-                    if (questNpcTried.has(npcKey)) continue;
-                    questNpcTried.add(npcKey);
-                    var job = { npc: npc, quests: null, index: 0, at: now };
-                    questNpcJob = job;
-                    (function (targetJob) {
-                        bridge.get(bridge.endpoints.npc, { npc_uuid: targetJob.npc.uuid }).then(function (res) {
-                            targetJob.quests = npcQuestsToAccept(res && res.result, questHeroTier());
-                            targetJob.at = Date.now();
-                            if (!targetJob.quests.length && questNpcJob === targetJob) questNpcJob = null;
-                        }, function () {
-                            if (questNpcJob === targetJob) {
-                                questNpcJob = null;
-                                questData.needRefresh = true;
-                            }
-                        });
-                    })(job);
-                    return;
-                }
+            var npcs = Array.isArray(state.npcs) ? state.npcs : [];
+            for (var i = 0; i < npcs.length; i++) {
+                var npc = npcs[i];
+                if (!npc || !npc.uuid || !(npc.has_new_quests || npc.has_active_quests)) continue;
+                if (questNpcTried.has('npc:' + npc.uuid)) continue;
+                startNpcJob(bridge, npc.uuid, now);
+                return;
             }
             if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {
                 var allGivers = store.questgivers || {};
@@ -2011,6 +2102,7 @@
         if (questTalkTarget && now - questTalkTarget.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) abandonQuestTalkTarget();
         var api = window.gigaSceneApi;
         if (!api) return;
+        if (performNpcPickup(api, bridge, now)) return;
         var choice = {
             metaHints: store.metaHints,
             trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest),
