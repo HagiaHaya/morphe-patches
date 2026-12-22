@@ -67,7 +67,8 @@ function game(storage = {}) {
         'parseTrackedQuests: parseTrackedQuests, questMonitorRegions: questMonitorRegions, ' +
         'parseTrackedObjectives: parseTrackedObjectives, parseAcceptObjectives: parseAcceptObjectives, ' +
         'chooseQuestObjective: chooseQuestObjective, chooseQuestMob: chooseQuestMob, ' +
-        'npcQuestsToAccept: npcQuestsToAccept, findConversationButton: findConversationButton }; if (document.readyState ===');
+        'npcQuestsToAccept: npcQuestsToAccept, findConversationButton: findConversationButton, ' +
+        'questPatrolPoints: questPatrolPoints }; if (document.readyState ===');
     runInNewContext(globals, context);
     runInNewContext(exposed, context);
     runInNewContext(itemGlobals, context);
@@ -149,6 +150,9 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
             } }
         },
         forceLocation: loc => calls.push(['force', plain(loc)]),
+        pathfind: opts => { calls.push(['path', plain(opts)]); return opts.destination.x !== 99; },
+        populate: cb => { calls.push(['populate']); cb && cb(); },
+        player: { path: [] },
         enterTown: () => calls.push(['town']),
         nearestTown: null
     };
@@ -180,6 +184,21 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
         ['desert', 'reg']);
     assert.deepEqual(plain(api.regionsNamed(['Great Athantia'])), ['reg']);
     assert.deepEqual(plain(api.regionsNamed(null)), []);
+    // Walking inside a region: the pathfinder's answer, a fresh populate, and region rectangles.
+    calls.length = 0;
+    assert.equal(api.walkTo({ x: 4, y: 5 }), true);
+    assert.equal(api.walkTo({ x: 99, y: 5 }), false);
+    api.scan();
+    assert.deepEqual(calls, [['path', { destination: { x: 4, y: 5 } }], ['path', { destination: { x: 99, y: 5 } }], ['populate']]);
+    assert.equal(api.moving(), false);
+    gigaSelf.player.path = [{ x: 4, y: 5 }];
+    assert.equal(api.moving(), true);
+    T.reg.bounds.push({ left: 50, right: 60, top: 1, bottom: 9 });
+    assert.deepEqual(plain(api.regionBounds('reg')), [
+        { left: 10, right: 20, top: 30, bottom: 40 }, { left: 50, right: 60, top: 1, bottom: 9 }
+    ]);
+    assert.deepEqual(plain(api.regionBounds('nobounds')), []);
+    assert.deepEqual(plain(api.regionBounds('loton')), []);
 });
 
 test('town scene is exposed for Auto Quests and battle results dismiss when Auto Quests is on', () => {
@@ -202,7 +221,7 @@ test('story objectives parse monsters and meet_npc and skip unsupported hints', 
     assert.deepEqual(plain(out.map(o => [o.kind, o.key, o.typeId || o.town, o.giver || o.remaining])), [
         ['kill', 'story:kill:rat', 'rat', 3], ['talk', 'story:talk:bob', 'loton', 'bob']
     ]);
-    assert.deepEqual(plain(out[0].locations), [{ x: 10, y: 20 }, { region: 'reg2' }]);
+    assert.deepEqual(plain(out[0].locations), [{ x: 10, y: 20, region: 'reg1' }, { region: 'reg2' }]);
     assert.deepEqual(plain(q.parseStoryObjectives(null)), []);
 });
 
@@ -330,12 +349,22 @@ function questGame() {
         refreshStory() { calls.push(['story']); return Promise.resolve({ success: true }); }
     };
     let mobs = [];
+    let hero = { x: 0, y: 0 };
     const api = {
-        origin: () => ({ x: 0, y: 0 }),
+        origin: () => ({ x: hero.x, y: hero.y }),
         hero: () => window.currentUser,
         mob: id => (id === 'rat' ? { x: 1, y: 0 } : null),
         mobs: () => mobs,
-        teleportTo(loc) { calls.push(['tp', loc.x, loc.y]); },
+        teleportTo(loc) { calls.push(['tp', loc.x, loc.y]); hero = { x: loc.x, y: loc.y }; },
+        // Walking arrives at once unless a test turns it off; the game's pathfind answers true/false.
+        walkInstant: true,
+        walkTo(loc) {
+            calls.push(['walk', loc.x, loc.y]);
+            if (api.walkResult && api.walkResult(loc) === false) return false;
+            if (api.walkInstant) hero = { x: loc.x, y: loc.y };
+            return true;
+        },
+        scan() { calls.push(['scan']); },
         engage(id, ok, fail) { calls.push(['engage', id]); api.lastEngage = { id, ok, fail }; },
         enterTown(uuid) { calls.push(['enterTown', uuid]); return api.canEnterTown !== false; },
         regionCenter(uuid) { return ({ reg1: { x: 15, y: 35 }, reg2: { x: 50, y: 60 } })[uuid] || null; },
@@ -348,7 +377,8 @@ function questGame() {
     window.currentUser = { tier: 10, hp: 100, current_hp: 100, mana: 100, current_mana: 100 };
     window.autoQuest = true;
     async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
-    return { ...state, calls, store, responses, bridge, api, flush, setMobs(next) { mobs = next; } };
+    return { ...state, calls, store, responses, bridge, api, flush, setMobs(next) { mobs = next; },
+        moveHero(x, y) { hero = { x, y }; } };
 }
 
 function killHint(regions) {
@@ -483,7 +513,7 @@ test('an unavailable origin does not teleport to zero when no quest region resol
     s.window.questTick();
     assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
 });
-test('story kill objective teleports to region, scans mobs, teleports to target and engages once', async () => {
+test('story kill objective teleports to region, scans mobs, walks to the target and engages once', async () => {
     const s = questGame();
     s.store.metaHints = [killHint([['reg1', [10, 20]]])];
     s.setMobs([
@@ -495,7 +525,8 @@ test('story kill objective teleports to region, scans mobs, teleports to target 
     assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20]]);
     s.clock.now += 1500;
     s.window.questTick();
-    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 5, 6]]);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20]]);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 5, 6]]);
     s.clock.now += 500;
     s.window.questTick();
     assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'm1']]);
@@ -568,10 +599,11 @@ test('tracked kill tasks look up the monster in the codex and hunt in its region
     assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 50, 60]]);
     s.clock.now += 1500; s.window.questTick();
     s.clock.now += 4000; s.window.questTick();
-    s.setMobs([{ id: 'b1', x: 16, y: 36, type_id: 'bear', needsQuest: true }]);
+    s.setMobs([{ id: 'b1', x: 18, y: 36, type_id: 'bear', needsQuest: true }]);
     s.window.questTick();
     assert.deepEqual(s.calls.filter(c => c[0] === 'tp').slice(1), [['tp', 15, 35]]);
     s.clock.now += 1500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 18, 36]]);
     s.clock.now += 500; s.window.questTick();
     assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'b1']]);
     // The lookup is cached: a later search does not ask the codex again.
@@ -854,4 +886,135 @@ test('Auto Quests says once that it waits for HP or mana above the minimum', asy
     s.window.questTick();
     assert.equal(s.toast.textContent, '');
     assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('patrol points sweep every region rectangle lane by lane from the nearest corner', () => {
+    const { window } = game();
+    const q = window.__aq;
+    const rect = { left: 10, right: 40, top: 30, bottom: 50 };
+    assert.deepEqual(plain(q.questPatrolPoints([rect], { x: 12, y: 31 })),
+        [{ x: 15, y: 35 }, { x: 25, y: 35 }, { x: 35, y: 35 }, { x: 35, y: 45 }, { x: 25, y: 45 }, { x: 15, y: 45 }]);
+    assert.deepEqual(plain(q.questPatrolPoints([rect], { x: 39, y: 49 })),
+        [{ x: 35, y: 45 }, { x: 25, y: 45 }, { x: 15, y: 45 }, { x: 15, y: 35 }, { x: 25, y: 35 }, { x: 35, y: 35 }]);
+    // Several rectangles: the nearest first, then the one nearest to where the last sweep ended.
+    const far = { left: 100, right: 110, top: 30, bottom: 40 };
+    assert.deepEqual(plain(q.questPatrolPoints([far, rect], { x: 12, y: 31 })).slice(-1), [{ x: 105, y: 35 }]);
+    assert.deepEqual(plain(q.questPatrolPoints([far, rect], { x: 12, y: 31 }))[0], { x: 15, y: 35 });
+    assert.deepEqual(plain(q.questPatrolPoints([], { x: 0, y: 0 })), []);
+    assert.deepEqual(plain(q.questPatrolPoints(null, null)), []);
+});
+
+function patrolGame() {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [12, 31]], ['reg2', [50, 60]]])];
+    s.api.regionBounds = uuid => (uuid === 'reg1' ? [{ left: 10, right: 40, top: 30, bottom: 50 }] : []);
+    s.api.walkInstant = false;
+    s.setMobs([]);
+    return s;
+}
+
+test('an empty quest region is walked lane by lane and rescanned until a target shows up', async () => {
+    const s = patrolGame();
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 12, 31]]);
+    s.clock.now += 1500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 15, 35]]);
+    s.moveHero(15, 35);
+    s.clock.now += 1000; s.window.questTick();
+    s.moveHero(25, 35);
+    s.clock.now += 1000; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(1), [['walk', 25, 35], ['walk', 35, 35]]);
+    s.clock.now += 2000; s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'scan'), 'a walk rescans the surroundings');
+    s.setMobs([{ id: 'r1', x: 30, y: 46, type_id: 'rat', needsQuest: true }]);
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 30, 46]]);
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 0);
+    s.moveHero(30, 46);
+    s.clock.now += 1000; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'r1']]);
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 1, 'no teleport inside the region');
+});
+
+test('a patrol skips unreachable and blocked points, jumps far gaps and then moves on', async () => {
+    const s = patrolGame();
+    s.api.regionBounds = uuid => (uuid === 'reg1'
+        ? [{ left: 0, right: 12, top: 0, bottom: 12 }, { left: 20, right: 32, top: 0, bottom: 12 }, { left: 100, right: 112, top: 0, bottom: 12 }]
+        : []);
+    s.api.walkResult = loc => loc.x !== 6; // the first point is water
+    s.api.moving = () => false;
+    s.store.metaHints = [killHint([['reg1', [3, 3]], ['reg2', [50, 60]]])];
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 1500; s.window.questTick(); // the pathfinder refuses: straight on to the next point
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 6, 6], ['walk', 26, 6]]);
+    s.clock.now += 1000; s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'walk').length, 2, 'still walking');
+    s.clock.now += 2000; s.window.questTick(); // the hero stopped short of the point
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 3, 3], ['tp', 106, 6]], 'a far point is a jump');
+    s.clock.now += 1500; s.window.questTick(); // settle, nothing there
+    s.clock.now += 1000; s.window.questTick(); // swept: next location
+    s.clock.now += 1000; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp').slice(-1), [['tp', 50, 60]]);
+});
+
+test('a patrol point the hero never reaches times out', async () => {
+    const s = patrolGame();
+    s.api.moving = () => true;
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 1500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 15, 35]]);
+    for (let i = 0; i < 29; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
+    assert.equal(s.calls.filter(c => c[0] === 'walk').length, 1);
+    s.clock.now += 1500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(1), [['walk', 25, 35]]);
+});
+
+test('a mob that walks away is followed and one that cannot be reached is skipped', async () => {
+    const s = patrolGame();
+    s.setMobs([{ id: 'r1', x: 20, y: 40, type_id: 'rat', needsQuest: true }]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 1500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 20, 40]]);
+    s.setMobs([{ id: 'r1', x: 24, y: 40, type_id: 'rat', needsQuest: true }]);
+    s.clock.now += 1000; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(1), [['walk', 24, 40]]);
+    s.clock.now += 31000; s.window.questTick(); // never got there
+    s.clock.now += 1000; s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'engage').length, 0);
+    assert.ok(s.calls.filter(c => c[0] === 'walk').slice(2).every(c => !(c[1] === 24 && c[2] === 40)),
+        'the unreachable mob is left alone');
+});
+
+test('after a fight the patrol carries on where it was instead of teleporting back', async () => {
+    const s = patrolGame();
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 1500; s.window.questTick();
+    s.moveHero(15, 35);
+    s.clock.now += 1000; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 25, 35]]);
+    s.window.inBattle = true; // an aggressive mob caught the hero on the way
+    s.window.questTick();
+    s.window.inBattle = false;
+    s.moveHero(20, 35);
+    for (let i = 0; i < 4; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 1);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 25, 35]]);
+});
+
+test('a hero sent far away mid-patrol jumps back to the patrol point', async () => {
+    const s = patrolGame();
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.clock.now += 1500; s.window.questTick();
+    s.window.inBattle = true;
+    s.window.questTick();
+    s.window.inBattle = false;
+    s.moveHero(184, 249); // defeated: back in Origin Town
+    for (let i = 0; i < 4; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 12, 31], ['tp', 15, 35]]);
 });

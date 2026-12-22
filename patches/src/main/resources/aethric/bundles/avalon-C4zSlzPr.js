@@ -5974,7 +5974,7 @@ var Ac = Ti((Kc, Ie) => {
                 origin: () => j.location ? { x: j.location.x, y: j.location.y } : null,
                 // Where the server has the mob (markers wander on screen; the server checks this spot)
                 mob: id => { const gn = gigaNode(id), gl = gn && gn.entity.location; return gl ? { x: gl[1], y: gl[0] } : gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
-                walkTo: loc => gigaSelf.setDestination({ x: loc.x, y: loc.y }, !0),
+                walkTo: loc => gigaSelf.pathfind({ destination: { x: loc.x, y: loc.y } }),
                 teleportTo: loc => gigaSelf.forceLocation({ x: loc.x, y: loc.y }),
                 // The battle request carries no position: the server checks the one the last
                 // populate sent, so send the current one first.
@@ -6060,6 +6060,15 @@ var Ac = Ti((Kc, Ie) => {
                     if (!bound) return null;
                     return { x: Math.floor(bound.left + (bound.right - bound.left) / 2), y: Math.floor(bound.top + (bound.bottom - bound.top) / 2) };
                 },
+                // Walking through a quest region: every rectangle of it, a fresh populate (the server
+                // reports only the mobs around the position sent) and whether the hero is still walking.
+                regionBounds: uuid => {
+                    const place = T[uuid];
+                    if (!place || place.type !== "region" || !Array.isArray(place.bounds)) return [];
+                    return place.bounds.map(b => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom }));
+                },
+                scan: () => gigaSelf.populate(),
+                moving: () => !!(gigaSelf.player && gigaSelf.player.path && gigaSelf.player.path.length > 0),
                 // Codex "Found in:" lists localized region names; T keeps English names shown through $t.
                 // Keeps the codex order, skips non-regions and regions above the hero's tier.
                 regionsNamed: names => {
