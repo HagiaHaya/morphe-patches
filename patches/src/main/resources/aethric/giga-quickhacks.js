@@ -1985,35 +1985,52 @@
 
     // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
     // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
-    // Quest requests of a quest holder: NPCs use /api/quests/npc/ ({npc_uuid}), travelers the
-    // Adventurer's Guild card's /api/quests/guild/ ({quest_uuid: traveler}, then {quest_uuid: quest}).
+    // Quest requests of a quest holder: NPCs use /api/quests/npc/ ({npc_uuid}); travelers the
+    // Adventurer's Guild card's /api/quests/guild/ ({quest_uuid: traveler}, then {quest_uuid: quest});
+    // a town's Adventurer's Guild hall (shop type 29) the same endpoint by board tier ({tier}).
     function npcTriedKey(kind, uuid) {
-        return (kind === 'adventurer' ? 'adventurer:' : 'npc:') + uuid;
+        return (kind === 'adventurer' ? 'adventurer:' : kind === 'guild' ? 'guild:' : 'npc:') + uuid;
     }
 
     function npcQuestRequest(bridge, job, action, questUuid) {
+        if (job.kind === 'guild') {
+            return action ? [bridge.endpoints.guild, { tier: job.tier, action: action, quest_uuid: questUuid }] : [bridge.endpoints.guild, { tier: job.tier }];
+        }
         if (job.kind === 'adventurer') {
             return action ? [bridge.endpoints.guild, { quest_uuid: questUuid, action: action }] : [bridge.endpoints.guild, { quest_uuid: job.npc }];
         }
         return action ? [bridge.endpoints.npc, { npc_uuid: job.npc, action: action, quest_uuid: questUuid }] : [bridge.endpoints.npc, { npc_uuid: job.npc }];
     }
 
-    // A traveler's quest card has an Accept button for every quest not yet taken (no can_take flag).
-    function adventurerQuests(quests) {
-        if (!Array.isArray(quests)) return quests;
-        return quests.map(function (q) {
+    // Task kinds Auto Quests finishes by itself; guild quests with others (dungeons, fishing)
+    // would only fill the quest log.
+    var QUEST_DOABLE_TASKS = ['monsters', 'monsterslayer', 'items'];
+
+    function questIsDoable(quest) {
+        var tasks = quest && Array.isArray(quest.tasks) ? quest.tasks : [];
+        if (!tasks.length) return false;
+        for (var i = 0; i < tasks.length; i++) if (!tasks[i] || QUEST_DOABLE_TASKS.indexOf(tasks[i].key) === -1) return false;
+        return true;
+    }
+
+    // Guild quests (travelers and halls): an Accept button for every quest not yet taken (a
+    // traveler's card has no can_take flag), but only quests Auto Quests can do are taken.
+    function guildQuestActions(quests, heroTier) {
+        if (!Array.isArray(quests)) return [];
+        var list = quests.map(function (q) {
             if (!q || q.can_take != null) return q;
             var copy = {};
             for (var k in q) if (Object.prototype.hasOwnProperty.call(q, k)) copy[k] = q[k];
             copy.can_take = true;
             return copy;
         });
+        return npcQuestActions(list, heroTier).filter(function (a) { return a.action !== 'accept' || questIsDoable(a.quest); });
     }
 
-    function startNpcJob(bridge, npcUuid, now, inTown, kind) {
-        kind = kind === 'adventurer' ? 'adventurer' : 'npc';
+    function startNpcJob(bridge, npcUuid, now, inTown, kind, tier) {
+        kind = kind === 'adventurer' || kind === 'guild' ? kind : 'npc';
         questNpcTried.add(npcTriedKey(kind, npcUuid));
-        var job = { npc: npcUuid, kind: kind, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
+        var job = { npc: npcUuid, kind: kind, tier: tier != null ? String(tier) : null, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
         questNpcJob = job;
         try {
             var ask = npcQuestRequest(bridge, job);
@@ -2021,7 +2038,7 @@
             bridge.get(ask[0], ask[1]).then(function (res) {
                 if (questNpcJob !== job || job.runId !== questRunId) return;
                 var quests = res && res.result;
-                job.actions = npcQuestActions(kind === 'adventurer' ? adventurerQuests(quests) : quests, questHeroTier());
+                job.actions = kind === 'npc' ? npcQuestActions(quests, questHeroTier()) : guildQuestActions(quests, questHeroTier());
                 job.at = Date.now();
                 if (!job.actions.length) questNpcJob = null;
             }, function () {
@@ -2152,6 +2169,15 @@
                 if (!traveler || !traveler.uuid || traveler.is_author) continue;
                 if (questNpcTried.has(npcTriedKey('adventurer', traveler.uuid))) continue;
                 startNpcJob(bridge, traveler.uuid, now, true, 'adventurer');
+                return;
+            }
+            // The town's Adventurer's Guild hall: its quest board, by the hall's level (tier).
+            var halls = window.gigaTownApi && typeof window.gigaTownApi.shops === 'function' ? window.gigaTownApi.shops() || [] : [];
+            for (var hIdx = 0; hIdx < halls.length; hIdx++) {
+                var hall = halls[hIdx];
+                if (!hall || !hall.uuid || shopKind(hall) !== 29 || typeof hall.level !== 'number') continue;
+                if (questNpcTried.has(npcTriedKey('guild', hall.uuid))) continue;
+                startNpcJob(bridge, hall.uuid, now, true, 'guild', hall.level);
                 return;
             }
             if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {

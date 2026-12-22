@@ -3449,8 +3449,8 @@ var Ac = Ti((Kc, Ie) => {
                 shops: () => {
                     if (!gigaTownSelf.townState) return [];
                     const out = [];
-                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type });
-                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type });
+                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type, level: b.level });
+                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type, level: s.level });
                     return out;
                 },
                 openShop: b => { if (b && b.uuid) Kt({ uuid: b.uuid, name: b.name }); },

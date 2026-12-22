@@ -585,7 +585,7 @@ test('review: an NPC detour on the way does not count as a stalled walk', async 
 
 // ---- Travelers (Adventurer's Guild quests of other players) ----------------------------------
 
-const guildQuest = { uuid: 'gq1', tasks: [{ label: 'Pokonaj wrogów: Maruder Lizarr', progress: [0, 10] }], reward_gold: 4000 };
+const guildQuest = { uuid: 'gq1', tasks: [{ key: 'monsters', label: 'Pokonaj wrogów: Maruder Lizarr', progress: [0, 10] }], reward_gold: 4000 };
 
 test('a traveler on the map is visited and its guild quest accepted (like tapping Akceptuj)', async () => {
     const s = questGame();
@@ -624,4 +624,64 @@ test('travelers in a town are visited with Accept New Quests on', async () => {
     await s.run(4);
     assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild')),
         [['post', 'guild', { quest_uuid: 'gq1', action: 'accept' }]]);
+});
+
+// ---- Adventurer's Guild halls (shop type 29, level = board tier) ------------------------------
+
+test('town bridge lists shop levels (the guild board tier)', () => {
+    const block = h.avalonSource.match(/            window\.gigaTownApi = \{[\s\S]*?\n            \};/)[0];
+    const gigaTownSelf = { town: { uuid: 'suddun', shops: { g: { uuid: 'suddun:suddun_adventure_guild', name: 'Guild', type: 29, level: 5 } } },
+        townState: { buildings: [{ uuid: 'b1', name: 'Shop', shop_type: 0, type: 'building', level: 2 }] } };
+    const context = { window: {}, gigaTownSelf, Kt: () => {} };
+    h.runInNewContext(block, context);
+    assert.deepEqual(plain(context.window.gigaTownApi.shops()), [
+        { uuid: 'b1', name: 'Shop', shop_type: 0, type: 'building', level: 2 },
+        { uuid: 'suddun:suddun_adventure_guild', name: 'Guild', type: 29, level: 5 }
+    ]);
+});
+
+const guildBoard = { success: true, result: [
+    { uuid: 'dungeon', accepted: false, completed: false, can_take: true, tier: 5, tasks: [{ key: 'gauntlet', progress: [0, 5] }] },
+    { uuid: 'mine', accepted: true, completed: false, can_take: true, tier: 5, tasks: [{ key: 'monsters', progress: [0, 1] }] },
+    { uuid: 'wyvern', accepted: false, completed: false, can_take: true, tier: 5, tasks: [{ key: 'monsters', progress: [0, 5] }, { key: 'monsters', progress: [0, 5] }] },
+    { uuid: 'done', accepted: true, completed: false, can_take: true, tier: 5, tasks: [{ key: 'monsters', progress: [3, 3] }] },
+    { uuid: 'fish', accepted: false, completed: false, can_take: true, tier: 5, tasks: [{ key: 'fishing', progress: [0, 10] }] }
+] };
+
+test('a town Adventurer\'s Guild board: takes the quests Auto Quests can do and turns in finished ones', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.window.autoQuestBuy = false;
+    s.responses['GET guild'] = guildBoard;
+    s.window.questTick(); await s.flush();
+    fakeTown(s.window, s.calls, 'suddun', [], [{ uuid: 'suddun:suddun_adventure_guild', name: 'Gildia', type: 29, level: 5 },
+        { uuid: 'suddun:market', name: 'Sklep', type: 0 }]);
+    await s.run(6);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'guild')), [['get', 'guild', { tier: '5' }]]);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild')), [
+        ['post', 'guild', { tier: '5', action: 'accept', quest_uuid: 'wyvern' }],
+        ['post', 'guild', { tier: '5', action: 'complete', quest_uuid: 'done' }]
+    ]);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+});
+
+test('guild boards are left alone with Accept New Quests off', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = false;
+    s.window.autoQuestBuy = false;
+    s.responses['GET guild'] = guildBoard;
+    s.window.questTick(); await s.flush();
+    fakeTown(s.window, s.calls, 'suddun', [], [{ uuid: 'suddun:suddun_adventure_guild', name: 'Gildia', type: 29, level: 5 }]);
+    await s.run(4);
+    assert.equal(s.calls.filter(c => c[1] === 'guild').length, 0);
+});
+
+test('travelers offering a quest Auto Quests cannot do are not taken', async () => {
+    const s = questGame();
+    s.window.autoQuestTour = false;
+    s.responses['GET guild'] = { success: true, result: [{ uuid: 'fishq', tasks: [{ key: 'fishing', progress: [0, 10] }] }] };
+    s.setNpcs([{ id: 'a1', uuid: 'a1', x: 3, y: 0, hasNew: true, kind: 'adventurer' }]);
+    await s.run(6);
+    assert.ok(s.calls.some(c => c[0] === 'get' && c[1] === 'guild'));
+    assert.equal(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild').length, 0);
 });
