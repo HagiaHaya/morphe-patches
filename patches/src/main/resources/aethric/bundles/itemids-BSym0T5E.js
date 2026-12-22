@@ -1623,7 +1623,7 @@ const Ds = d({
         storyStore: Re,
         gameContext: Vr,
         openQuestgiver: il,
-        endpoints: { tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi },
+        endpoints: { tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii },
         get: (url, params) => V(url, params).then(r => r.data),
         post: (url, params) => x(url, params).then(r => r.data),
         refreshStory: () => V(pi).then(r => {

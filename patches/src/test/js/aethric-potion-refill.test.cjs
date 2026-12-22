@@ -97,7 +97,7 @@ function refillWorld(options = {}) {
     };
     let townUuid = options.startTown || null;
     let townLoaded = options.townLoaded !== undefined ? options.townLoaded : true;
-    const shops = options.shops || [{ uuid: 'market-1', name: 'Market', shop_type: 40 }];
+    const shops = options.shops || [{ uuid: 'market-1', name: 'Market', shop_type: 0, type: 'building' }];
     let leaveCount = 0;
     let goToTownCount = 0;
     const sceneApi = {
@@ -383,7 +383,12 @@ test('does not start in battle or while fishing', () => {
 test('reports a missing Market in Origin Town and clears the active flag', () => {
     const state = refillWorld({
         startTown: 'home',
-        shops: [{ uuid: 'shop-1', name: 'Shop', shop_type: 0 }],
+        shops: [
+            { uuid: 'home:house', name: 'Home', type: 'building' },
+            { uuid: 'b-1', name: 'Bestiary', shop_type: 2, type: 'building' },
+            { uuid: 'b-2', name: 'Residence', shop_type: 20, type: 'building' },
+            { uuid: 'home:house', name: 'Your Home', type: 23 }
+        ],
         inventory: [{ icon: X_HEALTH, count: 5 }],
         marketInventory: [healthPotionItem('i1', 10, 5)]
     });
@@ -394,6 +399,47 @@ test('reports a missing Market in Origin Town and clears the active flag', () =>
     assert.equal(state.hooks.state(), null);
     assert.match(state.toast.textContent, /No Market in Origin Town/);
     assert.equal(state.leaveCount, 0);
+});
+
+test('finds the Shop building that sells potions in a live Origin Town layout', () => {
+    // Shape read from a live game: the potion seller is the player's Shop building (shop_type 0),
+    // static town shops carry a numeric type and no shop_type, Your Home is type 23.
+    const state = refillWorld({
+        startTown: 'home',
+        shops: [
+            { uuid: 'home:house', name: 'Home', type: 'building' },
+            { uuid: 'home:building_J5BMN_', name: 'Sklep GremlinPL', shop_type: 0, type: 'building' },
+            { uuid: 'home:building_pfwi9E', name: 'Bestiariusz', shop_type: 2, type: 'building' },
+            { uuid: 'home:building_xrgEvX', name: 'Placówka Handlowa', shop_type: 24, type: 'building' },
+            { uuid: 'home:building_HEOHe6', name: 'Rezydencja', shop_type: 20, type: 'building' },
+            { uuid: 'home:house', name: 'Twój Dom', type: 23 }
+        ],
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 100, 5)]
+    });
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    assert.deepEqual(state.calls.filter(c => c[0] === 'openShop'), [['openShop', 'home:building_J5BMN_']]);
+    assert.deepEqual(state.calls.filter(c => c[0] === 'buy'), [['buy', 'i1', 55]]);
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.doesNotMatch(state.toast.textContent, /No Market/);
+});
+
+test('a static town shop with numeric type 0 and a type 40 market also count as markets', () => {
+    for (const shop of [{ uuid: 'loton:store', name: 'General Store', type: 0 },
+        { uuid: 'm40', name: 'Market', shop_type: 40, type: 'building' }]) {
+        const state = refillWorld({
+            startTown: 'home',
+            shops: [{ uuid: 'home:house', name: 'Your Home', type: 23 }, shop],
+            inventory: [{ icon: X_HEALTH, count: 5 }],
+            marketInventory: [healthPotionItem('i1', 100, 5)]
+        });
+        state.clock.now += 1000;
+        state.hooks.tick();
+        state.runTicks();
+        assert.deepEqual(state.calls.filter(c => c[0] === 'openShop'), [['openShop', shop.uuid]]);
+    }
 });
 
 test('off toggle does no work', () => {
@@ -503,13 +549,15 @@ test('bundles carry the Potion Refill bridge anchors', () => {
 });
 
 function marketHarness(options = {}) {
-    const cls = common.match(/let F\$ = class extends ne \{[\s\S]*?\n\};/)[0];
+    const name = options.cls || 'F$';
+    const cls = common.match(new RegExp('let ' + name.replace('$', '\\$') + ' = class extends ne \\{[\\s\\S]*?\\n\\};'))[0];
     const posts = [];
     const events = { play: [], sends: [], refresh: 0, errors: [], messages: [] };
     const context = {
         ne: class {},
         window: {},
         Ou: '',
+        pht: '',
         Ke: '/api/shopkeeper/',
         K: options.K || ((url, body) => {
             posts.push([url, body]);
@@ -522,7 +570,7 @@ function marketHarness(options = {}) {
         Ns: '/api/shops/',
         yt: { shop: null }
     };
-    const Market = runInNewContext(cls + '\nF$', context);
+    const Market = runInNewContext(cls + '\n' + name, context);
     const market = new Market();
     market.shop = { uuid: 'market-1' };
     market.user = { gold: options.gold != null ? options.gold : 100 };
@@ -586,4 +634,22 @@ test('Market gigaBuy rejects loading, insufficient gold, stock and server failur
     await new Promise(resolve => threw.market.gigaBuy(item, 1, value => { ok = value; resolve(); }));
     assert.equal(ok, false);
     assert.equal(threw.market.loading, false);
+});
+
+test('the Shop (type 0) component exposes the same Market bridge and gigaBuy', async () => {
+    const { market, context, posts } = marketHarness({ cls: 'P$', gold: 1000 });
+    const item = { id: 'i1', name: 'Small Health Potion', price: 100, quantity: null };
+    let result = null;
+    await new Promise(resolve => market.gigaBuy(item, 3, ok => { result = ok; resolve(); }));
+    assert.equal(result, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(posts)), [['/api/shopkeeper/', {
+        item_id: 'i1', action: 'buy', quantity: 3, uuid: 'market-1'
+    }]]);
+    market.mounted();
+    assert.equal(context.window.gigaMarket, market);
+    market.unmounted();
+    assert.equal(context.window.gigaMarket, null);
+    const poor = marketHarness({ cls: 'P$', gold: 50 });
+    poor.market.gigaBuy(item, 1, ok => { result = ok; });
+    assert.equal(result, false);
 });

@@ -113,13 +113,13 @@ test('itemids quest bridge exposes stores, endpoints and response-body helpers',
         result: url === 'story' ? [{ uuid: 'giver1' }] : [], hints: ['h'], hints_meta: ['m'] } });
     const x = (url, params) => Promise.resolve({ data: { success: true, url, params } });
     const context = { window: {}, Re, Vr, il: uuid => uuid, Vi: 'tracker', Ni: 'npc', ji: 'storyList',
-        pi: 'story', Qi: 'map', qi: 'towns', V, x };
+        pi: 'story', Qi: 'map', qi: 'towns', ii: 'codex', V, x };
     runInNewContext(block[0], context);
     const bridge = context.window.gigaQuestBridge;
     assert.equal(bridge.storyStore, Re);
     assert.equal(bridge.gameContext, Vr);
     assert.deepEqual(plain(bridge.endpoints), { tracker: 'tracker', npc: 'npc', storyList: 'storyList',
-        story: 'story', map: 'map', towns: 'towns' });
+        story: 'story', map: 'map', towns: 'towns', codex: 'codex' });
     const got = await bridge.get('u', { a: 1 });
     assert.equal(got.url, 'u');
     assert.equal(got.params.a, 1);
@@ -153,10 +153,15 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
         nearestTown: null
     };
     const T = {
-        loton: { type: 'town', worldmap_tile: { x: 194, y: 260 } },
-        reg: { type: 'region', bounds: [{ left: 10, right: 20, top: 30, bottom: 40 }] }
+        loton: { type: 'town', name: 'Loton', worldmap_tile: { x: 194, y: 260 } },
+        reg: { type: 'region', uuid: 'reg', name: 'Great Athantia', tier: 4, bounds: [{ left: 10, right: 20, top: 30, bottom: 40 }] },
+        desert: { type: 'region', uuid: 'desert', name: 'Suddun Desert', tier: 5, bounds: [{ left: 0, right: 2, top: 0, bottom: 2 }] },
+        high: { type: 'region', uuid: 'high', name: 'Olympia', tier: 9, bounds: [{ left: 0, right: 2, top: 0, bottom: 2 }] },
+        nobounds: { type: 'region', uuid: 'nobounds', name: 'Dungeons' }
     };
-    const context = { window: {}, gigaSelf, T, W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0 };
+    gigaSelf.user = { tier: 6 };
+    const pl = { 'Great Athantia': 'Wielka Athantia', 'Suddun Desert': 'Pustynia Suddun', Olympia: 'Olimp', Loton: 'Loton', Dungeons: 'Lochy' };
+    const context = { window: { app: { $t: k => pl[k] || k } }, gigaSelf, T, W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0 };
     runInNewContext(bridge, context);
     const api = context.window.gigaSceneApi;
     assert.deepEqual(plain(api.mobs()), [
@@ -170,6 +175,11 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
     assert.equal(api.enterTown('nope'), false);
     assert.deepEqual(plain(api.regionCenter('reg')), { x: 15, y: 35 });
     assert.equal(api.regionCenter('nope'), null);
+    // Codex "Found in:" names are localized; T names are English keys translated with $t.
+    assert.deepEqual(plain(api.regionsNamed(['Pustynia Suddun', 'Lochy', 'Loton', ' wielka athantia ', 'Olimp', 'Nowhere'])),
+        ['desert', 'reg']);
+    assert.deepEqual(plain(api.regionsNamed(['Great Athantia'])), ['reg']);
+    assert.deepEqual(plain(api.regionsNamed(null)), []);
 });
 
 test('town scene is exposed for Auto Quests and battle results dismiss when Auto Quests is on', () => {
@@ -301,7 +311,7 @@ function questGame() {
     const responses = {};
     const bridge = {
         storyStore: store, gameContext: { tracked_quest: null },
-        endpoints: { tracker: 'tracker', npc: 'npc', storyList: 'storyList', story: 'story', map: 'map', towns: 'towns' },
+        endpoints: { tracker: 'tracker', npc: 'npc', storyList: 'storyList', story: 'story', map: 'map', towns: 'towns', codex: 'codex' },
         openQuestgiver(uuid) {
             calls.push(['open', uuid]);
             store.conversationOpen = true;
@@ -328,7 +338,8 @@ function questGame() {
         teleportTo(loc) { calls.push(['tp', loc.x, loc.y]); },
         engage(id, ok, fail) { calls.push(['engage', id]); api.lastEngage = { id, ok, fail }; },
         enterTown(uuid) { calls.push(['enterTown', uuid]); return api.canEnterTown !== false; },
-        regionCenter(uuid) { return uuid === 'reg1' ? { x: 15, y: 35 } : null; },
+        regionCenter(uuid) { return ({ reg1: { x: 15, y: 35 }, reg2: { x: 50, y: 60 } })[uuid] || null; },
+        regionsNamed(names) { return (names || []).map(n => ({ 'Region One': 'reg1', 'Region Two': 'reg2' })[n]).filter(Boolean); },
         openChest(id) { calls.push(['openChest', id]); },
         chests: () => []
     };
@@ -517,7 +528,7 @@ test('story kill objective teleports to region, scans mobs, teleports to target 
     assert.ok(s.calls.slice(before).some(c => c[0] === 'post' && c[2] && c[2].action === 'sync'));
 });
 
-test('empty locations advance through every location before cycling', async () => {
+test('empty locations advance through every location, then the objective rests and retries', async () => {
     const s = questGame();
     s.store.metaHints = [killHint([['reg1', [10, 20]], ['reg2', [30, 40]]])];
     s.setMobs([]);
@@ -530,10 +541,53 @@ test('empty locations advance through every location before cycling', async () =
     assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 30, 40]]);
     s.clock.now += 1500; s.window.questTick();
     s.clock.now += 4000; s.window.questTick();
-    await s.flush();
+    s.window.questTick(); // pass finished (a timed quest refresh may take a tick)
+    for (let i = 0; i < 5; i++) { s.window.questTick(); await s.flush(); }
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 2);
+    assert.match(s.toast.textContent, /retry/i);
+    s.clock.now += 61000;
+    for (let i = 0; i < 3; i++) { s.window.questTick(); await s.flush(); }
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp').slice(2), [['tp', 10, 20]]);
+});
+
+function trackerSync(quests) {
+    return { success: true, result: { quests: [{ heading: 'Guild', quests: quests.map(q => ({ type: 'quest', quest: q })) }] } };
+}
+
+test('tracked kill tasks look up the monster in the codex and hunt in its regions', async () => {
+    const s = questGame();
+    s.responses['POST tracker sync'] = trackerSync([
+        { uuid: 'q1', type_id: 'guild', name: 'Hunt', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'bear', progress: [0, 1] }] }
+    ]);
+    s.responses['GET codex'] = { success: true, result: [{ uuid: 'bear', seeds_on: 'Region Two, Dungeons, Region One' }] };
+    s.setMobs([]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick(); await s.flush();
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'codex')), [['get', 'codex', { entry: 'bear' }]]);
     s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 50, 60]]);
+    s.clock.now += 1500; s.window.questTick();
+    s.clock.now += 4000; s.window.questTick();
+    s.setMobs([{ id: 'b1', x: 16, y: 36, type_id: 'bear', needsQuest: true }]);
     s.window.questTick();
-    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20], ['tp', 30, 40], ['tp', 10, 20]]);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp').slice(1), [['tp', 15, 35]]);
+    s.clock.now += 1500; s.window.questTick();
+    s.clock.now += 500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'b1']]);
+    // The lookup is cached: a later search does not ask the codex again.
+    assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'codex').length, 1);
+});
+
+test('a kill objective with no reachable target gives way to the next objective', async () => {
+    const s = questGame();
+    s.responses['POST tracker sync'] = trackerSync([
+        { uuid: 'q1', type_id: 'guild', name: 'Rare', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'bear', progress: [0, 1] }] },
+        { uuid: 'q2', type_id: 'guild', name: 'Common', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'rat', progress: [0, 3] }] }
+    ]);
+    s.responses['GET codex'] = Promise.reject(new Error('offline'));
+    s.setMobs([{ id: 'r1', x: 3, y: 4, type_id: 'rat', needsQuest: true }]);
+    for (let i = 0; i < 24; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage')[0], ['engage', 'r1']);
 });
 
 test('refused engagements retry and skip a mob after three failures', async () => {
@@ -732,4 +786,72 @@ test('Accept New Quests accepts eligible NPC quests one per request', async () =
     off.window.questTick();
     await off.flush();
     assert.equal(off.calls.filter(c => c[0] === 'get' && c[1] === 'npc').length, 0);
+});
+
+test('Auto Quests pauses while a potion refill trip is active', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]]])];
+    s.window.questTick(); await s.flush();
+    s.window.gigaRefillActive = true;
+    s.window.questTick();
+    s.clock.now += 2000;
+    s.window.questTick();
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+    s.window.gigaRefillActive = false;
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 10, 20]]);
+});
+
+test('a search fights any mob another quest still needs when its own target is absent', async () => {
+    const s = questGame();
+    s.responses['POST tracker sync'] = trackerSync([
+        { uuid: 'q1', type_id: 'guild', name: 'Rare', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'bear', progress: [0, 1] }] },
+        { uuid: 'q2', type_id: 'guild', name: 'Lizards', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'lizard', progress: [0, 10] }] }
+    ]);
+    s.responses['GET codex'] = { success: true, result: [{ seeds_on: 'Region One' }] };
+    s.setMobs([
+        { id: 'plain', x: 14, y: 35, type_id: 'crow', needsQuest: false },
+        { id: 'liz', x: 20, y: 30, type_id: 'lizard', needsQuest: false },
+        { id: 'snake', x: 40, y: 30, type_id: 'snake', needsQuest: true }
+    ]);
+    s.window.questTick(); await s.flush();
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 15, 35]]);
+    s.clock.now += 1500; s.window.questTick();
+    s.clock.now += 500; s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'liz']]);
+});
+
+test('an exhausted objective rotates to the next objective and its regions', async () => {
+    const s = questGame();
+    s.responses['POST tracker sync'] = trackerSync([
+        { uuid: 'q1', type_id: 'guild', name: 'Rare', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'bear', progress: [0, 1] }] },
+        { uuid: 'q2', type_id: 'guild', name: 'Wolves', can_complete: true, tasks: [{ key: 'monsters', subject_id: 'wolf', progress: [0, 3] }] }
+    ]);
+    const codex = { bear: 'Region One', wolf: 'Region Two' };
+    s.bridge.get = (url, params) => {
+        s.calls.push(['get', url, params]);
+        return Promise.resolve(url === 'codex' ? { success: true, result: [{ seeds_on: codex[params.entry] }] } : { success: true, result: {} });
+    };
+    s.setMobs([]);
+    for (let i = 0; i < 20; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
+    const tps = s.calls.filter(c => c[0] === 'tp').map(c => c[1] + ',' + c[2]);
+    assert.equal(tps[0], '15,35');
+    assert.ok(tps.includes('50,60'), tps.join(' '));
+});
+
+test('Auto Quests says once that it waits for HP or mana above the minimum', async () => {
+    const s = questGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]]])];
+    s.window.autoBattleMinHpPercent = 20;
+    s.window.currentUser.current_hp = 5;
+    s.window.gigaSceneApi.hero = () => s.window.currentUser;
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.match(s.toast.textContent, /waiting/i);
+    s.toast.textContent = '';
+    s.window.questTick();
+    assert.equal(s.toast.textContent, '');
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
 });
