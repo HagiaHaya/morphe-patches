@@ -1364,7 +1364,7 @@
     var questTownLeaving = null;
     var questNpcJob = null;
     var QUEST_NPC_RETRY_MS = 600000;
-    var QUEST_NPC_RANGE = 40;
+    var QUEST_NPC_RANGE = 60;
     var QUEST_NPC_JOB_TIMEOUT_MS = 15000;
     var QUEST_NPC_VISIT_TIMEOUT_MS = 30000;
     var questNpcTried = makeSkipList(QUEST_NPC_RETRY_MS);
@@ -1985,14 +1985,43 @@
 
     // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
     // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
-    function startNpcJob(bridge, npcUuid, now, inTown) {
-        questNpcTried.add('npc:' + npcUuid);
-        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
+    // Quest requests of a quest holder: NPCs use /api/quests/npc/ ({npc_uuid}), travelers the
+    // Adventurer's Guild card's /api/quests/guild/ ({quest_uuid: traveler}, then {quest_uuid: quest}).
+    function npcTriedKey(kind, uuid) {
+        return (kind === 'adventurer' ? 'adventurer:' : 'npc:') + uuid;
+    }
+
+    function npcQuestRequest(bridge, job, action, questUuid) {
+        if (job.kind === 'adventurer') {
+            return action ? [bridge.endpoints.guild, { quest_uuid: questUuid, action: action }] : [bridge.endpoints.guild, { quest_uuid: job.npc }];
+        }
+        return action ? [bridge.endpoints.npc, { npc_uuid: job.npc, action: action, quest_uuid: questUuid }] : [bridge.endpoints.npc, { npc_uuid: job.npc }];
+    }
+
+    // A traveler's quest card has an Accept button for every quest not yet taken (no can_take flag).
+    function adventurerQuests(quests) {
+        if (!Array.isArray(quests)) return quests;
+        return quests.map(function (q) {
+            if (!q || q.can_take != null) return q;
+            var copy = {};
+            for (var k in q) if (Object.prototype.hasOwnProperty.call(q, k)) copy[k] = q[k];
+            copy.can_take = true;
+            return copy;
+        });
+    }
+
+    function startNpcJob(bridge, npcUuid, now, inTown, kind) {
+        kind = kind === 'adventurer' ? 'adventurer' : 'npc';
+        questNpcTried.add(npcTriedKey(kind, npcUuid));
+        var job = { npc: npcUuid, kind: kind, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
         questNpcJob = job;
         try {
-            bridge.get(bridge.endpoints.npc, { npc_uuid: npcUuid }).then(function (res) {
+            var ask = npcQuestRequest(bridge, job);
+            if (!ask[0]) { questNpcJob = null; return job; }
+            bridge.get(ask[0], ask[1]).then(function (res) {
                 if (questNpcJob !== job || job.runId !== questRunId) return;
-                job.actions = npcQuestActions(res && res.result, questHeroTier());
+                var quests = res && res.result;
+                job.actions = npcQuestActions(kind === 'adventurer' ? adventurerQuests(quests) : quests, questHeroTier());
                 job.at = Date.now();
                 if (!job.actions.length) questNpcJob = null;
             }, function () {
@@ -2021,7 +2050,8 @@
         }
         var step = job.actions[job.index++];
         job.at = now;
-        bridge.post(bridge.endpoints.npc, { npc_uuid: job.npc, action: step.action, quest_uuid: step.quest.uuid });
+        var send = npcQuestRequest(bridge, job, step.action, step.quest.uuid);
+        bridge.post(send[0], send[1]);
     }
 
     // On the world map (always while Auto Quests is on, whatever Accept New Quests says): walk (or
@@ -2045,10 +2075,10 @@
                 var begin = function () {
                     if (started || runId !== questRunId) return;
                     started = true;
-                    startNpcJob(bridge, visit.uuid, Date.now());
+                    startNpcJob(bridge, visit.uuid, Date.now(), false, visit.kind);
                 };
                 if (typeof api.refresh === 'function') api.refresh(begin); else begin();
-                if (!started) questNpcJob = { npc: visit.uuid, actions: null, index: 0, at: now, runId: runId, waiting: true };
+                if (!started) questNpcJob = { npc: visit.uuid, kind: visit.kind, actions: null, index: 0, at: now, runId: runId, waiting: true };
                 return true;
             }
             if (!questNpcVisit.dest || Math.abs(questNpcVisit.dest.x - target.x) + Math.abs(questNpcVisit.dest.y - target.y) > 1) {
@@ -2062,13 +2092,13 @@
         for (var i = 0; i < npcs.length; i++) {
             var npc = npcs[i];
             if (!npc || !(npc.hasNew || npc.hasActive) || typeof npc.x !== 'number' || typeof npc.y !== 'number') continue;
-            if (questNpcTried.has('npc:' + npc.uuid)) continue;
+            if (questNpcTried.has(npcTriedKey(npc.kind, npc.uuid))) continue;
             var d = tileDistance(me, npc);
             if (d <= QUEST_NPC_RANGE && d < bestD) { best = npc; bestD = d; }
         }
         if (!best) return false;
-        questNpcTried.add('npc:' + best.uuid);
-        questNpcVisit = { id: best.id, uuid: best.uuid, at: now, dest: null };
+        questNpcTried.add(npcTriedKey(best.kind, best.uuid));
+        questNpcVisit = { id: best.id, uuid: best.uuid, kind: best.kind, at: now, dest: null };
         return performNpcPickup(api, bridge, now);
     }
 
@@ -2113,6 +2143,15 @@
                 if (!npc || !npc.uuid || !(npc.has_new_quests || npc.has_active_quests)) continue;
                 if (questNpcTried.has('npc:' + npc.uuid)) continue;
                 startNpcJob(bridge, npc.uuid, now, true);
+                return;
+            }
+            // Travelers resting in town (always "!" over their heads) offer guild quests too.
+            var travelers = Array.isArray(state.adventurers) ? state.adventurers : [];
+            for (var a = 0; a < travelers.length; a++) {
+                var traveler = travelers[a];
+                if (!traveler || !traveler.uuid || traveler.is_author) continue;
+                if (questNpcTried.has(npcTriedKey('adventurer', traveler.uuid))) continue;
+                startNpcJob(bridge, traveler.uuid, now, true, 'adventurer');
                 return;
             }
             if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {

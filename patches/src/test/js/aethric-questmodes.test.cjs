@@ -15,6 +15,10 @@ function mapBridge(water) {
                 n1: { entity: { uuid: 'n1', name: 'Hermit', has_new_quests: true, location: [12, 11] } },
                 n2: { entity: { uuid: 'n2', name: 'Quiet', location: [1, 1] } },
                 n3: { removed: true, entity: { uuid: 'n3', has_new_quests: true, location: [2, 2] } }
+            } },
+            adventurers: { nodes: {
+                a1: { entity: { uuid: 'a1', name: 'Leoryk', tier: 4, location: [30, 20] } },
+                a2: { entity: { uuid: 'a2', name: 'Mine', is_author: true, location: [3, 3] } }
             } }
         },
         forceLocation: loc => calls.push(['force', plain(loc)]),
@@ -68,8 +72,10 @@ test('map bridge lists towns and quest NPCs, refreshes with a callback and enter
     assert.deepEqual(plain(api.townTile('loton')), { x: 194, y: 260 });
     assert.equal(api.townTile('reg'), null);
     assert.deepEqual(plain(api.npcs()), [
-        { id: 'n1', uuid: 'n1', name: 'Hermit', x: 11, y: 12, hasNew: true, hasActive: false },
-        { id: 'n2', uuid: 'n2', name: 'Quiet', x: 1, y: 1, hasNew: false, hasActive: false }
+        { id: 'n1', uuid: 'n1', name: 'Hermit', x: 11, y: 12, hasNew: true, hasActive: false, kind: 'npc' },
+        { id: 'n2', uuid: 'n2', name: 'Quiet', x: 1, y: 1, hasNew: false, hasActive: false, kind: 'npc' },
+        // Travelers (other players' Adventurer's Guild quests) always offer a quest, except your own.
+        { id: 'a1', uuid: 'a1', name: 'Leoryk', x: 20, y: 30, hasNew: true, hasActive: false, kind: 'adventurer' }
     ]);
     let done = 0;
     api.refresh(() => done++);
@@ -88,7 +94,7 @@ test('map bridge lists towns and quest NPCs, refreshes with a callback and enter
 });
 
 test('quest bridge exposes the shopkeeper endpoint', () => {
-    assert.match(h.itemSource, /endpoints: \{ tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii, shopkeeper: qt \}/);
+    assert.match(h.itemSource, /endpoints: \{ tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii, shopkeeper: qt, guild: zi \}/);
 });
 
 const rowFinder = tab => label => tab.children.find(row => row.children[0] && row.children[0].children[0] &&
@@ -575,4 +581,47 @@ test('review: an NPC detour on the way does not count as a stalled walk', async 
     await s.run(3);
     assert.equal(s.calls.some(c => c[0] === 'walk' && c[1] === -40), false, 'did not give up on the first location');
     assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 100, 100]]);
+});
+
+// ---- Travelers (Adventurer's Guild quests of other players) ----------------------------------
+
+const guildQuest = { uuid: 'gq1', tasks: [{ label: 'Pokonaj wrogów: Maruder Lizarr', progress: [0, 10] }], reward_gold: 4000 };
+
+test('a traveler on the map is visited and its guild quest accepted (like tapping Akceptuj)', async () => {
+    const s = questGame();
+    s.window.autoQuestTour = false;
+    s.responses['GET guild'] = { success: true, result: [guildQuest] };
+    s.setNpcs([{ id: 'a1', uuid: 'a1', name: 'Leoryk', x: 50, y: 30, hasNew: true, hasActive: false, kind: 'adventurer' }]);
+    await s.run(2);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 50, 30]], 'a traveler 58 tiles away is still visited');
+    await s.run(3);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'guild')), [['get', 'guild', { quest_uuid: 'a1' }]]);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild')),
+        [['post', 'guild', { quest_uuid: 'gq1', action: 'accept' }]]);
+    assert.equal(s.calls.filter(c => c[1] === 'npc').length, 0, 'not the NPC request');
+});
+
+test('a traveler whose quest is done gets it turned in; one already accepted is left alone', async () => {
+    const s = questGame();
+    s.window.autoQuestTour = false;
+    s.responses['GET guild'] = { success: true, result: [
+        { uuid: 'done', accepted: true, tasks: [{ progress: [10, 10] }] },
+        { uuid: 'busy', accepted: true, tasks: [{ progress: [3, 10] }] }] };
+    s.setNpcs([{ id: 'a1', uuid: 'a1', x: 3, y: 0, hasNew: true, kind: 'adventurer' }]);
+    await s.run(6);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild')),
+        [['post', 'guild', { quest_uuid: 'done', action: 'complete' }]]);
+});
+
+test('travelers in a town are visited with Accept New Quests on', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.responses['GET guild'] = { success: true, result: [guildQuest] };
+    s.window.questTick(); await s.flush();
+    const npcs = [];
+    npcs.adventurers = [{ uuid: 'a7', name: 'Leoryk' }];
+    fakeTown(s.window, s.calls, 'loton', npcs, []);
+    await s.run(4);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'guild')),
+        [['post', 'guild', { quest_uuid: 'gq1', action: 'accept' }]]);
 });
