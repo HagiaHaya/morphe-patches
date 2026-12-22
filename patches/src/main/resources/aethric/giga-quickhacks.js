@@ -1445,7 +1445,12 @@
         if (!questTownTravel || questTownTravel.key !== key) {
             var tile = typeof api.townTile === 'function' ? api.townTile(town) : null;
             if (!tile) return 'failed';
-            questTownTravel = { key: key, travel: makeQuestTravel(tile, QUEST_TRAVEL_ARRIVE) };
+            questTownTravel = { key: key, travel: makeQuestTravel(tile, QUEST_TRAVEL_ARRIVE), scanAt: now };
+        }
+        // Ask for the surroundings now and then on the way: NPCs met en route get visited.
+        if (now - questTownTravel.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+            questTownTravel.scanAt = now;
+            api.scan();
         }
         var result = questTravelStep(api, questTownTravel.travel, now);
         if (result === 'travelling') return result;
@@ -1980,9 +1985,9 @@
 
     // Ask an NPC for its quests, then accept / turn in one per request. The answer is checked
     // against the run it was asked for, so a late reply after Auto Quests was switched off does nothing.
-    function startNpcJob(bridge, npcUuid, now) {
+    function startNpcJob(bridge, npcUuid, now, inTown) {
         questNpcTried.add('npc:' + npcUuid);
-        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId };
+        var job = { npc: npcUuid, actions: null, index: 0, at: now, runId: questRunId, town: !!inTown };
         questNpcJob = job;
         try {
             bridge.get(bridge.endpoints.npc, { npc_uuid: npcUuid }).then(function (res) {
@@ -2019,11 +2024,11 @@
         bridge.post(bridge.endpoints.npc, { npc_uuid: job.npc, action: step.action, quest_uuid: step.quest.uuid });
     }
 
-    // Accept New Quests on the world map: walk (or teleport) up to the nearest NPC showing a quest
-    // mark within QUEST_NPC_RANGE tiles, send the position, then work through its quests.
+    // On the world map (always while Auto Quests is on, whatever Accept New Quests says): walk (or
+    // teleport) up to the nearest NPC showing a quest mark within QUEST_NPC_RANGE tiles, send the
+    // position, then work through its quests. NPCs met on the way to a quest place count the same.
     // Returns true while it owns this tick.
     function performNpcPickup(api, bridge, now) {
-        if (!window.autoQuestAccept) return false;
         if (questNpcJob) { advanceNpcJob(bridge, now); return true; }
         var me = api.origin();
         if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return false;
@@ -2072,6 +2077,9 @@
         var state = town && town.townState;
         if (!state) return;
         if (questTownLeaving === town) return;
+        // A world-map NPC job cannot go on in a town, and town NPCs need Accept New Quests.
+        if (questNpcJob && (!questNpcJob.town || !window.autoQuestAccept)) questNpcJob = null;
+        questNpcVisit = null;
         var townUuid = town.town && town.town.uuid;
         if (questTalkTarget && questTalkTarget.town !== townUuid) {
             questTalkTarget = null;
@@ -2104,7 +2112,7 @@
                 var npc = npcs[i];
                 if (!npc || !npc.uuid || !(npc.has_new_quests || npc.has_active_quests)) continue;
                 if (questNpcTried.has('npc:' + npc.uuid)) continue;
-                startNpcJob(bridge, npc.uuid, now);
+                startNpcJob(bridge, npc.uuid, now, true);
                 return;
             }
             if (!questNpcJob && !questTalkTarget && !store.conversationOpen) {
@@ -2530,8 +2538,6 @@
         }
         var bridge = window.gigaQuestBridge;
         if (!bridge) return;
-        // Accept New Quests switched off: forget a pending NPC visit or job (it would keep the hero in town).
-        if (!window.autoQuestAccept) { questNpcJob = null; questNpcVisit = null; }
         var store = bridge.storyStore || {};
         if (store.conversationOpen) {
             holdQuestTravel(now);
@@ -3278,7 +3284,7 @@
     function buildQuestsTab() {
         var wrap = document.createElement('div');
         wrap.appendChild(sectionTitle('Auto Quests'));
-        wrap.appendChild(makeToggle('Auto Quests', 'Travel to quest regions and find and kill required mobs, collect quest items, talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
+        wrap.appendChild(makeToggle('Auto Quests', 'Travel to quest regions and find and kill required mobs, collect quest items, talk to quest NPCs, take quests from NPCs met on the map, then turn in finished quests', window.autoQuest, function (checked) {
             window.autoQuest = checked;
             syncAutoQuests();
             saveSettings();
@@ -3287,7 +3293,7 @@
             window.autoQuestTeleport = checked;
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Accept New Quests', 'Take and turn in quests from NPCs on the map and in towns, and from quest givers with new quests', window.autoQuestAccept, function (checked) {
+        wrap.appendChild(makeToggle('Accept New Quests', 'In towns, take and turn in NPC quests and visit quest givers with new quests (NPCs met on the map are always visited)', window.autoQuestAccept, function (checked) {
             window.autoQuestAccept = checked;
             saveSettings();
         }));
