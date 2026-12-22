@@ -1,3 +1,17 @@
+## [1.6.0-dev.20](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.19...v1.6.0-dev.20) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Harden Auto Quests buying, item hunts and walks ([aeca141](https://github.com/HagiaHaya/morphe-patches/commit/aeca1410ada94280d071bf50ccac1bf1b01f02a2))
+* **Aethric:** Keep map bridge teleports and walks out of water ([7a3176f](https://github.com/HagiaHaya/morphe-patches/commit/7a3176fa6d8571b4bafb502dde163c6701279dbc))
+* **Aethric:** Take NPC quests on the world map and in towns in Auto Quests ([4484a4f](https://github.com/HagiaHaya/morphe-patches/commit/4484a4fdb5b4038519334641f7e9582231798559))
+* **Aethric:** Walk instead of teleporting when Auto Quests Teleport is off ([65edb08](https://github.com/HagiaHaya/morphe-patches/commit/65edb087addee7bced71f169498e68fb87c3a144))
+
+### ✨ New Features
+
+* **Aethric:** Collect quest items and tour towns in Auto Quests ([5457e6f](https://github.com/HagiaHaya/morphe-patches/commit/5457e6fd85f6bbb0762372d8793188767f4ae49d))
+* **Aethric:** Move Auto Quests to a Quests tab with Teleport, Buy and Tour switches ([f3a5c49](https://github.com/HagiaHaya/morphe-patches/commit/f3a5c49e8781fb2c91f4c8aa68bdf01c974ffd6c))
+
 ## [1.6.0-dev.19](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.18...v1.6.0-dev.19) (2026-12-22)
 
 ### 🐛 Bug Fixes
