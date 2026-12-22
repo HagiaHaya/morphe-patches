@@ -3449,8 +3449,8 @@ var Ac = Ti((Kc, Ie) => {
                 shops: () => {
                     if (!gigaTownSelf.townState) return [];
                     const out = [];
-                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type });
-                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type });
+                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type, level: b.level });
+                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type, level: s.level });
                     return out;
                 },
                 openShop: b => { if (b && b.uuid) Kt({ uuid: b.uuid, name: b.name }); },
@@ -6086,18 +6086,27 @@ var Ac = Ti((Kc, Ie) => {
                 },
                 towns: () => Object.entries(T).filter(([, p]) => p && p.type === "town" && p.worldmap_tile)
                     .map(([key, p]) => ({ uuid: key, name: p.name, tier: typeof p.tier === "number" ? p.tier : 0, x: p.worldmap_tile.x, y: p.worldmap_tile.y })),
-                // World-map NPCs and whether they offer ("!") or hold ("?") quests.
+                // World-map NPCs and whether they offer ("!") or hold ("?") quests, plus travelers:
+                // other players' Adventurer's Guild quests (their card always offers one; skip your own).
                 npcs: () => {
-                    const gp = gigaSelf.populations && gigaSelf.populations.npcs;
-                    if (!gp) return [];
                     const out = [];
-                    for (const [id, gn] of Object.entries(gp.nodes)) {
+                    const gp = gigaSelf.populations && gigaSelf.populations.npcs;
+                    for (const [id, gn] of Object.entries(gp ? gp.nodes : {})) {
                         if (gn.removed || !gn.entity) continue;
                         const gl = gn.entity.location;
                         const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
                         if (!loc) continue;
                         out.push({ id, uuid: gn.entity.uuid || id, name: gn.entity.name, x: loc.x, y: loc.y,
-                            hasNew: !!gn.entity.has_new_quests, hasActive: !!gn.entity.has_active_quests });
+                            hasNew: !!gn.entity.has_new_quests, hasActive: !!gn.entity.has_active_quests, kind: "npc" });
+                    }
+                    const ga = gigaSelf.populations && gigaSelf.populations.adventurers;
+                    for (const [id, gn] of Object.entries(ga ? ga.nodes : {})) {
+                        if (gn.removed || !gn.entity || gn.entity.is_author) continue;
+                        const gl = gn.entity.location;
+                        const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                        if (!loc) continue;
+                        out.push({ id, uuid: gn.entity.uuid || id, name: gn.entity.name, x: loc.x, y: loc.y,
+                            hasNew: true, hasActive: false, kind: "adventurer" });
                     }
                     return out;
                 },

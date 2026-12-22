@@ -71,7 +71,7 @@ function questGame(storage) {
     const bridge = {
         storyStore: store, gameContext: { tracked_quest: null },
         endpoints: { tracker: 'tracker', npc: 'npc', storyList: 'storyList', story: 'story', map: 'map',
-            towns: 'towns', codex: 'codex', shopkeeper: 'shopkeeper' },
+            towns: 'towns', codex: 'codex', shopkeeper: 'shopkeeper', guild: 'guild' },
         openQuestgiver(uuid) {
             calls.push(['open', uuid]);
             store.conversationOpen = true;
@@ -138,7 +138,7 @@ function questGame(storage) {
 function fakeTown(window, calls, uuid = 'loton', npcs = [], shops = []) {
     const town = {
         town: { uuid },
-        townState: { npcs },
+        townState: { npcs, adventurers: npcs.adventurers || [] },
         leave() { calls.push(['leave']); window.gigaTown = null; window.gigaTownApi = null; }
     };
     window.gigaTown = town;

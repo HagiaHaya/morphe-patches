@@ -106,13 +106,13 @@ test('itemids quest bridge exposes stores, endpoints and response-body helpers',
         result: url === 'story' ? [{ uuid: 'giver1' }] : [], hints: ['h'], hints_meta: ['m'] } });
     const x = (url, params) => Promise.resolve({ data: { success: true, url, params } });
     const context = { window: {}, Re, Vr, il: uuid => uuid, Vi: 'tracker', Ni: 'npc', ji: 'storyList',
-        pi: 'story', Qi: 'map', qi: 'towns', ii: 'codex', qt: 'shopkeeper', V, x };
+        pi: 'story', Qi: 'map', qi: 'towns', ii: 'codex', qt: 'shopkeeper', zi: 'guild', V, x };
     runInNewContext(block[0], context);
     const bridge = context.window.gigaQuestBridge;
     assert.equal(bridge.storyStore, Re);
     assert.equal(bridge.gameContext, Vr);
     assert.deepEqual(plain(bridge.endpoints), { tracker: 'tracker', npc: 'npc', storyList: 'storyList',
-        story: 'story', map: 'map', towns: 'towns', codex: 'codex', shopkeeper: 'shopkeeper' });
+        story: 'story', map: 'map', towns: 'towns', codex: 'codex', shopkeeper: 'shopkeeper', guild: 'guild' });
     const got = await bridge.get('u', { a: 1 });
     assert.equal(got.url, 'u');
     assert.equal(got.params.a, 1);
