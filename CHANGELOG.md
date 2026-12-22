@@ -1,3 +1,9 @@
+## [1.6.0-dev.18](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.17...v1.6.0-dev.18) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Fix Potion Refill shop lookup and Auto Quests targets ([88cccd2](https://github.com/HagiaHaya/morphe-patches/commit/88cccd2161a23fc9208c35e6cf851cbe5982e4fc))
+
 ## [1.6.0-dev.17](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.16...v1.6.0-dev.17) (2026-12-21)
 
 ### 🐛 Bug Fixes
