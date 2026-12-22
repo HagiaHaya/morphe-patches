@@ -435,3 +435,107 @@ test('switching Auto Quests off while a shop answer is on its way buys nothing',
     await s.flush();
     assert.equal(s.calls.filter(c => c[0] === 'post' && c[1] === 'shopkeeper').length, 0);
 });
+
+// ---- Review fixes -------------------------------------------------------------------------
+
+test('review: a buy visit whose shop cannot be read is not repeated', async () => {
+    const item = { id: 77, name: 'Zielony Kryształ', price: 50, quantity: 9 };
+    for (const shops of [[{ uuid: 'loton:shop', name: 'Shop', type: 0 }], []]) {
+        const s = questGame({ gigaQuestShops: shopCatalog(0, item) });
+        s.window.autoQuestTour = false;
+        s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+        s.responses['GET shopkeeper'] = () => Promise.reject(new Error('500'));
+        s.responses['GET codex'] = codexPages({ monster: [[]], boss: [[]] });
+        const enter = s.api.enterTown;
+        s.api.enterTown = function (u, w) { const r = enter.call(this, u, w); fakeTown(s.window, s.calls, 'loton', [], shops); return r; };
+        await s.run(120);
+        assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, 1, 'one visit for ' + shops.length + ' shops');
+        if (!shops.length) assert.equal(JSON.parse(s.storage.gigaQuestShops).shops['loton:shop'], undefined, 'a vanished shop is forgotten');
+    }
+});
+
+test('review: an item hunt does not fight monsters that do not drop the item', async () => {
+    const s = questGame();
+    s.window.autoQuestBuy = false;
+    s.window.autoQuestTour = false;
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    s.responses['GET codex'] = codexPages({ monster: [[{ uuid: 'golem', drops: [{ name: 'Zielony Kryształ' }], seeds_on: 'Region Two' }]], boss: [[]] });
+    s.setMobs([{ id: 'r', x: 51, y: 60, type_id: 'rat', needsQuest: false }]);
+    await s.run(12);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), []);
+});
+
+test('review: walk mode gives up on a location even with unreachable mobs around', async () => {
+    const s = walkGame();
+    s.window.autoQuestTour = false;
+    s.store.metaHints = [killHint([['reg2', [50, 60]], ['reg1', [-40, 0]]], 'wolf')];
+    s.setMobs([{ id: 'a', x: 5, y: 0, type_id: 'wolf' }, { id: 'b', x: 0, y: 5, type_id: 'wolf' }, { id: 'c', x: 5, y: 5, type_id: 'wolf' }]);
+    await s.run(240);
+    // Every place is given up on in turn and the objective rests (no endless chase).
+    assert.match(s.toast.textContent, /retry/i);
+});
+
+test('review: walk mode arrives at a region whose target point is water', async () => {
+    const s = walkGame();
+    s.window.autoQuestTour = false;
+    s.api.nearestWalkable = loc => (Math.abs(loc.x - 50) <= 4 && Math.abs(loc.y - 60) <= 4 ? { x: 55, y: 60 } : { x: loc.x, y: loc.y });
+    s.api.walkTo = loc => {
+        s.calls.push(['walk', loc.x, loc.y]);
+        const to = s.api.nearestWalkable(loc);
+        const here = s.hero();
+        if (here.x === to.x && here.y === to.y) return false;
+        s.moveHero(to.x, to.y);
+        return true;
+    };
+    s.api.regionBounds = uuid => (uuid === 'reg2' ? [{ left: 40, right: 64, top: 50, bottom: 70 }] : []);
+    s.store.metaHints = [killHint([['reg2', [50, 60]]], 'wolf')];
+    await s.run(10);
+    assert.ok(s.calls.some(c => c[0] === 'scan'), 'looked around on arrival');
+    assert.ok(s.calls.filter(c => c[0] === 'walk').some(c => c[1] !== 50 || c[2] !== 60), 'patrols the region');
+});
+
+test('review: one failed codex page is retried instead of caching an empty drop list', async () => {
+    const s = questGame();
+    s.window.autoQuestBuy = false;
+    s.window.autoQuestTour = false;
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    let fails = 1;
+    const pages = codexPages({ monster: [[{ uuid: 'golem', drops: [{ name: 'Zielony Kryształ' }], seeds_on: 'Region Two' }]], boss: [[]] });
+    s.responses['GET codex'] = p => (fails-- > 0 ? Promise.reject(new Error('net')) : pages(p));
+    await s.run(30);
+    assert.ok(s.calls.some(c => c[0] === 'tp' && c[1] === 50 && c[2] === 60), 'hunts after the retry');
+});
+
+test('review: turning Accept New Quests off drops a waiting NPC job so towns are left', async () => {
+    const s = questGame();
+    s.window.autoQuestAccept = true;
+    s.responses['GET npc'] = () => new Promise(() => {});
+    s.setNpcs([{ id: 'n1', uuid: 'n1', name: 'Bob', x: 3, y: 0, hasNew: true }]);
+    await s.run(4);
+    s.window.autoQuestAccept = false;
+    s.setNpcs([]);
+    await s.run(3);
+    fakeTown(s.window, s.calls, 'loton', [], []);
+    await s.run(5);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+});
+
+test('review: an NPC detour on the way does not count as a stalled walk', async () => {
+    const s = walkGame();
+    s.window.autoQuestAccept = true;
+    s.window.autoQuestTour = false;
+    s.store.metaHints = [killHint([['reg1', [100, 100]], ['reg2', [-40, 0]]])];
+    s.responses['GET npc'] = () => new Promise(() => {});
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.moveHero(20, 20);
+    await s.run(2);
+    s.setNpcs([{ id: 'n1', uuid: 'n1', x: 10, y: 10, hasNew: true }]); // behind the hero
+    await s.run(1);
+    s.moveHero(10, 10);
+    await s.run(20); // the NPC never answers: its job times out after 15 s
+    s.setNpcs([]);
+    await s.run(3);
+    assert.equal(s.calls.some(c => c[0] === 'walk' && c[1] === -40), false, 'did not give up on the first location');
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 100, 100]]);
+});

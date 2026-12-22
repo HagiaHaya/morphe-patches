@@ -1394,11 +1394,27 @@
         travel.walkAt = 0;
     }
 
+    // Another flow (NPC detour, potion refill, HP wait, a conversation) owns this tick: the walks
+    // Auto Quests was on are paused, not stalled.
+    function holdQuestTravel(now) {
+        if (questSearch && questSearch.travel) restartQuestTravel(questSearch.travel, now);
+        if (questTownTravel) restartQuestTravel(questTownTravel.travel, now);
+    }
+
     // One step of a walk to travel.dest: 'arrived', 'travelling' or 'failed'. Paths are asked for
     // again whenever the hero has stopped (the game walks one path at a time); when the whole way
     // is refused, half and then a quarter of it along the straight line.
     function questTravelStep(api, travel, now) {
-        if (!travel.startedAt) { travel.startedAt = now; travel.progressAt = now; }
+        if (!travel.startedAt) {
+            travel.startedAt = now;
+            travel.progressAt = now;
+        }
+        if (!travel.snapped) {
+            travel.snapped = true;
+            // Head for land: a region centre or gate tile in water could never be "arrived" at.
+            var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(travel.dest) : null;
+            if (land && typeof land.x === 'number' && typeof land.y === 'number') travel.dest = { x: land.x, y: land.y };
+        }
         var me = api.origin();
         if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') {
             return now - travel.progressAt > QUEST_TRAVEL_STALL_MS ? 'failed' : 'travelling';
@@ -1660,13 +1676,15 @@
 
     // Back to looking around where the hero is (after a fight, a refused or lost target): a fresh
     // scan once the map has settled, then the patrol carries on from the point it was walking to.
-    function resumeQuestSearch(search, now) {
+    // fought: the hero just came out of a battle, which is not a stalled walk.
+    function resumeQuestSearch(search, now, fought) {
         search.mobId = null;
         search.mobDest = null;
         if (search.travel) {
             // Still on the way (walking): carry on walking there.
             search.phase = 'travel';
-            restartQuestTravel(search.travel, now);
+            if (fought) restartQuestTravel(search.travel, now);
+            else search.travel.walkAt = 0;
             return;
         }
         search.phase = 'waitScan';
@@ -1686,9 +1704,9 @@
             mobs.push(candidate);
         }
         if (Array.isArray(objective.typeIds)) {
+            // Item hunts: only the monsters that drop it, or ones another quest still needs.
             var wanted = mobs.filter(function (m) { return objective.typeIds.indexOf(m.type_id) !== -1; });
-            var drop = chooseQuestMob(wanted, null, api.origin());
-            if (drop) return drop;
+            return chooseQuestMob(wanted, null, api.origin()) || nearestNeededMob(mobs, questNeeded, api.origin());
         }
         return chooseQuestMob(mobs, objective.typeId, api.origin()) ||
             nearestNeededMob(mobs, questNeeded, api.origin());
@@ -1799,7 +1817,10 @@
     // Walking to a quest location or a far patrol point: rescan now and then and fight a needed mob
     // met on the way; on arrival look around as after a teleport, a walk that stalls skips the place.
     function questSearchTravel(api, search, objective, now) {
-        if (objective) {
+        // Stalled (also after chasing mobs that could not be reached): this place is skipped below.
+        if (!search.travel.startedAt) { search.travel.startedAt = now; search.travel.progressAt = now; }
+        var stalled = now - search.travel.progressAt > QUEST_TRAVEL_STALL_MS;
+        if (objective && !stalled) {
             if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
                 search.scanAt = now;
                 api.scan();
@@ -2128,6 +2149,8 @@
     var QUEST_TOUR_REVISIT_MS = 30 * 60000;
     var QUEST_BAZAAR_MAX_UNITS = 10;
     var questDropBuild = null;
+    var questDropFailedAt = 0;
+    var QUEST_DROPS_RETRY_MS = 120000;
     var questDropMissRun = -1;
     var questShopWork = null;
     var questTownVisit = null;
@@ -2235,22 +2258,28 @@
         var fresh = stored && stored.entries && now - (stored.at || 0) < QUEST_DROPS_TTL_MS;
         if (!questDropBuild && fresh && !(wantFresh && stored.runTag !== questRunTag())) return stored;
         if (!bridge || !bridge.endpoints || !bridge.endpoints.codex) return stored || { entries: {} };
-        if (!questDropBuild) questDropBuild = { category: 'monster', page: 1, entries: {}, pending: false, at: 0, runId: questRunId, runTag: questRunTag() };
+        // The codex failed lately: use what is known (not marked as read this run) and try later.
+        if (!questDropBuild && questDropFailedAt && now - questDropFailedAt < QUEST_DROPS_RETRY_MS) return stored || { entries: {} };
+        if (!questDropBuild) questDropBuild = { category: 'monster', page: 1, entries: {}, pending: false, at: 0, runId: questRunId, runTag: questRunTag(), errors: 0, retryAt: 0 };
         var build = questDropBuild;
         if (build.pending) {
             if (now - build.at > QUEST_SHOP_REQUEST_TIMEOUT_MS) build.pending = false; else return null;
         }
+        if (now < build.retryAt) return null;
         var finish = function () {
             var index = { at: Date.now(), runTag: build.runTag, entries: build.entries };
             writeStored(QUEST_DROPS_KEY, index);
             if (questDropBuild === build) questDropBuild = null;
         };
+        // Answers are matched to the page they were for: a late answer after a timeout is dropped.
+        var asked = build.seq = (build.seq || 0) + 1;
         build.pending = true;
         build.at = now;
         try {
             bridge.get(bridge.endpoints.codex, { category: build.category, page: build.page, q: '', t: 'all' }).then(function (res) {
-                if (questDropBuild !== build || build.runId !== questRunId) return;
+                if (questDropBuild !== build || build.runId !== questRunId || asked !== build.seq) return;
                 build.pending = false;
+                build.errors = 0;
                 var topics = res && Array.isArray(res.result) ? res.result : [];
                 for (var i = 0; i < topics.length; i++) {
                     var topic = topics[i];
@@ -2262,11 +2291,20 @@
                 if (build.category === 'monster') { build.category = 'boss'; build.page = 1; return; }
                 finish();
             }, function () {
-                if (questDropBuild !== build) return;
-                finish();
+                if (questDropBuild !== build || asked !== build.seq) return;
+                build.pending = false;
+                build.errors++;
+                if (build.errors < 3) {
+                    build.retryAt = Date.now() + 5000 * build.errors;
+                    return;
+                }
+                // Give up for now without saving a partial list as if it were complete.
+                questDropBuild = null;
+                questDropFailedAt = Date.now();
             });
         } catch (e) {
-            finish();
+            questDropBuild = null;
+            questDropFailedAt = now;
         }
         return null;
     }
@@ -2285,7 +2323,17 @@
 
     function finishTownVisit() {
         if (questTownVisit && questTownVisit.reason === 'tour') questTourVisited[questTownVisit.town] = Date.now();
+        // A buy visit is tried once per QUEST_BUY_RETRY_MS whatever happened (bought, refused, shop
+        // unreadable or gone), so an offer that cannot be bought never sends the hero back at once.
+        if (questTownVisit && questTownVisit.reason === 'buy' && questTownVisit.objectiveKey) questBuyTried.add(questTownVisit.objectiveKey);
         questTownVisit = null;
+    }
+
+    function forgetShop(shopUuid) {
+        var catalog = readStored(QUEST_SHOPS_KEY);
+        if (!catalog || !catalog.shops || !catalog.shops[shopUuid]) return;
+        delete catalog.shops[shopUuid];
+        writeStored(QUEST_SHOPS_KEY, catalog);
     }
 
     // On the world map: get into the visit's town (teleport or walk), then the town step takes over.
@@ -2342,6 +2390,13 @@
             var known = catalog.shops || {};
             var queue = [];
             var shops = townApi.shops() || [];
+            var present = {};
+            for (var s = 0; s < shops.length; s++) if (shops[s] && shops[s].uuid) present[shops[s].uuid] = true;
+            // Shops of this town the catalog remembers but the town no longer has.
+            var knownKeys = typeof townApi.loaded === 'function' && townApi.loaded() ? Object.keys(known) : [];
+            for (var k = 0; k < knownKeys.length; k++) {
+                if (known[knownKeys[k]] && known[knownKeys[k]].town === townUuid && !present[knownKeys[k]]) forgetShop(knownKeys[k]);
+            }
             for (var i = 0; i < shops.length; i++) {
                 var shop = shops[i];
                 var kind = shopKind(shop);
@@ -2456,14 +2511,14 @@
             if (questPendingEngage) questPendingEngage.cancelled = true;
             questPendingEngage = null;
             // Keep the search: the patrol (or the walk) goes on from where the fight caught the hero.
-            if (questSearch) resumeQuestSearch(questSearch, Date.now());
+            if (questSearch) resumeQuestSearch(questSearch, Date.now(), true);
             if (questTownTravel) restartQuestTravel(questTownTravel.travel, Date.now());
             questData.needRefresh = true;
             return;
         }
         var now = Date.now();
         // A potion refill trip owns the map (it travels to Origin Town and back).
-        if (window.gigaRefillActive) return;
+        if (window.gigaRefillActive) { holdQuestTravel(now); return; }
         if (questPendingEngage) {
             if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
             questPendingEngage.cancelled = true;
@@ -2475,8 +2530,11 @@
         }
         var bridge = window.gigaQuestBridge;
         if (!bridge) return;
+        // Accept New Quests switched off: forget a pending NPC visit or job (it would keep the hero in town).
+        if (!window.autoQuestAccept) { questNpcJob = null; questNpcVisit = null; }
         var store = bridge.storyStore || {};
         if (store.conversationOpen) {
+            holdQuestTravel(now);
             if (questTalkTarget && questConversationStartedAt && now - questConversationStartedAt > QUEST_CONVERSATION_TIMEOUT_MS) {
                 store.conversationOpen = false;
                 store.focusedQuestgiver = null;
@@ -2487,6 +2545,7 @@
             return;
         }
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) {
+            holdQuestTravel(now);
             if (!questLowNotified) {
                 questLowNotified = true;
                 notify('Auto Quests is waiting for HP/mana above the Auto Battle minimum');
@@ -2506,7 +2565,7 @@
         if (questTalkTarget && now - questTalkTarget.enteredAt > QUEST_TOWN_ENTER_TIMEOUT_MS) abandonQuestTalkTarget();
         var api = window.gigaSceneApi;
         if (!api) return;
-        if (performNpcPickup(api, bridge, now)) return;
+        if (performNpcPickup(api, bridge, now)) { holdQuestTravel(now); return; }
         if (questTownVisit) {
             performTownVisit(api, now);
             return;
