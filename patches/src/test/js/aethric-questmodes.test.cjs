@@ -114,3 +114,113 @@ test('Quests tab holds the Auto Quests switches and they survive a profile reloa
     assert.equal(automation('Accept New Quests'), undefined);
     assert.ok(h.quick.includes("['quests', 'Quests']"));
 });
+
+function killHint(regions, thing = 'rat') {
+    return { req_key: 'monsters', hint_text: 'Slay', req_meta_hint: { cls_key: 'monsters',
+        amount: { thing, num_acquired: 0, num_required: 3, monster_name: thing }, monster_regions: regions } };
+}
+
+function walkGame() {
+    const s = questGame();
+    s.window.autoQuestTeleport = false;
+    s.api.walkInstant = false;
+    s.setMobs([]);
+    return s;
+}
+
+test('walk mode: a kill objective walks to its region, never teleports, then hunts there', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [10, 20]]])];
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 10, 20]]);
+    s.moveHero(5, 10);
+    await s.run(2);
+    assert.equal(s.calls.filter(c => c[0] === 'walk').length >= 2, true, 'walks on after the path ends');
+    s.moveHero(10, 19);
+    await s.run(1);
+    s.setMobs([{ id: 'm1', x: 12, y: 21, type_id: 'rat', needsQuest: true }]);
+    await s.run(2);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 12, 21]]);
+    s.moveHero(12, 21);
+    await s.run(1);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'm1']]);
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('walk mode: a quest mob seen on the way is fought before reaching the region', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [100, 100]]])];
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.moveHero(30, 30);
+    s.setMobs([{ id: 'm1', x: 33, y: 31, type_id: 'rat', needsQuest: true }]);
+    await s.run(1);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 33, 31]]);
+});
+
+test('walk mode: a refused long path is walked in shorter hops', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [40, 80]]])];
+    s.api.walkResult = loc => !(loc.x === 40 && loc.y === 80);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 40, 80], ['walk', 20, 40]]);
+});
+
+test('walk mode: a hero that stops getting closer gives up on that location', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [40, 80]], ['reg2', [-30, 5]]])];
+    s.window.questTick(); await s.flush();
+    await s.run(14);
+    assert.equal(s.calls.some(c => c[0] === 'walk' && c[1] === -30), false, 'still trying before the stall time');
+    await s.run(6);
+    assert.ok(s.calls.some(c => c[0] === 'walk' && c[1] === -30 && c[2] === 5), JSON.stringify(s.calls.filter(c => c[0] === 'walk')));
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('walk mode: a talk objective walks to the town gate and enters on foot', async () => {
+    const s = walkGame();
+    s.store.metaHints = [{ req_key: 'meet_npc', town_hint: { town_id: 'loton' }, questgiver_hint: { questgiver_uuid: 'bob' } }];
+    s.store.questgivers = { bob: { uuid: 'bob' } };
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk'), [['walk', 194, 260]]);
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, 0);
+    s.moveHero(193, 259);
+    await s.run(1);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'enterTown'), [['enterTown', 'loton', true]]);
+    fakeTown(s.window, s.calls);
+    s.window.questTick();
+    assert.ok(s.calls.some(c => c[0] === 'open' && c[1] === 'bob'));
+});
+
+test('walk mode: a far patrol point is walked to instead of jumped', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [3, 3]]])];
+    s.api.regionBounds = uuid => (uuid === 'reg1' ? [{ left: 0, right: 12, top: 0, bottom: 12 }, { left: 100, right: 112, top: 0, bottom: 12 }] : []);
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.moveHero(3, 3);
+    await s.run(2);
+    s.moveHero(6, 6);
+    await s.run(4);
+    assert.ok(s.calls.some(c => c[0] === 'walk' && c[1] === 106 && c[2] === 6), JSON.stringify(s.calls.filter(c => c[0] === 'walk')));
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('walk mode: after a fight on the way the walk to the region carries on', async () => {
+    const s = walkGame();
+    s.store.metaHints = [killHint([['reg1', [100, 100]]])];
+    s.window.questTick(); await s.flush();
+    s.window.questTick();
+    s.moveHero(40, 40);
+    s.window.inBattle = true;
+    for (let i = 0; i < 20; i++) { s.clock.now += 1000; s.window.questTick(); }
+    s.window.inBattle = false;
+    const before = s.calls.filter(c => c[0] === 'walk').length;
+    await s.run(3);
+    assert.ok(s.calls.filter(c => c[0] === 'walk').length > before, 'walks again after the fight');
+    assert.deepEqual(s.calls.filter(c => c[0] === 'walk').slice(-1), [['walk', 100, 100]]);
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});

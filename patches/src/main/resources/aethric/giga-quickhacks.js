@@ -1262,6 +1262,12 @@
     var QUEST_POINT_TIMEOUT_MS = 30000;
     var QUEST_STOPPED_MS = 2500;
     var QUEST_APPROACH_TIMEOUT_MS = 30000;
+    // Walking instead of teleporting (Teleport off): a walk ends when the hero stops getting closer
+    // for QUEST_TRAVEL_STALL_MS; a path the game refuses is tried again in shorter hops.
+    var QUEST_TRAVEL_STALL_MS = 15000;
+    var QUEST_TRAVEL_REPATH_MS = 1500;
+    var QUEST_TRAVEL_MIN_HOP = 8;
+    var QUEST_TRAVEL_ARRIVE = 3;
 
     var questData = { trackerSync: null, mapData: null, refreshedAt: 0, loading: false, needRefresh: false, hasLoaded: false };
     var questWasInBattle = false;
@@ -1284,9 +1290,71 @@
     var questConversationStartedAt = 0;
     var questWasEnabled = false;
     var questRunId = 0;
+    var questTownTravel = null;
+
+    function questTeleports() {
+        return window.autoQuestTeleport !== false;
+    }
+
+    function makeQuestTravel(dest, range) {
+        return { dest: { x: dest.x, y: dest.y }, range: range || QUEST_TRAVEL_ARRIVE, startedAt: 0, progressAt: 0, best: Infinity, walkAt: 0 };
+    }
+
+    // A fight or a pause is not a stall: count the stall time again from now.
+    function restartQuestTravel(travel, now) {
+        if (!travel) return;
+        travel.progressAt = now;
+        travel.best = Infinity;
+        travel.walkAt = 0;
+    }
+
+    // One step of a walk to travel.dest: 'arrived', 'travelling' or 'failed'. Paths are asked for
+    // again whenever the hero has stopped (the game walks one path at a time); when the whole way
+    // is refused, half and then a quarter of it along the straight line.
+    function questTravelStep(api, travel, now) {
+        if (!travel.startedAt) { travel.startedAt = now; travel.progressAt = now; }
+        var me = api.origin();
+        if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') {
+            return now - travel.progressAt > QUEST_TRAVEL_STALL_MS ? 'failed' : 'travelling';
+        }
+        var d = tileDistance(me, travel.dest);
+        if (d <= travel.range) return 'arrived';
+        if (d < travel.best - 0.5) { travel.best = d; travel.progressAt = now; }
+        if (now - travel.progressAt > QUEST_TRAVEL_STALL_MS) return 'failed';
+        var moving = typeof api.moving === 'function' && api.moving();
+        if (travel.walkAt && (moving || now - travel.walkAt < QUEST_TRAVEL_REPATH_MS)) return 'travelling';
+        var fractions = [1, 0.5, 0.25];
+        for (var i = 0; i < fractions.length; i++) {
+            var f = fractions[i];
+            var hop = f === 1 ? travel.dest : { x: Math.round(me.x + (travel.dest.x - me.x) * f), y: Math.round(me.y + (travel.dest.y - me.y) * f) };
+            if (f < 1 && tileDistance(me, hop) < QUEST_TRAVEL_MIN_HOP) break;
+            if (api.walkTo({ x: hop.x, y: hop.y }) !== false) {
+                travel.walkAt = now;
+                return 'travelling';
+            }
+        }
+        return 'failed';
+    }
+
+    // Getting into a town: a teleport into it, or (Teleport off) a walk to its gate first.
+    // Returns 'entered', 'travelling' or 'failed'.
+    function questTownStep(api, town, key, now) {
+        if (questTeleports()) return typeof api.enterTown === 'function' && api.enterTown(town) ? 'entered' : 'failed';
+        if (!questTownTravel || questTownTravel.key !== key) {
+            var tile = typeof api.townTile === 'function' ? api.townTile(town) : null;
+            if (!tile) return 'failed';
+            questTownTravel = { key: key, travel: makeQuestTravel(tile, QUEST_TRAVEL_ARRIVE) };
+        }
+        var result = questTravelStep(api, questTownTravel.travel, now);
+        if (result === 'travelling') return result;
+        questTownTravel = null;
+        if (result === 'failed') return 'failed';
+        return api.enterTown(town, true) ? 'entered' : 'failed';
+    }
 
     function resetAutoQuestState() {
         questRunId++;
+        questTownTravel = null;
         if (questPendingEngage) questPendingEngage.cancelled = true;
         questPendingEngage = null;
         questSearch = null;
@@ -1503,6 +1571,14 @@
     // Back to looking around where the hero is (after a fight, a refused or lost target): a fresh
     // scan once the map has settled, then the patrol carries on from the point it was walking to.
     function resumeQuestSearch(search, now) {
+        search.mobId = null;
+        search.mobDest = null;
+        if (search.travel) {
+            // Still on the way (walking): carry on walking there.
+            search.phase = 'travel';
+            restartQuestTravel(search.travel, now);
+            return;
+        }
         search.phase = 'waitScan';
         search.teleportAt = now;
         search.waypointAt = 0;
@@ -1603,9 +1679,15 @@
             if (tileDistance(me, point) <= QUEST_POINT_ARRIVE) { next(); continue; }
             if (!search.waypointAt) {
                 if (tileDistance(me, point) > QUEST_PATROL_JUMP) {
-                    api.teleportTo({ x: point.x, y: point.y });
-                    search.phase = 'waitScan';
-                    search.teleportAt = now;
+                    if (questTeleports()) {
+                        if (api.teleportTo({ x: point.x, y: point.y }) === false) { next(); continue; }
+                        search.phase = 'waitScan';
+                        search.teleportAt = now;
+                    } else {
+                        search.travel = makeQuestTravel(point, QUEST_POINT_ARRIVE);
+                        search.phase = 'travel';
+                        questSearchTravel(api, search, null, now);
+                    }
                     search.scanAt = now;
                     return;
                 }
@@ -1619,10 +1701,45 @@
         }
     }
 
+    // Walking to a quest location or a far patrol point: rescan now and then and fight a needed mob
+    // met on the way; on arrival look around as after a teleport, a walk that stalls skips the place.
+    function questSearchTravel(api, search, objective, now) {
+        if (objective) {
+            if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+                search.scanAt = now;
+                api.scan();
+            }
+            var mob = pickQuestTarget(api, search, objective);
+            if (mob) {
+                startQuestApproach(api, search, mob, now);
+                return;
+            }
+        }
+        var result = questTravelStep(api, search.travel, now);
+        if (result === 'travelling') return;
+        search.travel = null;
+        if (result === 'arrived') {
+            search.phase = 'waitScan';
+            search.teleportAt = now;
+            search.waypointAt = 0;
+            if (typeof api.scan === 'function') api.scan();
+            search.scanAt = now;
+            return;
+        }
+        if (search.patrol) {
+            search.patrolIndex++;
+            search.waypointAt = 0;
+            search.phase = 'patrol';
+            return;
+        }
+        search.locationIndex++;
+        search.phase = 'teleport';
+    }
+
     function performQuestKill(api, objective, now) {
         if (!questSearch || questSearch.key !== objective.key) {
             questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0,
-                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0 };
+                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0, travel: null };
         }
         var search = questSearch;
         if (questPendingEngage) return;
@@ -1632,6 +1749,10 @@
         }
         if (search.phase === 'patrol') {
             patrolQuestRegion(api, search, objective, now);
+            return;
+        }
+        if (search.phase === 'travel') {
+            questSearchTravel(api, search, objective, now);
             return;
         }
         if (search.phase === 'waitScan') {
@@ -1670,6 +1791,8 @@
             return;
         }
         var loc = locations[search.locationIndex];
+        search.region = loc.region || null;
+        search.patrol = null;
         if (loc.current) {
             var current = api.origin();
             if (!current || typeof current.x !== 'number' || typeof current.y !== 'number') {
@@ -1677,11 +1800,20 @@
                 search.teleportAt = now;
                 return;
             }
-            api.teleportTo(current);
+            if (questTeleports()) api.teleportTo(current);
+            else if (typeof api.scan === 'function') api.scan();
+        } else if (questTeleports()) {
+            if (api.teleportTo({ x: loc.x, y: loc.y }) === false) {
+                search.locationIndex++;
+                return;
+            }
         } else {
-            api.teleportTo({ x: loc.x, y: loc.y });
+            search.travel = makeQuestTravel(loc, QUEST_TRAVEL_ARRIVE);
+            search.phase = 'travel';
+            search.scanAt = now;
+            questSearchTravel(api, search, objective, now);
+            return;
         }
-        search.region = loc.region || null;
         search.patrol = null;
         search.phase = 'waitScan';
         search.teleportAt = now;
@@ -1828,8 +1960,9 @@
             questWasInBattle = false;
             if (questPendingEngage) questPendingEngage.cancelled = true;
             questPendingEngage = null;
-            // Keep the search: the patrol goes on from where the fight caught the hero.
+            // Keep the search: the patrol (or the walk) goes on from where the fight caught the hero.
             if (questSearch) resumeQuestSearch(questSearch, Date.now());
+            if (questTownTravel) restartQuestTravel(questTownTravel.travel, Date.now());
             questData.needRefresh = true;
             return;
         }
@@ -1914,8 +2047,10 @@
         if (objective.kind === 'talk') {
             if (questTalkTarget && questTalkTarget.key === objective.key) return;
             if (now - lastQuestActionAt < QUEST_ACTION_PACE_MS) return;
+            var entering = questTownStep(api, objective.town, objective.key, now);
+            if (entering === 'travelling') return;
             lastQuestActionAt = now;
-            if (typeof api.enterTown !== 'function' || !api.enterTown(objective.town)) {
+            if (entering !== 'entered') {
                 questSkipTried.add(objective.key);
                 return;
             }
