@@ -90,3 +90,27 @@ test('map bridge lists towns and quest NPCs, refreshes with a callback and enter
 test('quest bridge exposes the shopkeeper endpoint', () => {
     assert.match(h.itemSource, /endpoints: \{ tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii, shopkeeper: qt \}/);
 });
+
+const rowFinder = tab => label => tab.children.find(row => row.children[0] && row.children[0].children[0] &&
+    row.children[0].children[0].textContent === label);
+
+test('Quests tab holds the Auto Quests switches and they survive a profile reload', () => {
+    const storage = {};
+    const { window } = h.game(storage);
+    assert.deepEqual([window.autoQuestTeleport, window.autoQuestBuy, window.autoQuestTour], [true, true, true]);
+    const tab = window.__qm.buildQuestsTab();
+    const find = rowFinder(tab);
+    const labels = ['Auto Quests', 'Teleport', 'Accept New Quests', 'Buy Quest Items', 'Town Tour When Idle'];
+    for (const label of labels) assert.ok(find(label), label);
+    const flip = (label, value) => { const input = find(label).children[1].children[0]; input.checked = value; input.change(); };
+    flip('Teleport', false);
+    flip('Buy Quest Items', false);
+    flip('Town Tour When Idle', false);
+    flip('Accept New Quests', true);
+    const { window: next } = h.game(storage);
+    assert.deepEqual([next.autoQuestTeleport, next.autoQuestBuy, next.autoQuestTour, next.autoQuestAccept], [false, false, false, true]);
+    const automation = rowFinder(window.__qm.buildAutomationTab());
+    assert.equal(automation('Auto Quests'), undefined);
+    assert.equal(automation('Accept New Quests'), undefined);
+    assert.ok(h.quick.includes("['quests', 'Quests']"));
+});

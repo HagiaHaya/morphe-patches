@@ -30,6 +30,9 @@
     ensureGlobal('autoFisher', false);
     ensureGlobal('autoQuest', false);
     ensureGlobal('autoQuestAccept', false);
+    ensureGlobal('autoQuestTeleport', true);
+    ensureGlobal('autoQuestBuy', true);
+    ensureGlobal('autoQuestTour', true);
     ensureGlobal('autoPotionRefill', false);
     ensureGlobal('potionRefillHealth', 'off');
     ensureGlobal('potionRefillHealthLow', 10);
@@ -2209,7 +2212,8 @@
             '.giga-qh-close:hover{background:#f6c453;color:#1a1a2e;}' +
             '.giga-qh-tabs{display:flex;border-bottom:1px solid rgba(255,196,97,.25);background:#161628;flex:0 0 auto;}' +
             '.giga-qh-tab{flex:1;background:transparent;border:none;border-bottom:2px solid transparent;color:#9e9488;' +
-            'padding:.7rem .4rem;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}' +
+            'padding:.7rem .15rem;font-size:.66rem;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;' +
+            'min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
             '.giga-qh-tab.active{color:#f6c453;border-bottom-color:#f6c453;background:rgba(246,196,83,.08);}' +
             '.giga-qh-body{padding:1rem 1.2rem 1.4rem;overflow-y:auto;flex:1 1 auto;}' +
             '.giga-qh-section-title{color:#f6c453;text-transform:uppercase;font-size:.8rem;letter-spacing:.08em;' +
@@ -2527,15 +2531,6 @@
             syncAutoFisher();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Quests', 'Teleport to quest regions, walk through them to find and kill required mobs, enter towns and talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
-            window.autoQuest = checked;
-            syncAutoQuests();
-            saveSettings();
-        }));
-        wrap.appendChild(makeToggle('Accept New Quests', 'While Auto Quests is on, visit quest givers with new quests and accept available quests', window.autoQuestAccept, function (checked) {
-            window.autoQuestAccept = checked;
-            saveSettings();
-        }));
         wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
             window.autoArena = checked;
             syncAutoArena();
@@ -2577,6 +2572,33 @@
         ], function () { return Number(window.partyBattleType) || 0; }, function (v) {
             window.partyBattleType = v;
             window.shouldPartyBattle = v > 0;
+        }));
+        return wrap;
+    }
+
+    function buildQuestsTab() {
+        var wrap = document.createElement('div');
+        wrap.appendChild(sectionTitle('Auto Quests'));
+        wrap.appendChild(makeToggle('Auto Quests', 'Travel to quest regions and find and kill required mobs, collect quest items, talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
+            window.autoQuest = checked;
+            syncAutoQuests();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Teleport', 'Teleport between quest places (off: walk everywhere)', window.autoQuestTeleport, function (checked) {
+            window.autoQuestTeleport = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Accept New Quests', 'Take and turn in quests from NPCs on the map and in towns, and from quest givers with new quests', window.autoQuestAccept, function (checked) {
+            window.autoQuestAccept = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Buy Quest Items', 'Buy items a quest needs from a town shop that sells them (only the missing count)', window.autoQuestBuy, function (checked) {
+            window.autoQuestBuy = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Town Tour When Idle', 'With nothing else to do, visit unlocked towns to find quests and note what their shops sell', window.autoQuestTour, function (checked) {
+            window.autoQuestTour = checked;
+            saveSettings();
         }));
         return wrap;
     }
@@ -2753,6 +2775,7 @@
         var content;
         if (currentTab === 'teleport') content = buildTeleportTab();
         else if (currentTab === 'automation') content = buildAutomationTab();
+        else if (currentTab === 'quests') content = buildQuestsTab();
         else if (currentTab === 'refill') content = buildRefillTab();
         else if (currentTab === 'filters') content = buildFiltersTab();
         else content = buildHacksTab();
@@ -2787,7 +2810,7 @@
 
         tabsEl = document.createElement('div');
         tabsEl.className = 'giga-qh-tabs';
-        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
+        [['teleport', 'Teleport'], ['hacks', 'Hacks'], ['automation', 'Automation'], ['quests', 'Quests'], ['refill', 'Refill'], ['filters', 'Filters']].forEach(function (entry) {
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'giga-qh-tab';

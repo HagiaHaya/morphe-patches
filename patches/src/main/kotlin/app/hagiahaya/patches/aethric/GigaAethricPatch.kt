@@ -112,6 +112,9 @@ window.autoGather = false;
 window.autoFisher = false;
 window.autoQuest = false;
 window.autoQuestAccept = false;
+window.autoQuestTeleport = true;
+window.autoQuestBuy = true;
+window.autoQuestTour = true;
 window.autoPotionRefill = false;
 window.potionRefillHealth = "off";
 window.potionRefillHealthLow = 10;
@@ -222,6 +225,9 @@ window.saveProfile = function() {
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
         autoQuestAccept: window.autoQuestAccept,
+        autoQuestTeleport: window.autoQuestTeleport,
+        autoQuestBuy: window.autoQuestBuy,
+        autoQuestTour: window.autoQuestTour,
         autoPotionRefill: window.autoPotionRefill,
         potionRefillHealth: window.potionRefillHealth,
         potionRefillHealthLow: window.potionRefillHealthLow,
@@ -260,6 +266,9 @@ window.loadProfile = function() {
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;
         if (config.autoQuestAccept != null) window.autoQuestAccept = config.autoQuestAccept;
+        if (config.autoQuestTeleport != null) window.autoQuestTeleport = config.autoQuestTeleport;
+        if (config.autoQuestBuy != null) window.autoQuestBuy = config.autoQuestBuy;
+        if (config.autoQuestTour != null) window.autoQuestTour = config.autoQuestTour;
         if (config.autoPotionRefill != null) window.autoPotionRefill = config.autoPotionRefill;
         if (config.potionRefillHealth != null) window.potionRefillHealth = config.potionRefillHealth;
         if (config.potionRefillHealthLow != null) window.potionRefillHealthLow = config.potionRefillHealthLow;

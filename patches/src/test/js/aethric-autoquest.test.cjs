@@ -87,21 +87,13 @@ test('Auto Quests toggles default off and survive a profile reload', () => {
     assert.deepEqual([next.autoQuest, next.autoQuestAccept], [true, true]);
 });
 
-test('Automation tab has Auto Quests and Accept New Quests toggles', () => {
+test('Auto Quests switches moved from the Automation tab to the Quests tab', () => {
     const { window } = game();
     const tab = window.automationTab();
     const find = label => tab.children.find(row => row.children[0] && row.children[0].children[0] &&
         row.children[0].children[0].textContent === label);
-    const autoRow = find('Auto Quests');
-    const acceptRow = find('Accept New Quests');
-    assert.ok(autoRow && acceptRow);
-    const autoInput = autoRow.children[1].children[0];
-    autoInput.checked = true;
-    autoInput.change();
-    const acceptInput = acceptRow.children[1].children[0];
-    acceptInput.checked = true;
-    acceptInput.change();
-    assert.deepEqual([window.autoQuest, window.autoQuestAccept], [true, true]);
+    assert.equal(find('Auto Quests'), undefined);
+    assert.equal(find('Accept New Quests'), undefined);
 });
 
 test('itemids quest bridge exposes stores, endpoints and response-body helpers', async () => {
