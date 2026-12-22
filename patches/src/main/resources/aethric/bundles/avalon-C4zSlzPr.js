@@ -5970,12 +5970,35 @@ var Ac = Ti((Kc, Ie) => {
                 const gn = gp && (gp.monsters.nodes[id] || gp.bosses.nodes[id]);
                 return gn && !gn.removed ? gn : null
             };
+            //GIGA: A tile the hero may stand on: the same test as checkCollisionTile (water, cliffs,
+            // tiles above the hero's tier) without its "not ready" message.
+            const gigaWalkable = loc => !!loc && Number.isInteger(loc.x) && Number.isInteger(loc.y) && loc.x >= 0 && loc.y >= 0 &&
+                !pt(loc) && !si(loc, gigaSelf.user && typeof gigaSelf.user.tier === "number" ? gigaSelf.user.tier : 0);
+            // Nearest such tile, ring by ring around the target; null when none is within reach.
+            const gigaNearestWalkable = (loc, reach = 12) => {
+                if (!loc || typeof loc.x !== "number" || typeof loc.y !== "number") return null;
+                const cx = Math.round(loc.x), cy = Math.round(loc.y);
+                if (gigaWalkable({ x: cx, y: cy })) return { x: cx, y: cy };
+                for (let r = 1; r <= reach; r++) {
+                    let best = null, bestD = Infinity;
+                    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                        const tile = { x: cx + dx, y: cy + dy }, d = dx * dx + dy * dy;
+                        if (d < bestD && gigaWalkable(tile)) { best = tile; bestD = d }
+                    }
+                    if (best) return best;
+                }
+                return null
+            };
             window.gigaSceneApi = {
                 origin: () => j.location ? { x: j.location.x, y: j.location.y } : null,
                 // Where the server has the mob (markers wander on screen; the server checks this spot)
                 mob: id => { const gn = gigaNode(id), gl = gn && gn.entity.location; return gl ? { x: gl[1], y: gl[0] } : gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
-                walkTo: loc => gigaSelf.pathfind({ destination: { x: loc.x, y: loc.y } }),
-                teleportTo: loc => gigaSelf.forceLocation({ x: loc.x, y: loc.y }),
+                walkable: gigaWalkable,
+                nearestWalkable: gigaNearestWalkable,
+                // Never into water: both go to the nearest walkable tile, or nowhere (false).
+                walkTo: loc => { const to = gigaNearestWalkable(loc); return to ? gigaSelf.pathfind({ destination: to }) : false },
+                teleportTo: loc => { const to = gigaNearestWalkable(loc); if (!to) return false; gigaSelf.forceLocation(to); return true },
                 // The battle request carries no position: the server checks the one the last
                 // populate sent, so send the current one first.
                 engage: (id, ok, fail) => {
@@ -6046,14 +6069,39 @@ var Ac = Ti((Kc, Ie) => {
                     }
                     return out;
                 },
-                enterTown: uuid => {
+                enterTown: (uuid, walkOnly) => {
                     const place = T[uuid];
                     if (!place || place.type !== "town" || !place.worldmap_tile) return false;
-                    gigaSelf.forceLocation({ x: place.worldmap_tile.x, y: place.worldmap_tile.y });
+                    // On foot: only when the hero already stands at the gate (findPlace's range).
+                    if (walkOnly) {
+                        if (!j.location || se(j.location, place.worldmap_tile) > vh) return false;
+                    } else gigaSelf.forceLocation({ x: place.worldmap_tile.x, y: place.worldmap_tile.y });
                     gigaSelf.nearestTown = place;
                     gigaSelf.enterTown();
                     return true;
                 },
+                townTile: uuid => {
+                    const place = T[uuid];
+                    return place && place.type === "town" && place.worldmap_tile ? { x: place.worldmap_tile.x, y: place.worldmap_tile.y } : null
+                },
+                towns: () => Object.entries(T).filter(([, p]) => p && p.type === "town" && p.worldmap_tile)
+                    .map(([key, p]) => ({ uuid: key, name: p.name, tier: typeof p.tier === "number" ? p.tier : 0, x: p.worldmap_tile.x, y: p.worldmap_tile.y })),
+                // World-map NPCs and whether they offer ("!") or hold ("?") quests.
+                npcs: () => {
+                    const gp = gigaSelf.populations && gigaSelf.populations.npcs;
+                    if (!gp) return [];
+                    const out = [];
+                    for (const [id, gn] of Object.entries(gp.nodes)) {
+                        if (gn.removed || !gn.entity) continue;
+                        const gl = gn.entity.location;
+                        const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                        if (!loc) continue;
+                        out.push({ id, uuid: gn.entity.uuid || id, name: gn.entity.name, x: loc.x, y: loc.y,
+                            hasNew: !!gn.entity.has_new_quests, hasActive: !!gn.entity.has_active_quests });
+                    }
+                    return out;
+                },
+                refresh: cb => gigaSelf.populate(cb),
                 regionCenter: uuid => {
                     const place = T[uuid];
                     const bound = place && place.bounds && place.bounds[0];
