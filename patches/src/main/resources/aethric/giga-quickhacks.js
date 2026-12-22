@@ -121,7 +121,9 @@
                     if (!entry) continue;
                     var pair = entry[1];
                     if (Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number') {
-                        locations.push({ x: pair[0], y: pair[1] });
+                        var spot = { x: pair[0], y: pair[1] };
+                        if (typeof entry[0] === 'string') spot.region = entry[0];
+                        locations.push(spot);
                     } else if (typeof entry[0] === 'string') {
                         locations.push({ region: entry[0] });
                     }
@@ -1236,7 +1238,6 @@
     var QUEST_TICK_MS = 1000;
     var QUEST_REFRESH_MS = 10000;
     var QUEST_TELEPORT_SETTLE_MS = 1500;
-    var QUEST_MOB_SETTLE_MS = 500;
     var QUEST_EMPTY_LOCATION_WAIT_MS = 4000;
     var QUEST_CODEX_TTL_MS = 600000;
     var QUEST_ENGAGE_TIMEOUT_MS = 8000;
@@ -1247,6 +1248,17 @@
     var QUEST_TOWN_ENTER_TIMEOUT_MS = 10000;
     var QUEST_CONVERSATION_TIMEOUT_MS = 10000;
     var QUEST_REFRESH_TIMEOUT_MS = 15000;
+    // Inside a quest region the hero walks a sweep of its rectangles (lanes QUEST_PATROL_LANE tiles
+    // apart, a point every QUEST_PATROL_STEP tiles) and asks the server for the mobs around it every
+    // QUEST_PATROL_SCAN_MS: the server only reports mobs near the position the map last sent.
+    var QUEST_PATROL_LANE = 12;
+    var QUEST_PATROL_STEP = 12;
+    var QUEST_PATROL_SCAN_MS = 4000;
+    var QUEST_PATROL_JUMP = 60; // farther than this (a far-off rectangle, after a defeat): teleport
+    var QUEST_POINT_ARRIVE = 2;
+    var QUEST_POINT_TIMEOUT_MS = 30000;
+    var QUEST_STOPPED_MS = 2500;
+    var QUEST_APPROACH_TIMEOUT_MS = 30000;
 
     var questData = { trackerSync: null, mapData: null, refreshedAt: 0, loading: false, needRefresh: false, hasLoaded: false };
     var questWasInBattle = false;
@@ -1347,11 +1359,13 @@
     function resolveQuestLocations(objective, api) {
         var out = [];
         var seen = {};
-        var push = function (x, y) {
+        var push = function (x, y, region) {
             var key = x + ',' + y;
             if (seen[key]) return;
             seen[key] = true;
-            out.push({ x: x, y: y });
+            var spot = { x: x, y: y };
+            if (region) spot.region = region;
+            out.push(spot);
         };
         var locations = (Array.isArray(objective.codexLocations) ? objective.codexLocations : [])
             .concat(Array.isArray(objective.locations) ? objective.locations : []);
@@ -1359,11 +1373,66 @@
             var loc = locations[i];
             if (!loc) continue;
             if (typeof loc.x === 'number' && typeof loc.y === 'number') {
-                push(loc.x, loc.y);
+                push(loc.x, loc.y, loc.region);
             } else if (loc.region && api && typeof api.regionCenter === 'function') {
                 var center = api.regionCenter(loc.region);
-                if (center) push(center.x, center.y);
+                if (center) push(center.x, center.y, loc.region);
             }
+        }
+        return out;
+    }
+
+    // One rectangle cut into cells of about QUEST_PATROL_LANE x QUEST_PATROL_STEP tiles, visited
+    // through their centres lane by lane (a serpentine), so the hero passes near every tile.
+    function patrolLanes(rect) {
+        var w = rect.right - rect.left, h = rect.bottom - rect.top;
+        var cols = Math.max(1, Math.round(w / QUEST_PATROL_STEP));
+        var rows = Math.max(1, Math.round(h / QUEST_PATROL_LANE));
+        var out = [];
+        for (var r = 0; r < rows; r++) {
+            var y = Math.round(rect.top + h * (r + 0.5) / rows);
+            for (var c = 0; c < cols; c++) {
+                var col = r % 2 ? cols - 1 - c : c;
+                out.push({ x: Math.round(rect.left + w * (col + 0.5) / cols), y: y });
+            }
+        }
+        return out;
+    }
+
+    // Walking route over every rectangle of a region: the nearest rectangle first, each one swept
+    // from the corner nearest to where the hero is, then the one nearest to where that sweep ended.
+    function questPatrolPoints(bounds, start) {
+        var rects = [];
+        var list = Array.isArray(bounds) ? bounds : [];
+        for (var i = 0; i < list.length; i++) {
+            var b = list[i];
+            if (b && typeof b.left === 'number' && typeof b.right === 'number' &&
+                typeof b.top === 'number' && typeof b.bottom === 'number' && b.right >= b.left && b.bottom >= b.top) rects.push(b);
+        }
+        var out = [];
+        var at = start && typeof start.x === 'number' && typeof start.y === 'number' ? start : null;
+        var rectDistance = function (rect) {
+            if (!at) return 0;
+            var dx = Math.max(rect.left - at.x, 0, at.x - rect.right);
+            var dy = Math.max(rect.top - at.y, 0, at.y - rect.bottom);
+            return dx * dx + dy * dy;
+        };
+        while (rects.length) {
+            var best = 0;
+            for (var k = 1; k < rects.length; k++) if (rectDistance(rects[k]) < rectDistance(rects[best])) best = k;
+            var rect = rects.splice(best, 1)[0];
+            var points = patrolLanes(rect);
+            // Mirror the sweep so it starts at the corner nearest to the hero.
+            var route = points, routeDist = Infinity;
+            for (var flip = 0; flip < 4; flip++) {
+                var mirrored = points.map(function (p) {
+                    return { x: flip & 1 ? rect.left + rect.right - p.x : p.x, y: flip & 2 ? rect.top + rect.bottom - p.y : p.y };
+                });
+                var d = at ? tileDistance(at, mirrored[0]) : 0;
+                if (d < routeDist) { routeDist = d; route = mirrored; }
+            }
+            out = out.concat(route);
+            at = route[route.length - 1];
         }
         return out;
     }
@@ -1428,58 +1497,156 @@
         questData.needRefresh = true;
     }
 
-    function performQuestKill(api, objective, now) {
-        if (!questSearch || questSearch.key !== objective.key) {
-            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0, fails: {} };
+    // Back to looking around where the hero is (after a fight, a refused or lost target): a fresh
+    // scan once the map has settled, then the patrol carries on from the point it was walking to.
+    function resumeQuestSearch(search, now) {
+        search.phase = 'waitScan';
+        search.teleportAt = now;
+        search.waypointAt = 0;
+        search.mobId = null;
+        search.mobDest = null;
+    }
+
+    function pickQuestTarget(api, search, objective) {
+        var allMobs = typeof api.mobs === 'function' ? api.mobs() : [];
+        var mobs = [];
+        for (var m = 0; m < allMobs.length; m++) {
+            var candidate = allMobs[m];
+            if (!candidate || questSkippedMobs.has(candidate.id)) continue;
+            if ((search.fails[candidate.id] || 0) >= 3) continue;
+            mobs.push(candidate);
         }
-        var search = questSearch;
-        if (questPendingEngage) {
-            if (now - questPendingEngage.at > QUEST_ENGAGE_TIMEOUT_MS) {
-                questPendingEngage.cancelled = true;
-                if (questPendingEngage.id) search.fails[questPendingEngage.id] = (search.fails[questPendingEngage.id] || 0) + 1;
-                questPendingEngage = null;
-                search.phase = 'teleport';
-                search.teleportAt = 0;
-            } else {
-                return;
+        return chooseQuestMob(mobs, objective.typeId, api.origin()) ||
+            nearestNeededMob(mobs, questNeeded, api.origin());
+    }
+
+    function startQuestEngage(api, search, id, now) {
+        search.phase = 'wait';
+        var pending = { id: id, at: now, runId: questRunId, cancelled: false };
+        questPendingEngage = pending;
+        api.engage(id, function () {
+            if (pending.cancelled || pending.runId !== questRunId) return;
+            questSkippedMobs.add(id);
+        }, function () {
+            if (pending.cancelled || pending.runId !== questRunId || questPendingEngage !== pending) return;
+            search.fails[id] = (search.fails[id] || 0) + 1;
+            if (search.fails[id] >= 3) questSkippedMobs.add(id);
+            questPendingEngage = null;
+            resumeQuestSearch(search, Date.now());
+        });
+    }
+
+    // Walk up to the target (the server only starts a fight right next to it), following it when
+    // the server has it somewhere else; a target that cannot be reached is left alone for a while.
+    function approachQuestMob(api, search, now) {
+        var id = search.mobId;
+        var all = typeof api.mobs === 'function' ? api.mobs() : [];
+        var mob = null;
+        for (var i = 0; i < all.length; i++) if (all[i] && all[i].id === id) { mob = all[i]; break; }
+        if (!mob || questSkippedMobs.has(id)) {
+            resumeQuestSearch(search, now);
+            return;
+        }
+        var me = api.origin();
+        if (me && tileDistance(me, mob) <= ARRIVE_RANGE) {
+            startQuestEngage(api, search, id, now);
+            return;
+        }
+        if (now - search.mobAt > QUEST_APPROACH_TIMEOUT_MS) {
+            questSkippedMobs.add(id);
+            resumeQuestSearch(search, now);
+            return;
+        }
+        if (!search.mobDest || Math.abs(search.mobDest.x - mob.x) + Math.abs(search.mobDest.y - mob.y) > 1) {
+            search.mobDest = { x: mob.x, y: mob.y };
+            if (api.walkTo({ x: mob.x, y: mob.y }) === false) {
+                questSkippedMobs.add(id);
+                resumeQuestSearch(search, now);
             }
         }
-        if (search.phase === 'engage') {
-            if (now - search.mobAt < QUEST_MOB_SETTLE_MS) return;
-            var id = search.mobId;
-            search.phase = 'wait';
-            var pending = { id: id, at: now, runId: questRunId, cancelled: false };
-            questPendingEngage = pending;
-            api.engage(id, function () {
-                if (pending.cancelled || pending.runId !== questRunId) return;
-                questSkippedMobs.add(id);
-            }, function () {
-                if (pending.cancelled || pending.runId !== questRunId || questPendingEngage !== pending) return;
-                search.fails[id] = (search.fails[id] || 0) + 1;
-                if (search.fails[id] >= 3) questSkippedMobs.add(id);
-                questPendingEngage = null;
+    }
+
+    function startQuestApproach(api, search, mob, now) {
+        search.phase = 'approach';
+        search.mobId = mob.id;
+        search.mobAt = now;
+        search.mobDest = null;
+        approachQuestMob(api, search, now);
+    }
+
+    // One step of the walk through the region: rescan now and then, go for a target as soon as one
+    // shows up, otherwise head for the next patrol point (skipping ones the hero cannot get to).
+    function patrolQuestRegion(api, search, objective, now) {
+        if (now - search.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') {
+            search.scanAt = now;
+            api.scan();
+        }
+        var mob = pickQuestTarget(api, search, objective);
+        if (mob) {
+            startQuestApproach(api, search, mob, now);
+            return;
+        }
+        var next = function () { search.patrolIndex++; search.waypointAt = 0; };
+        for (var guard = 0; guard <= search.patrol.length; guard++) {
+            var point = search.patrol[search.patrolIndex];
+            if (!point) {
+                search.locationIndex++;
+                search.patrol = null;
                 search.phase = 'teleport';
-                search.teleportAt = 0;
-            });
+                return;
+            }
+            var me = api.origin();
+            if (!me || typeof me.x !== 'number' || typeof me.y !== 'number') return;
+            if (tileDistance(me, point) <= QUEST_POINT_ARRIVE) { next(); continue; }
+            if (!search.waypointAt) {
+                if (tileDistance(me, point) > QUEST_PATROL_JUMP) {
+                    api.teleportTo({ x: point.x, y: point.y });
+                    search.phase = 'waitScan';
+                    search.teleportAt = now;
+                    search.scanAt = now;
+                    return;
+                }
+                if (api.walkTo({ x: point.x, y: point.y }) === false) { next(); continue; }
+                search.waypointAt = now;
+                return;
+            }
+            if (now - search.waypointAt > QUEST_POINT_TIMEOUT_MS) { next(); continue; }
+            if (typeof api.moving === 'function' && !api.moving() && now - search.waypointAt > QUEST_STOPPED_MS) { next(); continue; }
+            return;
+        }
+    }
+
+    function performQuestKill(api, objective, now) {
+        if (!questSearch || questSearch.key !== objective.key) {
+            questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0,
+                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0 };
+        }
+        var search = questSearch;
+        if (questPendingEngage) return;
+        if (search.phase === 'approach') {
+            approachQuestMob(api, search, now);
+            return;
+        }
+        if (search.phase === 'patrol') {
+            patrolQuestRegion(api, search, objective, now);
             return;
         }
         if (search.phase === 'waitScan') {
             if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS) return;
-            var allMobs = typeof api.mobs === 'function' ? api.mobs() : [];
-            var mobs = [];
-            for (var m = 0; m < allMobs.length; m++) {
-                var candidate = allMobs[m];
-                if (!candidate || questSkippedMobs.has(candidate.id)) continue;
-                if ((search.fails[candidate.id] || 0) >= 3) continue;
-                mobs.push(candidate);
-            }
-            var mob = chooseQuestMob(mobs, objective.typeId, api.origin()) ||
-                nearestNeededMob(mobs, questNeeded, api.origin());
+            var mob = pickQuestTarget(api, search, objective);
             if (mob) {
-                api.teleportTo({ x: mob.x, y: mob.y });
-                search.phase = 'engage';
-                search.mobId = mob.id;
-                search.mobAt = now;
+                startQuestApproach(api, search, mob, now);
+                return;
+            }
+            if (!search.patrol) {
+                var bounds = search.region && typeof api.regionBounds === 'function' ? api.regionBounds(search.region) : [];
+                search.patrol = questPatrolPoints(bounds, api.origin());
+                search.patrolIndex = 0;
+                search.waypointAt = 0;
+            }
+            if (search.patrol.length) {
+                search.phase = 'patrol';
+                patrolQuestRegion(api, search, objective, now);
             } else {
                 search.phase = 'waitEmpty';
             }
@@ -1488,9 +1655,11 @@
         if (search.phase === 'waitEmpty') {
             if (now - search.teleportAt < QUEST_TELEPORT_SETTLE_MS + QUEST_EMPTY_LOCATION_WAIT_MS) return;
             search.locationIndex++;
+            search.patrol = null;
             search.phase = 'teleport';
             return;
         }
+        // Reaching a quest location is a teleport; inside it the hero walks (patrolQuestRegion).
         var locations = resolveQuestLocations(objective, api);
         if (!locations.length) locations = [{ current: true }];
         if (search.locationIndex >= locations.length) {
@@ -1509,8 +1678,11 @@
         } else {
             api.teleportTo({ x: loc.x, y: loc.y });
         }
+        search.region = loc.region || null;
+        search.patrol = null;
         search.phase = 'waitScan';
         search.teleportAt = now;
+        search.scanAt = now;
     }
 
     function findConversationButton() {
@@ -1653,7 +1825,8 @@
             questWasInBattle = false;
             if (questPendingEngage) questPendingEngage.cancelled = true;
             questPendingEngage = null;
-            questSearch = null;
+            // Keep the search: the patrol goes on from where the fight caught the hero.
+            if (questSearch) resumeQuestSearch(questSearch, Date.now());
             questData.needRefresh = true;
             return;
         }
@@ -1663,8 +1836,11 @@
         if (questPendingEngage) {
             if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
             questPendingEngage.cancelled = true;
+            if (questSearch && questPendingEngage.id) {
+                questSearch.fails[questPendingEngage.id] = (questSearch.fails[questPendingEngage.id] || 0) + 1;
+                resumeQuestSearch(questSearch, now);
+            }
             questPendingEngage = null;
-            questSearch = null;
         }
         var bridge = window.gigaQuestBridge;
         if (!bridge) return;
@@ -2351,7 +2527,7 @@
             syncAutoFisher();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Quests', 'Teleport to quest regions, kill required mobs, enter towns and talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
+        wrap.appendChild(makeToggle('Auto Quests', 'Teleport to quest regions, walk through them to find and kill required mobs, enter towns and talk to quest NPCs, then turn in finished quests', window.autoQuest, function (checked) {
             window.autoQuest = checked;
             syncAutoQuests();
             saveSettings();
