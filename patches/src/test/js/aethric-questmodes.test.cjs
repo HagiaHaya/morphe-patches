@@ -296,3 +296,142 @@ test('a town NPC with a finished quest gets it turned in', async () => {
     assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'npc')),
         [['post', 'npc', { npc_uuid: 'npc1', action: 'complete', quest_uuid: 'q7' }]]);
 });
+
+const crystalQuest = (done = 0, total = 2) => ({ uuid: 'q1', type_id: 'story', name: 'Fallen Hero', can_complete: true,
+    tasks: [{ key: 'items', subject_id: 'crystal-id', label: 'Zdobądź przedmiot: Zielony Kryształ', progress: [done, total] }] });
+
+function codexPages(pages) {
+    return params => {
+        const list = (pages[params.category] || [])[params.page - 1];
+        return { success: true, result: list || [], has_next: !!(pages[params.category] || [])[params.page] };
+    };
+}
+
+test('item task names and item objectives come from tracked tasks and story hints', () => {
+    const { window } = h.game();
+    const q = window.__qm;
+    assert.equal(q.itemTaskName('Zdobądź przedmiot: Zielony Kryształ'), 'Zielony Kryształ');
+    assert.equal(q.itemTaskName('Silver'), 'Silver');
+    const tracked = [{ uuid: 'q1', name: 'Q', allComplete: false, tasks: [
+        { key: 'items', subjectId: 'crystal-id', label: 'Zdobądź przedmiot: Zielony Kryształ', done: 0, total: 2 },
+        { key: 'items', subjectId: 'silver', label: 'Zdobądź przedmiot: Srebro', done: 1, total: 1 }] }];
+    const hints = [{ req_key: 'items', hint_text: 'Bring Ore', town_hint: { town_id: 'loton' },
+        req_meta_hint: { cls_key: 'items', item_sprite: 'img/materials/ore.png', amount: { thing: 'ore', num_acquired: 1, num_required: 4 } } }];
+    assert.deepEqual(plain(q.parseItemObjectives(hints, tracked).map(o => [o.kind, o.key, o.itemId, o.name, o.remaining])), [
+        ['item', 'story:item:ore', 'ore', 'Bring Ore', 3],
+        ['item', 'tracked:item:q1:crystal-id:0', 'crystal-id', 'Zielony Kryształ', 2]
+    ]);
+});
+
+test('an item quest hunts the monsters whose codex drops list the item, in their regions', async () => {
+    const s = questGame();
+    s.window.autoQuestBuy = false;
+    s.window.autoQuestTour = false;
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    s.responses['GET codex'] = codexPages({
+        monster: [[{ uuid: 'rat', name: 'Rat', drops: [{ name: 'Tail' }], seeds_on: 'Region One' }],
+            [{ uuid: 'golem', name: 'Golem', drops: [{ name: 'Zielony Kryształ', sprite: 'img/materials/green.png' }], seeds_on: 'Region Two' }]],
+        boss: [[]]
+    });
+    s.setMobs([{ id: 'r', x: 51, y: 60, type_id: 'rat', needsQuest: false }, { id: 'g', x: 52, y: 61, type_id: 'golem', needsQuest: false }]);
+    await s.run(8);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'codex').map(c => [c[2].category, c[2].page])),
+        [['monster', 1], ['monster', 2], ['boss', 1]]);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'tp')[0], ['tp', 50, 60]);
+    await s.run(3);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'engage'), [['engage', 'g']]);
+    assert.ok(s.storage.gigaQuestDrops, 'the drop index is kept');
+});
+
+test('an item nobody drops rests without asking the codex again and again', async () => {
+    const s = questGame();
+    s.window.autoQuestBuy = false;
+    s.window.autoQuestTour = false;
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    s.responses['GET codex'] = codexPages({ monster: [[{ uuid: 'rat', drops: [{ name: 'Tail' }] }]], boss: [[]] });
+    await s.run(10);
+    const asked = s.calls.filter(c => c[0] === 'get' && c[1] === 'codex').length;
+    assert.equal(asked, 2);
+    await s.run(40);
+    assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'codex').length, asked);
+    assert.equal(s.calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('when idle the hero tours the nearest unlocked town, reads its shops and leaves', async () => {
+    const s = questGame();
+    s.towns.near = { uuid: 'near', name: 'Near', tier: 1, x: 5, y: 5 };
+    s.towns.high = { uuid: 'high', name: 'High', tier: 20, x: 1, y: 1 };
+    s.responses['GET shopkeeper'] = params => ({ success: true, result: { uuid: params.uuid, inventory: [
+        { id: 77, uuid: 'u77', name: 'Zielony Kryształ', icon: 'img/materials/green.png', price: 50, quantity: 9 }] } });
+    await s.run(2);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'enterTown'), [['enterTown', 'near', false]]);
+    fakeTown(s.window, s.calls, 'near', [], [{ uuid: 'near:market', name: 'Market', type: 0 }, { uuid: 'near:temple', name: 'Temple', type: 21 },
+        { uuid: 'b1', name: 'Bazaar', shop_type: 10, type: 'building' }]);
+    await s.run(4);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'get' && c[1] === 'shopkeeper').map(c => c[2].uuid)), ['near:market', 'b1']);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+    const catalog = JSON.parse(s.storage.gigaQuestShops);
+    assert.equal(catalog.shops['near:market'].town, 'near');
+    await s.run(3);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'enterTown').map(c => c[1]), ['near', 'loton']);
+    assert.equal(s.calls.some(c => c[0] === 'enterTown' && c[1] === 'high'), false);
+});
+
+function shopCatalog(type, item) {
+    return JSON.stringify({ shops: { 'loton:shop': { town: 'loton', name: 'Shop', type, at: 10000, items: [item] } } });
+}
+
+test('a quest item a known shop sells is bought there, only the missing count', async () => {
+    const item = { id: 77, uuid: 'u77', name: 'Zielony Kryształ', icon: 'img/materials/green.png', price: 50, quantity: 9 };
+    const s = questGame({ gigaQuestShops: shopCatalog(40, item) });
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest(0, 2)]);
+    s.responses['GET shopkeeper'] = { success: true, result: { uuid: 'loton:shop', inventory: [item] } };
+    await s.run(2);
+    assert.deepEqual(s.calls.filter(c => c[0] === 'enterTown'), [['enterTown', 'loton', false]]);
+    fakeTown(s.window, s.calls, 'loton', [], [{ uuid: 'loton:shop', name: 'Shop', type: 40 }]);
+    await s.run(4);
+    assert.deepEqual(plain(s.calls.filter(c => c[0] === 'post' && c[1] === 'shopkeeper').map(c => c[2])),
+        [{ item_id: 77, action: 'buy', quantity: 2, uuid: 'loton:shop' }]);
+    assert.ok(s.calls.some(c => c[0] === 'leave'));
+});
+
+test('a Bazaar sells one per request, by uuid', () => {
+    const { window } = h.game();
+    const buy = window.__qm.shopBuyRequest;
+    assert.deepEqual(plain(buy(10, { id: 1, uuid: 'u1' }, 2, 'bz')), [{ item_id: 'u1', action: 'buy', uuid: 'bz' }, { item_id: 'u1', action: 'buy', uuid: 'bz' }]);
+    assert.deepEqual(plain(buy(0, { id: 1, uuid: 'u1' }, 3, 'sh')), [{ item_id: 1, action: 'buy', quantity: 3, uuid: 'sh' }]);
+    assert.deepEqual(plain(buy(6, { id: 1 }, 3, 'al')), []);
+    assert.deepEqual(plain(buy(0, { id: 1 }, 0, 'sh')), []);
+});
+
+test('an offer the hero cannot afford falls through to hunting the drop', async () => {
+    const item = { id: 77, name: 'Zielony Kryształ', price: 5000, quantity: 9 };
+    const s = questGame({ gigaQuestShops: shopCatalog(0, item) });
+    s.window.currentUser.gold = 10;
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    s.responses['GET codex'] = codexPages({ monster: [[{ uuid: 'golem', drops: [{ name: 'Zielony Kryształ' }], seeds_on: 'Region Two' }]], boss: [[]] });
+    await s.run(6);
+    assert.equal(s.calls.filter(c => c[0] === 'enterTown').length, 0);
+    assert.ok(s.calls.some(c => c[0] === 'tp' && c[1] === 50 && c[2] === 60));
+});
+
+test('switching Auto Quests off while a shop answer is on its way buys nothing', async () => {
+    const item = { id: 77, name: 'Zielony Kryształ', price: 50, quantity: 9 };
+    const s = questGame({ gigaQuestShops: shopCatalog(0, item) });
+    s.responses['POST tracker sync'] = trackerSync([crystalQuest()]);
+    let answer;
+    s.responses['GET shopkeeper'] = new Promise(resolve => { answer = resolve; });
+    await s.run(2);
+    fakeTown(s.window, s.calls, 'loton', [], [{ uuid: 'loton:shop', name: 'Shop', type: 0 }]);
+    await s.run(2);
+    assert.equal(s.calls.filter(c => c[0] === 'get' && c[1] === 'shopkeeper').length, 1);
+    s.window.autoQuest = false;
+    s.window.syncQuests();
+    answer({ success: true, result: { uuid: 'loton:shop', inventory: [item] } });
+    await s.flush();
+    s.window.autoQuest = true;
+    s.window.syncQuests();
+    s.window.gigaTown = null;
+    await s.flush();
+    assert.equal(s.calls.filter(c => c[0] === 'post' && c[1] === 'shopkeeper').length, 0);
+});
