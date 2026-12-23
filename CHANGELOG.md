@@ -1,3 +1,9 @@
+## [1.6.0-dev.29](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.28...v1.6.0-dev.29) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** Potion Refill falls back to the nearest known shop ([93d2e9d](https://github.com/HagiaHaya/morphe-patches/commit/93d2e9dc185a61300d4d6d309090ebfea0c23747))
+
 ## [1.6.0-dev.28](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.27...v1.6.0-dev.28) (2026-12-23)
 
 ### ✨ New Features
