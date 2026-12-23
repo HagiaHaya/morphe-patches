@@ -1,3 +1,9 @@
+## [1.6.0-dev.30](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.29...v1.6.0-dev.30) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** XP Region retries an ignored teleport and waits in towns ([7b58ee8](https://github.com/HagiaHaya/morphe-patches/commit/7b58ee8548f59d9c43c549acd01a3823857a7500))
+
 ## [1.6.0-dev.29](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.28...v1.6.0-dev.29) (2026-12-23)
 
 ### ✨ New Features
