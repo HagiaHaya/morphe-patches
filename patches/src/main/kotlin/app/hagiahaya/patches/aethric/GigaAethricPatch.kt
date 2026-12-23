@@ -230,6 +230,7 @@ window.saveProfile = function() {
         inBattlePotions: window.inBattlePotions,
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
+        autoBattleTargets: window.autoBattleTargets,
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
         autoQuestAccept: window.autoQuestAccept,
@@ -271,6 +272,7 @@ window.loadProfile = function() {
         if (config.inBattlePotions != null) window.inBattlePotions = config.inBattlePotions;
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
+        if (Array.isArray(config.autoBattleTargets)) window.autoBattleTargets = config.autoBattleTargets;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;
         if (config.autoQuestAccept != null) window.autoQuestAccept = config.autoQuestAccept;

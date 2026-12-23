@@ -62,6 +62,7 @@
     ensureGlobal('inBattlePotions', false);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
+    ensureGlobal('autoBattleTargets', []);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('battleToIgnore', []);
@@ -1719,6 +1720,8 @@
         if (Array.isArray(objective.typeIds)) {
             // Item hunts: only the monsters that drop it, or ones another quest still needs.
             var wanted = mobs.filter(function (m) { return objective.typeIds.indexOf(m.type_id) !== -1; });
+            // Target Mobs hunts fight their targets only, never other quest mobs met on the way.
+            if (objective.strict) return chooseQuestMob(wanted, null, api.origin());
             return chooseQuestMob(wanted, null, api.origin()) || nearestNeededMob(mobs, questNeeded, api.origin());
         }
         return chooseQuestMob(mobs, objective.typeId, api.origin()) ||
@@ -2365,7 +2368,8 @@
 
     function findItemSources(catalog, drops, query) {
         var q = String(query || '').trim().toLowerCase();
-        if (q.length < 2) return [];
+        // An empty query lists everything known (the finder's default view); one letter is too vague.
+        if (q.length === 1) return [];
         var has = function (name) { return typeof name === 'string' && name.toLowerCase().indexOf(q) !== -1; };
         var sold = [], crafted = [], dropped = [];
         var shops = (catalog && catalog.shops) || {};
@@ -2403,6 +2407,34 @@
         var others = crafted.concat(dropped);
         var out = sold.slice(0, ITEM_FINDER_MAX - Math.min(others.length, ITEM_FINDER_OTHERS));
         return out.concat(others.slice(0, ITEM_FINDER_MAX - out.length));
+    }
+
+    // What the database holds, as one line for the Item Finder.
+    function catalogSummary(catalog, drops) {
+        var shops = (catalog && catalog.shops) || {};
+        var names = {}, towns = {};
+        var shopCount = 0, recipes = 0, traders = 0, dropCount = 0;
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var shop = shops[keys[i]];
+            if (!shop) continue;
+            if (shop.trader) traders++;
+            else {
+                shopCount++;
+                if (shop.town) towns[shop.town] = true;
+            }
+            var items = Array.isArray(shop.items) ? shop.items : [];
+            for (var j = 0; j < items.length; j++) if (items[j] && items[j].name) names[String(items[j].name).toLowerCase()] = true;
+            recipes += Array.isArray(shop.recipes) ? shop.recipes.length : 0;
+        }
+        var entries = (drops && drops.entries) || {};
+        var monsters = Object.keys(entries);
+        for (var m = 0; m < monsters.length; m++) dropCount += entries[monsters[m]] && Array.isArray(entries[monsters[m]].drops) ? entries[monsters[m]].drops.length : 0;
+        var itemCount = Object.keys(names).length;
+        if (!itemCount && !recipes && !dropCount) return 'Stored: nothing yet. Run Tour All Towns to fill the database.';
+        var plural = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
+        return 'Stored: ' + plural(itemCount, 'item') + ' in ' + plural(shopCount, 'shop') + ' (' + plural(Object.keys(towns).length, 'town') + '), ' +
+            plural(recipes, 'recipe') + ', ' + plural(traders, 'trader') + ', ' + plural(dropCount, 'monster drop');
     }
 
     // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
@@ -3218,6 +3250,136 @@
         else notify('No quest mobs nearby');
     }
 
+    /* ---- Auto Battle: Target Mobs and region hunts ----------------------- */
+    // With Target Mobs picked (or Quest Kills Only on) and none of them near, Auto Battle hunts:
+    // the Auto Quests kill search goes to the regions the Codex lists for them and patrols there.
+    // Auto Battle yields to Auto Quests, so the two never share that search at the same time.
+    var battleHunt = null; // { key, fought }
+    var huntNotice = '';
+
+    function battleTargets() {
+        var list = Array.isArray(window.autoBattleTargets) ? window.autoBattleTargets : [];
+        return list.filter(function (t) { return t && t.typeId; });
+    }
+
+    function setBattleTarget(typeId, name, on) {
+        var list = battleTargets().filter(function (t) { return t.typeId !== typeId; });
+        if (on) list.push({ typeId: typeId, name: name || typeId });
+        window.autoBattleTargets = list;
+        endBattleHunt();
+    }
+
+    function huntNotify(message) {
+        if (huntNotice === message) return;
+        huntNotice = message;
+        notify(message);
+    }
+
+    // Monster types Auto Battle wants ({typeId: name}), null when it fights anything, undefined
+    // while Quest Kills Only's quest data first loads (same data Auto Quests reads).
+    function battleWantedTypes(now) {
+        var targets = battleTargets();
+        var out = {};
+        if (targets.length) {
+            for (var i = 0; i < targets.length; i++) out[targets[i].typeId] = targets[i].name || targets[i].typeId;
+            return out;
+        }
+        if (!window.autoBattleQuestOnly) return null;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || !bridge.endpoints) return null; // no quest data: wait for quest mobs nearby
+        if (!questData.hasLoaded || questData.needRefresh || now - questData.refreshedAt >= QUEST_REFRESH_MS) {
+            if (!questData.loading) refreshQuestData();
+            if (!questData.hasLoaded) return undefined;
+        }
+        var store = bridge.storyStore || {};
+        var types = questNeededTypes({ metaHints: store.metaHints, mapData: questData.mapData,
+            trackedQuests: parseTrackedQuests(questData.trackerSync, bridge.gameContext && bridge.gameContext.tracked_quest) });
+        for (var k in types) if (Object.prototype.hasOwnProperty.call(types, k)) out[k] = k;
+        return out;
+    }
+
+    // The nearest live map mob of a wanted type (the hidden right bar's filters do not apply).
+    function pickTargetMobId(api, wanted) {
+        var mobs = typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var me = api.origin();
+        var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
+        var best = null, bestD = Infinity;
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (!m || !m.id || !wanted[m.type_id] || isMobSkipped(m.id) || typeof m.x !== 'number') continue;
+            var d = me ? tileDistance(me, m) : 0;
+            if (maxDist > 0 && d > maxDist) continue;
+            if (d < bestD) { best = m; bestD = d; }
+        }
+        return best ? best.id : null;
+    }
+
+    function endBattleHunt() {
+        if (!battleHunt) return;
+        battleHunt = null;
+        huntNotice = '';
+        if (questPendingEngage) questPendingEngage.cancelled = true;
+        questPendingEngage = null;
+        questSearch = null;
+    }
+
+    // The hunt's own engage is in flight or under way: leave the map to it.
+    function battleHuntBusy() {
+        return !!battleHunt && (!!questPendingEngage || !!(questSearch && (questSearch.phase === 'approach' || questSearch.phase === 'wait')));
+    }
+
+    function performBattleHunt(api, wanted, now) {
+        if (wanted === undefined) return;
+        var typeIds = Object.keys(wanted).sort();
+        if (!typeIds.length) {
+            endBattleHunt();
+            huntNotify('No quest kills left');
+            return;
+        }
+        var key = 'hunt:' + typeIds.join(',');
+        if (battleHunt && battleHunt.key !== key) endBattleHunt();
+        if (!battleHunt) battleHunt = { key: key, fought: false };
+        var hunt = battleHunt;
+        if (hunt.fought) {
+            // Back from a fight: the patrol (or the trip) goes on from where it was.
+            hunt.fought = false;
+            if (questPendingEngage) questPendingEngage.cancelled = true;
+            questPendingEngage = null;
+            if (questSearch) resumeQuestSearch(questSearch, now, true);
+            return;
+        }
+        if (questPendingEngage) {
+            if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
+            questPendingEngage.cancelled = true;
+            if (questSearch && questPendingEngage.id) {
+                questSearch.fails[questPendingEngage.id] = (questSearch.fails[questPendingEngage.id] || 0) + 1;
+                resumeQuestSearch(questSearch, now);
+            }
+            questPendingEngage = null;
+        }
+        var names = typeIds.map(function (t) { return wanted[t]; }).join(', ');
+        if (questSkipTried.has(key)) {
+            huntNotify('No ' + names + ' found in its regions; searching again in a minute');
+            return;
+        }
+        var locations = [];
+        var loading = false;
+        for (var i = 0; i < typeIds.length; i++) {
+            var found = questCodexLocations(typeIds[i], now);
+            if (found === null) loading = true;
+            else locations = locations.concat(found);
+        }
+        if (loading) return;
+        huntNotify('Hunting ' + names);
+        var strict = battleTargets().length > 0;
+        if (!strict) {
+            questNeeded = {};
+            for (var q = 0; q < typeIds.length; q++) questNeeded[typeIds[q]] = true;
+        }
+        performQuestKill(api, { kind: 'kill', source: 'hunt', key: key, typeId: null, typeIds: typeIds, strict: strict,
+            codexLocations: locations, locations: [], label: names }, now);
+    }
+
     function doStartBattle() {
         if (window.inBattle || window.gigaRefillActive || window.gigaTourActive) return;
         var api = window.gigaSceneApi;
@@ -3229,10 +3391,23 @@
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
-        var target = pickMobElement(questFilter(api));
-        noteQuestMobs(!!target);
-        if (!target) { walkTarget = null; return; }
-        var id = target.getAttribute('id');
+        var wanted = battleWantedTypes(now);
+        if (wanted === null) endBattleHunt();
+        if (battleHuntBusy()) { performBattleHunt(api, wanted, now); return; }
+        var id = null;
+        if (battleTargets().length) id = pickTargetMobId(api, wanted);
+        else {
+            var target = pickMobElement(questFilter(api));
+            id = target ? target.getAttribute('id') : null;
+            if (wanted === null) noteQuestMobs(!!target);
+            // Quest Kills Only: a wanted type on the live map counts even if the bar hides it.
+            else if (!id && wanted) id = pickTargetMobId(api, wanted);
+        }
+        if (!id) {
+            walkTarget = null;
+            if (wanted !== null) performBattleHunt(api, wanted, now);
+            return;
+        }
         var mob = api.mob(id);
         if (!api.origin() || !mob) { skipMob(id); return; }
         walkTarget = id;
@@ -3337,6 +3512,7 @@
                 // cooldown between fights. Once combat opens, do not make a short fight
                 // wait out the remainder before walking to or engaging the next mob.
                 battleReadyAt = 0;
+                if (battleHunt) battleHunt.fought = true;
                 doBattleTurn();
             }
         } catch (e) {
@@ -3354,6 +3530,7 @@
     function setAutoBattle(active) {
         window.activateAutoBattle = !!active;
         window.autoBattle = !!active;
+        if (!active) endBattleHunt();
         syncAutoBattle();
     }
 
@@ -3848,22 +4025,32 @@
         var results = document.createElement('div');
         results.className = 'giga-qh-results';
         wrap.appendChild(results);
-        input.addEventListener('input', function () {
+        var ITEM_FINDER_PREVIEW = 20;
+        var render = function () {
             results.replaceChildren();
             var query = String(input.value || '').trim();
-            if (query.length < 2) return;
-            var rows = findItemSources(readStored(QUEST_SHOPS_KEY), readStored(QUEST_DROPS_KEY), query);
-            var now = Date.now();
             var catalog = readStored(QUEST_SHOPS_KEY);
-            var known = catalog && catalog.shops && Object.keys(catalog.shops).length;
-            var lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); })
-                : [known ? 'No known source for that item.' : 'Nothing known yet. Run Tour All Towns first.'];
+            var drops = readStored(QUEST_DROPS_KEY);
+            var now = Date.now();
+            var lines;
+            if (query.length < 2) {
+                // Before (or instead of) a search: what the database holds and a sample of it.
+                lines = [catalogSummary(catalog, drops)];
+                var sample = findItemSources(catalog, drops, '').slice(0, ITEM_FINDER_PREVIEW);
+                for (var s = 0; s < sample.length; s++) lines.push(itemSourceLine(sample[s], now));
+            } else {
+                var rows = findItemSources(catalog, drops, query);
+                lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); })
+                    : [catalog && catalog.shops && Object.keys(catalog.shops).length ? 'No known source for that item.' : 'Nothing known yet. Run Tour All Towns first.'];
+            }
             for (var i = 0; i < lines.length; i++) {
                 var line = document.createElement('div');
                 line.textContent = lines[i];
                 results.appendChild(line);
             }
-        });
+        };
+        input.addEventListener('input', render);
+        render();
     }
 
     var REFILL_TIER_OPTIONS = [
@@ -3976,6 +4163,42 @@
             notify('Filters reset');
         });
         wrap.appendChild(resetFilters);
+
+        wrap.appendChild(sectionTitle('Target Mobs'));
+        var targets = battleTargets();
+        var targetHint = document.createElement('p');
+        targetHint.className = 'giga-qh-hint';
+        targetHint.textContent = targets.length
+            ? 'Targeting: ' + targets.map(function (t) { return t.name; }).join(', ')
+            : 'Pick monsters for Auto Battle to fight. Only those are fought; when none are near it searches the regions they live in.';
+        wrap.appendChild(targetHint);
+        var listed = {};
+        var addTargetRow = function (typeId, name, selected) {
+            if (!typeId || listed[typeId]) return;
+            listed[typeId] = true;
+            wrap.appendChild(makeToggle(name || typeId, selected ? 'Targeted' : 'On the map now', selected, function (checked) {
+                setBattleTarget(typeId, name, checked);
+                saveSettings();
+                renderTab();
+            }));
+        };
+        for (var ti = 0; ti < targets.length; ti++) addTargetRow(targets[ti].typeId, targets[ti].name, true);
+        var mapApi = window.gigaSceneApi;
+        var mapMobs = mapApi && typeof mapApi.mobs === 'function' ? (mapApi.mobs() || []).slice() : [];
+        mapMobs.sort(function (a, b) { return String(a && a.name).localeCompare(String(b && b.name)); });
+        for (var mi = 0; mi < mapMobs.length; mi++) if (mapMobs[mi]) addTargetRow(mapMobs[mi].type_id, mapMobs[mi].name, false);
+        var clearTargets = document.createElement('button');
+        clearTargets.type = 'button';
+        clearTargets.className = 'giga-qh-reset';
+        clearTargets.textContent = 'Clear Targets';
+        clearTargets.addEventListener('click', function () {
+            window.autoBattleTargets = [];
+            endBattleHunt();
+            saveSettings();
+            renderTab();
+            notify('Targets cleared');
+        });
+        wrap.appendChild(clearTargets);
 
         wrap.appendChild(sectionTitle('Display'));
         wrap.appendChild(makeStepper('Zoom', 'Scale the game interface', function () {
