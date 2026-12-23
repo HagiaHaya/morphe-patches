@@ -264,3 +264,47 @@ test('the map bridge lists traveling traders from the ephemeral layer', () => {
         { id: 'n4', name: 'No uuid', x: 8, y: 9 }
     ]);
 });
+
+const rowByLabel = (tab, label) => tab.children.find(row => row.children && row.children[0] && row.children[0].children &&
+    row.children[0].children[0] && row.children[0].children[0].textContent === label);
+
+test('quests tab has the tour button and the item finder', async () => {
+    const g = tourGame();
+    const { window, storage } = g;
+    storage.gigaQuestShops = JSON.stringify(finderCatalog());
+    const tab = window.__qm.buildQuestsTab();
+    const tourRow = rowByLabel(tab, 'Tour All Towns');
+    assert.ok(tourRow, 'Tour All Towns row');
+    const button = tourRow.children[1];
+    assert.equal(button.textContent, 'Start');
+    button.click();
+    assert.equal(window.gigaTourActive, true);
+    assert.equal(button.textContent, 'Stop');
+    button.click();
+    assert.equal(window.gigaTourActive, false);
+    assert.equal(button.textContent, 'Start');
+
+    const finderRow = rowByLabel(tab, 'Item Finder');
+    assert.ok(finderRow, 'Item Finder row');
+    const input = finderRow.children[1];
+    const results = tab.children[tab.children.indexOf(finderRow) + 1];
+    g.clock.now = 1000 + 5 * 3600000;
+    input.value = 'health';
+    input.input();
+    const lines = results.children.map(c => c.textContent);
+    assert.equal(lines[0], 'small health potion - 25 gold - Market, Suddun (4h ago)');
+    assert.equal(lines[1], 'Small Health Potion - 30 gold - trader near 3,4 (4h ago)');
+    assert.equal(lines[3], 'Small Health Potion - Herbalist, Loton: needs 2 Green Leaf');
+    input.value = 'zzz';
+    input.input();
+    assert.deepEqual(results.children.map(c => c.textContent), ['Nothing known yet. Run Tour All Towns first.']);
+});
+
+test('item source lines for drops and old entries', () => {
+    const { window } = game();
+    const line = window.__qm.itemSourceLine;
+    assert.equal(line({ kind: 'drop', item: 'Tail', monster: 'Rat', seeds: 'Field' }, 0), 'Tail - dropped by Rat (Field)');
+    assert.equal(line({ kind: 'drop', item: 'Tail', monster: 'Rat', seeds: '' }, 0), 'Tail - dropped by Rat');
+    assert.equal(line({ kind: 'sold', item: 'Rope', price: 5, shop: 'Shop', town: 'loton', at: 0 }, 3 * 86400000), 'Rope - 5 gold - Shop, loton (3d ago)');
+    assert.equal(line({ kind: 'sold', item: 'Rope', price: 5, shop: 'Shop', townName: 'Loton', at: 0 }, 60000), 'Rope - 5 gold - Shop, Loton (<1h ago)');
+});

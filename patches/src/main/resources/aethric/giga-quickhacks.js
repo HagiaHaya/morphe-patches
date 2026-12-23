@@ -2645,6 +2645,7 @@
             tourLastSummary = message;
             notify(message);
         }
+        refreshTourControls();
     }
 
     function allTownsTourStatus() {
@@ -3387,6 +3388,9 @@
             '.giga-qh-reset{width:100%;border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
             'color:#f6c453;padding:.55rem .7rem;font-size:.74rem;cursor:pointer;margin-top:.5rem;}' +
             '.giga-qh-hint{color:#8e8478;font-size:.68rem;line-height:1.35;margin:.5rem 0 0;}' +
+            '.giga-qh-input{width:9rem;padding:.3rem .45rem;border:1px solid rgba(255,196,97,.5);border-radius:6px;' +
+            'background:rgba(0,0,0,.35);color:#f3e6cf;font-size:.75rem;}' +
+            '.giga-qh-results{font-size:.7rem;line-height:1.45;color:#e6d8bf;margin:.25rem 0 .5rem;}' +
             '.giga-qh-fab{position:fixed;left:0;top:40%;z-index:9000;width:46px;height:54px;' +
             'border:1px solid rgba(255,196,97,.7);border-left:none;border-radius:0 27px 27px 0;' +
             'background:linear-gradient(150deg,#262442,#151425);box-shadow:0 4px 14px #000b;' +
@@ -3727,7 +3731,80 @@
             window.autoQuestTour = checked;
             saveSettings();
         }));
+        buildTownTourRows(wrap);
         return wrap;
+    }
+
+    function formatAge(at, now) {
+        var hours = Math.floor((now - (at || 0)) / 3600000);
+        if (hours < 1) return '<1h ago';
+        if (hours < 48) return hours + 'h ago';
+        return Math.floor(hours / 24) + 'd ago';
+    }
+
+    // One Item Finder row as text.
+    function itemSourceLine(row, now) {
+        var place = (row.shop || 'Shop') + ', ' + (row.townName || row.town || '?');
+        if (row.kind === 'drop') return row.item + ' - dropped by ' + row.monster + (row.seeds ? ' (' + row.seeds + ')' : '');
+        if (row.kind === 'recipe') {
+            var needs = (row.requires || []).map(function (r) { return r.amount + ' ' + r.name; }).join(', ');
+            return row.item + ' - ' + place + (needs ? ': needs ' + needs : '');
+        }
+        var where = row.kind === 'trader' ? 'trader near ' + row.x + ',' + row.y : place;
+        return row.item + ' - ' + row.price + ' gold - ' + where + ' (' + formatAge(row.at, now) + ')';
+    }
+
+    var tourButtonEl = null, tourStatusEl = null;
+
+    function refreshTourControls() {
+        if (tourButtonEl) tourButtonEl.textContent = townTour ? 'Stop' : 'Start';
+        if (tourStatusEl) tourStatusEl.textContent = allTownsTourStatus();
+    }
+
+    function buildTownTourRows(wrap) {
+        wrap.appendChild(sectionTitle('Town Tour'));
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'giga-qh-cycle';
+        btn.addEventListener('click', function () {
+            if (townTour) stopAllTownsTour('Town tour stopped');
+            else startAllTownsTour();
+            refreshTourControls();
+        });
+        wrap.appendChild(makeRow('Tour All Towns', 'Visit every town you can enter and note what its shops, Herbalist and traveling traders sell. Buys nothing.', btn));
+        var status = document.createElement('p');
+        status.className = 'giga-qh-hint';
+        wrap.appendChild(status);
+        tourButtonEl = btn;
+        tourStatusEl = status;
+        refreshTourControls();
+
+        wrap.appendChild(sectionTitle('Item Finder'));
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'giga-qh-input';
+        input.placeholder = 'Item name';
+        // Typing must not reach the game's own keyboard controls.
+        ['keydown', 'keyup', 'keypress'].forEach(function (ev) {
+            input.addEventListener(ev, function (e) { e.stopPropagation(); });
+        });
+        wrap.appendChild(makeRow('Item Finder', 'Where an item is sold, crafted or dropped (from tours and the Codex)', input));
+        var results = document.createElement('div');
+        results.className = 'giga-qh-results';
+        wrap.appendChild(results);
+        input.addEventListener('input', function () {
+            results.replaceChildren();
+            var query = String(input.value || '').trim();
+            if (query.length < 2) return;
+            var rows = findItemSources(readStored(QUEST_SHOPS_KEY), readStored(QUEST_DROPS_KEY), query);
+            var now = Date.now();
+            var lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); }) : ['Nothing known yet. Run Tour All Towns first.'];
+            for (var i = 0; i < lines.length; i++) {
+                var line = document.createElement('div');
+                line.textContent = lines[i];
+                results.appendChild(line);
+            }
+        });
     }
 
     var REFILL_TIER_OPTIONS = [
@@ -3976,7 +4053,7 @@
         renderTab();
         if (statsTimer) clearInterval(statsTimer);
         statsTimer = setInterval(function () {
-            if (window.gigaQuickhacksOpen) updateStats();
+            if (window.gigaQuickhacksOpen) { updateStats(); refreshTourControls(); }
         }, 1000);
     }
 
