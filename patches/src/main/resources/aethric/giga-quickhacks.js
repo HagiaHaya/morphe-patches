@@ -973,6 +973,309 @@
         }
     }
 
+    /* ---- Quick Upgrade (Blacksmith) ------------------------------------- */
+    // At a Blacksmith: upgrade an equipped item one level with one click. Missing upgrade material
+    // comes from dismantling weaker spare items, which dismantle into their own upgrade material
+    // (checked on every result). One confirmation shows exactly what is dismantled and spent.
+    var DISMANTLE_YIELDS_KEY = 'gigaDismantleYields';
+    var QUALITY_RANK = { broken: 0, poor: 1, standard: 2, superior: 3, famed: 4, legendary: 5, ornate: 6, masterforged: 7, demonforged: 8, godforged: 9 };
+    var UPGRADE_STAT_LABELS = { attack_bonus: 'attack', defense_bonus: 'defense', hp_bonus: 'HP', mana_bonus: 'mana',
+        magic_bonus: 'magic', magic_defense_bonus: 'magic defense', dex_bonus: 'dexterity', ward_bonus: 'ward', crit_bonus: 'crit', foresight_bonus: 'foresight' };
+    var MAX_ITEM_LEVEL = 10;
+    var upgradePanel = null;
+    var upgradeBusy = false;
+
+    function qualityRank(item) {
+        var r = QUALITY_RANK[String(item && item.quality || 'standard').toLowerCase()];
+        return typeof r === 'number' ? r : 2;
+    }
+
+    function protectedUuids(equipment) {
+        var out = {};
+        var add = function (slots) {
+            var keys = Object.keys(slots || {});
+            for (var i = 0; i < keys.length; i++) { var it = slots[keys[i]]; if (it && it.uuid) out[it.uuid] = true; }
+        };
+        add(equipment);
+        var hero = window.currentUser || {};
+        var loadouts = hero.loadouts || {};
+        var names = Object.keys(loadouts);
+        for (var l = 0; l < names.length; l++) add(loadouts[names[l]]);
+        return out;
+    }
+
+    function materialCount(inventory, matId) {
+        var n = 0;
+        for (var i = 0; i < inventory.length; i++) {
+            var it = inventory[i];
+            if (it && it.type === 'material' && it.id === matId) n += Number(it.count) || 0;
+        }
+        return n;
+    }
+
+    // Which spares to dismantle for one upgrade of `item`. yields: learned results by base name,
+    // { <name>: { <materialId>: count } | { broken: true } }.
+    function planUpgrade(item, inventory, equipment, yields) {
+        var req = item && Array.isArray(item.upgrade_materials) ? item.upgrade_materials : [];
+        var keep = protectedUuids(equipment);
+        var plan = { dismantle: [], missing: [], have: 0, need: 0, gained: {} };
+        var used = {};
+        for (var r = 0; r < req.length; r++) {
+            var mat = req[r] && req[r].material;
+            if (!mat || !mat.id) continue;
+            var need = Number(req[r].amount) || 0;
+            var have = materialCount(inventory, mat.id);
+            if (r === 0) { plan.have = have; plan.need = need; }
+            var short = need - have;
+            if (short <= 0) continue;
+            var sources = inventory.filter(function (s) {
+                if (!s || s.uuid === item.uuid || keep[s.uuid] || s.locked || used[s.uuid]) return false;
+                if (s.type !== 'weapon' && s.type !== 'armor') return false;
+                var own = Array.isArray(s.upgrade_materials) && s.upgrade_materials[0] && s.upgrade_materials[0].material;
+                if (!own || own.id !== mat.id) return false;
+                var learned = yields && yields[s.base_name || s.name];
+                if (learned && learned.broken) return false;
+                var weaker = (s.tier || 0) < (item.tier || 0) ||
+                    ((s.tier || 0) === (item.tier || 0) && qualityRank(s) < qualityRank(item) && (s.level || 0) <= (item.level || 0));
+                return weaker;
+            });
+            sources.sort(function (a, b) { return (a.tier - b.tier) || (qualityRank(a) - qualityRank(b)) || (a.level - b.level); });
+            for (var k = 0; k < sources.length && short > 0; k++) {
+                var learnedYield = yields && yields[sources[k].base_name || sources[k].name];
+                var gives = learnedYield && Number(learnedYield[mat.id]) > 0 ? Number(learnedYield[mat.id]) : 1;
+                used[sources[k].uuid] = true;
+                plan.dismantle.push(sources[k]);
+                plan.gained[mat.id] = (plan.gained[mat.id] || 0) + gives;
+                short -= gives;
+            }
+            if (short > 0) plan.missing.push({ id: mat.id, name: mat.name, count: short });
+        }
+        return plan;
+    }
+
+    function upgradeGain(item) {
+        var parts = [];
+        var stats = item && item.upgrade_stats || {};
+        var keys = Object.keys(UPGRADE_STAT_LABELS);
+        for (var i = 0; i < keys.length; i++) if (Number(stats[keys[i]]) > 0) parts.push('+' + stats[keys[i]] + ' ' + UPGRADE_STAT_LABELS[keys[i]]);
+        return parts.join(', ');
+    }
+
+    function upgradeCostText(item) {
+        var parts = [(Number(item.upgrade_cost_gold) || 0) + ' gold'];
+        if (Number(item.upgrade_cost_orns) > 0) parts.push(item.upgrade_cost_orns + ' orns');
+        var text = parts.join(', ');
+        // upgrade_cost_time is in minutes (the game's timeFormat filter).
+        var mins = Math.floor(Number(item.upgrade_cost_time) || 0);
+        if (mins > 0) {
+            var d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+            var span = d ? d + ' d' + (h ? ' ' + h + ' h' : '') : h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min';
+            text += ' (ready in ' + span + '; collect at any Blacksmith)';
+        }
+        return text;
+    }
+
+    function fetchInventory() {
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.get !== 'function') return Promise.resolve(null);
+        return bridge.get(String(window.SERVER_URI || '') + '/api/inventory/', {}).then(function (r) {
+            return r && Array.isArray(r.result) ? r.result : null;
+        }, function () { return null; });
+    }
+
+    function upgradeEl(tag, text, cls) {
+        var el = document.createElement(tag);
+        if (text != null) el.textContent = text;
+        if (cls) el.className = cls;
+        return el;
+    }
+
+    function upgradeButton(text, onClick) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'giga-qh-cycle';
+        b.textContent = text;
+        b.addEventListener('click', onClick);
+        return b;
+    }
+
+    function ensureUpgradePanel() {
+        if (upgradePanel && (upgradePanel.isConnected === undefined || upgradePanel.isConnected)) return upgradePanel;
+        injectStyles();
+        upgradePanel = document.createElement('div');
+        upgradePanel.id = 'giga-upgrade-panel';
+        upgradePanel.className = 'giga-up-panel';
+        document.body.appendChild(upgradePanel);
+        return upgradePanel;
+    }
+
+    function closeUpgradePanel() {
+        if (upgradePanel) upgradePanel.style.display = 'none';
+    }
+
+    function renderUpgradeList(inventory) {
+        var panel = ensureUpgradePanel();
+        panel.style.display = 'block';
+        panel.replaceChildren();
+        panel.appendChild(upgradeEl('div', 'Quick Upgrade', 'giga-qh-section-title'));
+        var equipment = (window.currentUser && window.currentUser.equipment) || {};
+        var smith = window.gigaSmith;
+        var ongoing = (smith && (smith.ongoingUpgrades || (smith.shop && smith.shop.ongoing))) || [];
+        var slots = ['weapon', 'head', 'torso', 'legs', 'acc', 'acc2', 'ward'];
+        var others = Object.keys(equipment).filter(function (s) { return slots.indexOf(s) === -1; });
+        slots = slots.concat(others);
+        var shown = 0;
+        for (var i = 0; i < slots.length; i++) {
+            var worn = equipment[slots[i]];
+            if (!worn || !worn.uuid) continue;
+            var item = null;
+            for (var j = 0; j < inventory.length; j++) if (inventory[j] && inventory[j].uuid === worn.uuid) { item = inventory[j]; break; }
+            if (!item) continue;
+            shown++;
+            var row = upgradeEl('div', null, 'giga-up-row');
+            row.appendChild(upgradeEl('strong', item.name));
+            var info;
+            var right = null;
+            var isOngoing = ongoing.some(function (o) { return o && (o.uuid === item.uuid || o === item.uuid); });
+            if (!item.upgradable) info = 'Cannot be upgraded';
+            else if ((item.level || 0) >= MAX_ITEM_LEVEL) info = 'L' + item.level + ' (max level)';
+            else if (isOngoing) info = 'Upgrade in progress';
+            else {
+                var req = item.upgrade_materials && item.upgrade_materials[0];
+                var mat = req && req.material;
+                info = 'L' + item.level + ' → L' + (item.level + 1) + ' · ' + upgradeGain(item) + ' · ' + upgradeCostText(item) +
+                    (mat ? ' · ' + mat.name + ' ' + materialCount(inventory, mat.id) + '/' + req.amount : '');
+                right = upgradeButton('Upgrade', (function (target) { return function () { showUpgradePlan(target, inventory); }; })(item));
+            }
+            row.appendChild(upgradeEl('span', info, 'giga-up-info'));
+            if (right) row.appendChild(right);
+            panel.appendChild(row);
+        }
+        if (!shown) panel.appendChild(upgradeEl('p', 'Nothing equipped to upgrade.', 'giga-qh-hint'));
+        panel.appendChild(upgradeButton('Close', closeUpgradePanel));
+    }
+
+    function showUpgradePlan(item, inventory) {
+        var panel = ensureUpgradePanel();
+        var yields = readStored(DISMANTLE_YIELDS_KEY) || {};
+        var plan = planUpgrade(item, inventory, (window.currentUser && window.currentUser.equipment) || {}, yields);
+        panel.replaceChildren();
+        panel.appendChild(upgradeEl('div', 'Upgrade ' + item.name, 'giga-qh-section-title'));
+        var gold = Number(window.currentUser && window.currentUser.gold);
+        var orns = Number(window.currentUser && window.currentUser.orns);
+        var cantPay = (Number(item.upgrade_cost_gold) > 0 && gold < Number(item.upgrade_cost_gold)) ||
+            (Number(item.upgrade_cost_orns) > 0 && !isNaN(orns) && orns < Number(item.upgrade_cost_orns));
+        if (plan.missing.length || cantPay) {
+            for (var m = 0; m < plan.missing.length; m++) {
+                var miss = plan.missing[m];
+                panel.appendChild(upgradeEl('p', 'Missing ' + miss.count + ' ' + miss.name + ' (no weaker spare item gives it).', 'giga-up-warn'));
+                var rows = findItemSources(readStored(QUEST_SHOPS_KEY), readStored(QUEST_DROPS_KEY), miss.name).slice(0, 6);
+                var now = Date.now();
+                for (var s = 0; s < rows.length; s++) panel.appendChild(upgradeEl('div', itemSourceLine(rows[s], now), 'giga-qh-results'));
+            }
+            if (cantPay) panel.appendChild(upgradeEl('p', 'Not enough gold or orns: ' + upgradeCostText(item), 'giga-up-warn'));
+            panel.appendChild(upgradeButton('Back', function () { renderUpgradeList(inventory); }));
+            return;
+        }
+        var lines = [];
+        if (plan.dismantle.length) {
+            var gainedText = [];
+            var req = item.upgrade_materials || [];
+            for (var r = 0; r < req.length; r++) {
+                var mat = req[r] && req[r].material;
+                if (mat && plan.gained[mat.id]) gainedText.push(plan.gained[mat.id] + ' ' + mat.name);
+            }
+            lines.push('Dismantle ' + plan.dismantle.length + ': ' + plan.dismantle.map(function (d) { return d.name + ' (T' + d.tier + ')'; }).join(', ') +
+                ' → ' + gainedText.join(', ') + '.');
+        }
+        lines.push((plan.dismantle.length ? 'Then upgrade ' : 'Upgrade ') + item.name + ' to L' + (item.level + 1) + ' for ' + upgradeCostText(item) + '.');
+        for (var i = 0; i < lines.length; i++) panel.appendChild(upgradeEl('p', lines[i], 'giga-up-info'));
+        var buttons = upgradeEl('div', null, 'giga-up-buttons');
+        buttons.appendChild(upgradeButton('Confirm', function () { runUpgrade(item, plan); }));
+        buttons.appendChild(upgradeButton('Cancel', function () { renderUpgradeList(inventory); }));
+        panel.appendChild(buttons);
+    }
+
+    function runUpgrade(item, plan) {
+        if (upgradeBusy) return;
+        var bridge = window.gigaQuestBridge;
+        var smith = window.gigaSmith;
+        if (!bridge || !smith || typeof smith.gigaUpgrade !== 'function') { notify('Open the Blacksmith first'); return; }
+        upgradeBusy = true;
+        var panel = ensureUpgradePanel();
+        panel.replaceChildren();
+        panel.appendChild(upgradeEl('p', 'Working…', 'giga-up-info'));
+        var mat = item.upgrade_materials[0].material;
+        var queue = plan.dismantle.slice();
+        var finish = function (message) {
+            upgradeBusy = false;
+            if (message) notify(message);
+            fetchInventory().then(function (inv) { if (inv) renderUpgradeList(inv); });
+        };
+        var next = function () {
+            if (!queue.length) return doUpgrade();
+            var spare = queue.shift();
+            bridge.post(String(window.SERVER_URI || '') + '/api/inventory/', { uuid: spare.uuid, quantity: 1, action: 'dismantle' }).then(function (res) {
+                // One item dismantles into one result object (the bulk endpoint answers a list).
+                var raw = res && res.success ? res.result : null;
+                var got = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : null);
+                if (!got) { finish('Could not dismantle ' + spare.name + '; stopped'); return; }
+                var count = 0;
+                for (var gi = 0; gi < got.length; gi++) if (got[gi] && got[gi].name === mat.name) count += Number(got[gi].count) > 0 ? Number(got[gi].count) : 1;
+                var yields = readStored(DISMANTLE_YIELDS_KEY) || {};
+                var key = spare.base_name || spare.name;
+                if (!count) {
+                    yields[key] = { broken: true };
+                    writeStored(DISMANTLE_YIELDS_KEY, yields);
+                    finish(spare.name + ' gave ' + (got.map(function (g) { return g && g.name; }).join(', ') || 'nothing') + ', not ' + mat.name + '; stopped');
+                    return;
+                }
+                var learned = yields[key] || {};
+                learned[mat.id] = count;
+                yields[key] = learned;
+                writeStored(DISMANTLE_YIELDS_KEY, yields);
+                next();
+            }, function () { finish('Could not dismantle ' + spare.name + '; stopped'); });
+        };
+        var doUpgrade = function () {
+            fetchInventory().then(function (inv) {
+                var need = Number(item.upgrade_materials[0].amount) || 0;
+                if (inv && materialCount(inv, mat.id) < need) { finish('Still short of ' + mat.name + ' (' + materialCount(inv, mat.id) + '/' + need + '); not upgraded'); return; }
+                smith.gigaUpgrade(item.uuid, function (ok, data) {
+                    finish(ok ? 'Upgrading ' + item.name + ' to L' + (item.level + 1) + (Number(item.upgrade_cost_time) > 0 ? ' (' + upgradeCostText(item).split('(')[1].replace(')', '') + ')' : '')
+                        : 'Upgrade refused' + (data && data.message ? ': ' + data.message : ''));
+                });
+            });
+        };
+        next();
+    }
+
+    window.gigaOpenQuickUpgrade = function () {
+        fetchInventory().then(function (inv) {
+            if (!inv) { notify('Could not read the inventory'); return; }
+            renderUpgradeList(inv);
+        });
+    };
+
+    // A Quick Upgrade button while a Blacksmith is open.
+    var upgradeFab = null;
+    function syncUpgradeFab() {
+        var show = !!window.gigaSmith;
+        if (show && !upgradeFab) {
+            injectStyles();
+            upgradeFab = document.createElement('button');
+            upgradeFab.type = 'button';
+            upgradeFab.id = 'giga-upgrade-fab';
+            upgradeFab.className = 'giga-up-fab';
+            upgradeFab.textContent = 'Quick Upgrade';
+            upgradeFab.addEventListener('click', function () { window.gigaOpenQuickUpgrade(); });
+            document.body.appendChild(upgradeFab);
+        }
+        if (upgradeFab) upgradeFab.style.display = show ? 'block' : 'none';
+        if (!show) closeUpgradePanel();
+    }
+    if (typeof setInterval === 'function') setInterval(function () { try { syncUpgradeFab(); } catch (e) { /* ignore */ } }, 1000);
+
     /* ---- Auto Fisher ---------------------------------------------------- */
     // Uses a Fishing Line from the bag, lets the fishing hook catch each polled interaction,
     // fights fish battles, and recasts until turned off or out of lines.
@@ -3915,6 +4218,15 @@
             '.giga-qh-reset{width:100%;border:1px solid rgba(255,196,97,.5);border-radius:6px;background:rgba(246,196,83,.1);' +
             'color:#f6c453;padding:.55rem .7rem;font-size:.74rem;cursor:pointer;margin-top:.5rem;}' +
             '.giga-qh-hint{color:#8e8478;font-size:.68rem;line-height:1.35;margin:.5rem 0 0;}' +
+            '.giga-up-panel{position:fixed;left:4%;right:4%;top:8%;max-height:80vh;overflow:auto;z-index:110000;display:none;' +
+            'background:linear-gradient(150deg,#262442,#151425);border:1px solid rgba(255,196,97,.6);border-radius:10px;' +
+            'padding:.8rem;color:#f3e6cf;font-size:.76rem;box-shadow:0 6px 24px #000c;}' +
+            '.giga-up-row{display:flex;flex-direction:column;gap:.25rem;padding:.5rem 0;border-bottom:1px solid rgba(255,196,97,.15);}' +
+            '.giga-up-info{color:#e6d8bf;line-height:1.4;}' +
+            '.giga-up-warn{color:#ff9e80;line-height:1.4;margin:.3rem 0;}' +
+            '.giga-up-buttons{display:flex;gap:.6rem;margin-top:.6rem;}' +
+            '.giga-up-fab{position:fixed;right:.6rem;bottom:6.5rem;z-index:109000;border:1px solid rgba(255,196,97,.7);' +
+            'border-radius:8px;background:linear-gradient(150deg,#262442,#151425);color:#f6c453;padding:.5rem .8rem;font-size:.8rem;}' +
             '.giga-qh-input{width:9rem;padding:.3rem .45rem;border:1px solid rgba(255,196,97,.5);border-radius:6px;' +
             'background:rgba(0,0,0,.35);color:#f3e6cf;font-size:.75rem;}' +
             '.giga-qh-results{font-size:.7rem;line-height:1.45;color:#e6d8bf;margin:.25rem 0 .5rem;}' +
