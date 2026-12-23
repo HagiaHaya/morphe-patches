@@ -113,8 +113,9 @@ function refillWorld(options = {}) {
         goToTown(uuid, ok, fail) {
             goToTownCount += 1;
             calls.push(['goToTown', uuid]);
-            if (options.failGoToTown) { fail && fail(); return; }
-            if (options.deferGoToTown) { sceneApi.pendingOk = ok; return; }
+            const pick = v => (typeof v === 'function' ? v(uuid) : v);
+            if (pick(options.failGoToTown)) { fail && fail(); return; }
+            if (pick(options.deferGoToTown)) { sceneApi.pendingOk = ok; return; }
             townUuid = uuid;
             townLoaded = !options.arriveUnloaded;
             window.gigaTownApi = makeTownApi();
@@ -125,7 +126,7 @@ function refillWorld(options = {}) {
         return {
             uuid: () => townUuid,
             loaded: () => townLoaded,
-            shops: () => shops,
+            shops: () => (options.shopsByTown && options.shopsByTown[townUuid]) || shops,
             openShop(shop) {
                 calls.push(['openShop', shop.uuid]);
                 market.shop = { ...marketShop, uuid: shop.uuid };
@@ -655,4 +656,119 @@ test('the Shop (type 0) component exposes the same Market bridge and gigaBuy', a
     const poor = marketHarness({ cls: 'P$', gold: 50 });
     poor.market.gigaBuy(item, 1, ok => { result = ok; });
     assert.equal(result, false);
+});
+
+// ---- Fallback: the nearest known town shop that sells the potion (Tour All Towns catalog) ----
+
+function withCatalog(state, shops) {
+    state.context.localStorage.setItem('gigaQuestShops', JSON.stringify({ shops }));
+    state.sceneApi.townTile = uuid => ({ suddun: { x: 10, y: 0 }, loton: { x: 50, y: 0 }, home: { x: 0, y: 0 } })[uuid] || null;
+}
+const knownShops = () => ({
+    'loton:store': { town: 'loton', townName: 'Loton', name: 'General Store', type: 0, at: 1,
+        items: [{ id: 'p-l', icon: X_HEALTH, name: 'X Health Potion', price: 5 }] },
+    'suddun:market': { town: 'suddun', townName: 'Suddun', name: 'Market', type: 40, at: 1,
+        items: [{ id: 'p-s', icon: X_HEALTH, name: 'X Health Potion', price: 6, quantity: 9 }] },
+    'near:bazaar': { town: 'near', townName: 'Near', name: 'Bazaar', type: 10, at: 1, items: [{ icon: X_HEALTH, price: 1 }] },
+    trader: { town: null, trader: true, type: 0, at: 1, items: [{ icon: X_HEALTH, price: 1 }] }
+});
+
+test('no Market in Origin Town: refill buys at the nearest known town shop selling the potion', () => {
+    const state = refillWorld({
+        startTown: 'home',
+        shopsByTown: {
+            home: [{ uuid: 'home:house', name: 'Your Home', type: 23 }],
+            suddun: [{ uuid: 'suddun:market', name: 'Market', shop_type: 40, type: 'building' }]
+        },
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('p-s', 9, 6)]
+    });
+    withCatalog(state, knownShops());
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    const { calls, toast, window } = state;
+    assert.equal(window.gigaRefillActive, false);
+    assert.deepEqual(calls.map(c => c[0] + (c[1] ? ':' + c[1] : '')).filter(c => !c.startsWith('buy')),
+        ['leave', 'goToTown:suddun', 'openShop:suddun:market', 'closeShop', 'leave']);
+    assert.ok(calls.some(c => c[0] === 'buy' && c[1] === 'p-s'));
+    assert.match(toast.textContent, /Refilled 9 X Health Potion/);
+});
+
+test('an Origin Town that cannot be entered (or never opens) falls back the same way', () => {
+    for (const option of ['failGoToTown', 'deferGoToTown']) {
+        const state = refillWorld({
+            [option]: uuid => uuid === 'home',
+            shopsByTown: { suddun: [{ uuid: 'suddun:market', name: 'Market', shop_type: 40, type: 'building' }] },
+            inventory: [{ icon: X_HEALTH, count: 5 }],
+            marketInventory: [healthPotionItem('p-s', 9, 6)]
+        });
+        withCatalog(state, knownShops());
+        state.clock.now += 1000;
+        state.hooks.tick();
+        state.runTicks(40, 1000);
+        assert.equal(state.window.gigaRefillActive, false, option);
+        assert.deepEqual(state.calls.filter(c => c[0] === 'goToTown').map(c => c[1]), ['home', 'suddun'], option);
+        assert.ok(state.calls.some(c => c[0] === 'buy' && c[1] === 'p-s'), option);
+    }
+});
+
+test('the fallback never uses traders or Bazaars, and is tried once per trip', () => {
+    const shops = knownShops();
+    delete shops['loton:store'];
+    delete shops['suddun:market'];
+    const state = refillWorld({
+        startTown: 'home',
+        shops: [{ uuid: 'home:house', name: 'Your Home', type: 23 }],
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    withCatalog(state, shops);
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    assert.equal(state.window.gigaRefillActive, false);
+    assert.match(state.toast.textContent, /No Market in Origin Town/);
+    assert.equal(state.calls.filter(c => c[0] === 'goToTown').length, 0);
+
+    const again = refillWorld({
+        failGoToTown: true,
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('p-s', 9, 6)]
+    });
+    withCatalog(again, knownShops());
+    again.clock.now += 1000;
+    again.hooks.tick();
+    again.runTicks(40, 1000);
+    assert.equal(again.window.gigaRefillActive, false);
+    assert.deepEqual(again.calls.filter(c => c[0] === 'goToTown').map(c => c[1]), ['home', 'suddun'], 'one fallback, no loop');
+    assert.match(again.toast.textContent, /Could not enter Suddun/);
+});
+
+test('the fallback enters its town with the map bridge enterTown when it has one', () => {
+    const state = refillWorld({
+        startTown: 'home',
+        shopsByTown: {
+            home: [{ uuid: 'home:house', name: 'Your Home', type: 23 }],
+            suddun: [{ uuid: 'suddun:market', name: 'Market', shop_type: 40, type: 'building' }]
+        },
+        deferGoToTown: uuid => uuid !== 'home', // the refresh callback goToTown waits for never comes
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('p-s', 9, 6)]
+    });
+    withCatalog(state, knownShops());
+    const goTo = state.sceneApi.goToTown;
+    state.sceneApi.enterTown = uuid => {
+        state.calls.push(['enterTown', uuid]);
+        goTo.call(state.sceneApi, 'home'); // mounts a town...
+        state.window.gigaTownApi = Object.assign({}, state.window.gigaTownApi, { uuid: () => uuid,
+            shops: () => [{ uuid: 'suddun:market', name: 'Market', shop_type: 40, type: 'building' }] });
+        return true;
+    };
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks(40, 1000);
+    assert.ok(state.calls.some(c => c[0] === 'enterTown' && c[1] === 'suddun'));
+    assert.ok(state.calls.some(c => c[0] === 'buy' && c[1] === 'p-s'));
+    assert.equal(state.window.gigaRefillActive, false);
 });

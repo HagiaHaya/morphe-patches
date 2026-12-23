@@ -1168,9 +1168,63 @@
             waiting: false,
             shopUuid: null,
             startedInHome: false,
-            enteredTown: false
+            enteredTown: false,
+            town: 'home',
+            townName: 'Origin Town',
+            fallbackUsed: false
         };
         window.gigaRefillActive = true;
+    }
+
+    // Origin Town has no potion shop, cannot be entered or never opens: go to the nearest town
+    // shop the shop catalog (Tour All Towns, Auto Quests) knows sells a potion on the trip's list.
+    // Shop (0) and Market (40) only: their components carry the buy bridge. Once per trip.
+    function refillFallbackShop() {
+        var shops = (readStored(QUEST_SHOPS_KEY) || {}).shops || {};
+        var wanted = {};
+        for (var q = 0; q < refill.queue.length; q++) wanted[refill.queue[q].key] = true;
+        var api = window.gigaSceneApi;
+        var me = api && typeof api.origin === 'function' ? api.origin() : null;
+        var best = null, bestD = Infinity;
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var s = shops[keys[i]];
+            if (!s || !s.town || s.town === 'home' || s.trader || (s.type !== 0 && s.type !== 40) || !Array.isArray(s.items)) continue;
+            var sells = false;
+            for (var j = 0; j < s.items.length && !sells; j++) {
+                var it = s.items[j];
+                if (it && wanted[potionIconKey(it.icon)] && !(it.quantity != null && !(Number(it.quantity) > 0))) sells = true;
+            }
+            if (!sells) continue;
+            var tile = api && typeof api.townTile === 'function' ? api.townTile(s.town) : null;
+            var d = me && tile ? tileDistance(me, tile) : 1e9;
+            if (d < bestD) { best = { town: s.town, townName: s.townName || s.town, shopUuid: keys[i] }; bestD = d; }
+        }
+        return best;
+    }
+
+    function tryRefillFallback(reason) {
+        if (!refill || refill.fallbackUsed) return false;
+        var fb = refillFallbackShop();
+        if (!fb) return false;
+        refill.fallbackUsed = true;
+        refill.town = fb.town;
+        refill.townName = fb.townName;
+        refill.shopUuid = fb.shopUuid;
+        refill.enteredTown = false;
+        refill.startedInHome = false;
+        notify(reason + '; buying at ' + fb.townName + ' instead');
+        try {
+            if (window.gigaMarket && window.gigaMarket.shop && typeof window.gigaMarket.closeShop === 'function') window.gigaMarket.closeShop();
+        } catch (e) { /* ignore */ }
+        var townApi = window.gigaTownApi;
+        if (townApi && typeof townApi.leave === 'function') {
+            try { townApi.leave(); } catch (e) { /* ignore */ }
+            setRefillPhase('wait-world');
+        } else {
+            setRefillPhase('start');
+        }
+        return true;
     }
 
     function finalizeRefill(failMessage) {
@@ -1230,6 +1284,8 @@
     function advanceRefillTrip(now) {
         if (!refill) return;
         if (now - refill.phaseAt > REFILL_PHASE_TIMEOUT_MS) {
+            if (refill.phase !== 'close' && refill.phase !== 'wait-world-exit' &&
+                tryRefillFallback(refill.townName + ' did not open')) return;
             abortRefill('Potion refill timed out');
             return;
         }
@@ -1238,26 +1294,42 @@
         switch (refill.phase) {
             case 'start':
                 if (townApi) {
-                    if (townApi.uuid && townApi.uuid() === 'home') {
+                    if (townApi.uuid && townApi.uuid() === refill.town) {
                         refill.startedInHome = true;
                         setRefillPhase('wait-town');
                     } else {
                         if (typeof townApi.leave === 'function') townApi.leave();
                         setRefillPhase('wait-world');
                     }
+                } else if (refill.town !== 'home' && sceneApi && typeof sceneApi.enterTown === 'function') {
+                    // A fallback town: the map bridge's entry (teleport to its gate and enter), the
+                    // same one the town tour uses; the enter-town phase waits for it to mount.
+                    setRefillPhase('enter-town');
+                    var entered = false;
+                    try { entered = sceneApi.enterTown(refill.town) !== false; } catch (e) { entered = false; }
+                    if (!entered) {
+                        var cannot = 'Could not enter ' + refill.townName;
+                        if (!tryRefillFallback(cannot)) finalizeRefill(cannot);
+                    }
                 } else if (sceneApi && typeof sceneApi.goToTown === 'function') {
                     setRefillPhase('enter-town');
+                    var failEnter = function () {
+                        if (!refill) return;
+                        var why = 'Could not enter ' + refill.townName;
+                        if (!tryRefillFallback(why)) finalizeRefill(why);
+                    };
                     try {
-                        sceneApi.goToTown('home', function () {
-                            if (!refill) return;
+                        var tripTown = refill.town;
+                        sceneApi.goToTown(tripTown, function () {
+                            if (!refill || refill.town !== tripTown) return;
                             refill.enteredTown = true;
                             setRefillPhase('wait-town');
                         }, function () {
-                            if (!refill) return;
-                            finalizeRefill('Could not enter Origin Town');
+                            if (!refill || refill.town !== tripTown) return;
+                            failEnter();
                         });
                     } catch (e) {
-                        finalizeRefill('Could not enter Origin Town');
+                        failEnter();
                     }
                 } else {
                     finalizeRefill('Potion refill failed');
@@ -1269,14 +1341,14 @@
                 }
                 break;
             case 'enter-town':
-                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                if (townApi && townApi.uuid && townApi.uuid() === refill.town &&
                     (!townApi.loaded || townApi.loaded())) {
                     refill.enteredTown = true;
                     setRefillPhase('wait-town');
                 }
                 break;
             case 'wait-town':
-                if (townApi && townApi.uuid && townApi.uuid() === 'home' &&
+                if (townApi && townApi.uuid && townApi.uuid() === refill.town &&
                     (!townApi.loaded || townApi.loaded())) {
                     setRefillPhase('find-market');
                 }
@@ -1285,16 +1357,18 @@
                 var shops = (townApi && townApi.shops && townApi.shops()) || [];
                 var market = null;
                 for (var i = 0; i < shops.length; i++) {
-                    if (isPotionShop(shops[i])) {
-                        market = shops[i];
-                        break;
-                    }
+                    if (shops[i] && refill.shopUuid && shops[i].uuid === refill.shopUuid) { market = shops[i]; break; }
+                }
+                for (var k = 0; !market && k < shops.length; k++) {
+                    if (isPotionShop(shops[k])) market = shops[k];
                 }
                 if (!market) {
+                    var noMarket = 'No Market in ' + refill.townName;
+                    if (tryRefillFallback(noMarket)) break;
                     if (refill.enteredTown && townApi && typeof townApi.leave === 'function') {
                         try { townApi.leave(); } catch (e) { /* ignore */ }
                     }
-                    finalizeRefill('No Market in Origin Town');
+                    finalizeRefill(noMarket);
                     break;
                 }
                 refill.shopUuid = market.uuid;
@@ -4294,7 +4368,7 @@
     function buildRefillTab() {
         var wrap = document.createElement('div');
         wrap.appendChild(sectionTitle('Potion Refill'));
-        wrap.appendChild(makeToggle('Auto Potion Refill', 'Buy chosen potions at the Origin Town Market when stock runs low', window.autoPotionRefill, function (checked) {
+        wrap.appendChild(makeToggle('Auto Potion Refill', 'Buy chosen potions at the Origin Town Market when stock runs low (else at the nearest shop Tour All Towns found)', window.autoPotionRefill, function (checked) {
             window.autoPotionRefill = checked;
             syncAutoRefill();
             saveSettings();
