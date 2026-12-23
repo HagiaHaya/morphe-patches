@@ -1,3 +1,17 @@
+## [1.6.0-dev.25](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.24...v1.6.0-dev.25) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Fisher only fights fishing battles ([54ca573](https://github.com/HagiaHaya/morphe-patches/commit/54ca57310060b082ae54621bf10fdaa5ab21fbeb))
+* **Aethric:** Town tour review fixes ([5276703](https://github.com/HagiaHaya/morphe-patches/commit/527670316c9e4034e2c2da417835c06137943293))
+
+### ✨ New Features
+
+* **Aethric:** Quests tab gets Tour All Towns and an Item Finder ([c87deb1](https://github.com/HagiaHaya/morphe-patches/commit/c87deb197c77c53aab410b81cc0c41d5a955c882))
+* **Aethric:** Shop catalog keeps Herbalist recipes and an Item Finder lookup ([70d412c](https://github.com/HagiaHaya/morphe-patches/commit/70d412c7e43773787138ec43559fe48993043c6b))
+* **Aethric:** Tour All Towns notes traveling traders near the hero ([a9aa616](https://github.com/HagiaHaya/morphe-patches/commit/a9aa6161887fee81c083871dfad787ae0f00edd6))
+* **Aethric:** Tour All Towns reads every town's item shops into the shop catalog ([d7df2c7](https://github.com/HagiaHaya/morphe-patches/commit/d7df2c77a30811a5dc4fbaf118f002f6f59e1bac))
+
 ## [1.6.0-dev.24](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.23...v1.6.0-dev.24) (2026-12-23)
 
 ### 🚀 Updated App Support
