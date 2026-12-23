@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T14:08:46",
-  "description": "## [1.6.0-dev.29](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.28...v1.6.0-dev.29) (2026-12-23)\n\n### ✨ New Features\n\n* **Aethric:** Potion Refill falls back to the nearest known shop ([93d2e9d](https://github.com/HagiaHaya/morphe-patches/commit/93d2e9dc185a61300d4d6d309090ebfea0c23747))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.29/patches-1.6.0-dev.29.mpp",
+  "created_at": "2026-12-23T14:20:28",
+  "description": "## [1.6.0-dev.30](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.29...v1.6.0-dev.30) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** XP Region retries an ignored teleport and waits in towns ([7b58ee8](https://github.com/HagiaHaya/morphe-patches/commit/7b58ee8548f59d9c43c549acd01a3823857a7500))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.30/patches-1.6.0-dev.30.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.29"
+  "version": "1.6.0-dev.30"
 }
