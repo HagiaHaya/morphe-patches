@@ -3866,6 +3866,10 @@
     var xpSkipped = {};   // region uuid -> time it may be tried again
     var xpAutoPick = null; // { tier, uuid }
     var xpStuckUntil = 0;  // map not moving the hero at all: XP Region pauses until then
+    var xpHardTier = null; // { tier, until }: Best for my tier farms below this tier until then
+    var XP_REGION_HARD_MS = 30 * 60000;
+    var XP_REGION_HARD_IDLE_MS = 60000;
+    var XP_REGION_HARD_MIN_MOBS = 3;
 
     function xpRegions(api) {
         return api && typeof api.regions === 'function' ? (api.regions() || []).filter(function (r) { return r && r.uuid; }) : [];
@@ -3888,23 +3892,46 @@
     }
 
     // Best for my tier: the nearest region of the hero's tier (the highest one below it when none).
+    // After a tier-up the hero may still lose to his own tier: a tier he keeps fleeing in is left
+    // for XP_REGION_HARD_MS (xpHardTier) and the tier below is farmed instead.
     function chooseXpRegion(api, now) {
         var tier = questHeroTier();
-        if (xpAutoPick && xpAutoPick.tier === tier && !(xpSkipped[xpAutoPick.uuid] > now)) return xpAutoPick.uuid;
+        var cap = xpHardTier && now < xpHardTier.until && xpHardTier.tier <= tier ? xpHardTier.tier - 1 : tier;
+        if (xpHardTier && now >= xpHardTier.until) { xpHardTier = null; xpAutoPick = null; }
+        if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !(xpSkipped[xpAutoPick.uuid] > now)) return xpAutoPick.uuid;
         var me = api.origin();
         var best = null, bestTier = -1, bestD = Infinity;
         var all = xpRegions(api);
         for (var i = 0; i < all.length; i++) {
             var r = all[i];
             var rt = typeof r.tier === 'number' ? r.tier : 0;
-            if (rt > tier || xpSkipped[r.uuid] > now) continue;
+            if (rt > cap || xpSkipped[r.uuid] > now) continue;
             var c = typeof api.regionCenter === 'function' ? api.regionCenter(r.uuid) : null;
             if (!c) continue;
             var d = me ? tileDistance(me, c) : 0;
             if (rt > bestTier || (rt === bestTier && d < bestD)) { best = r.uuid; bestTier = rt; bestD = d; }
         }
-        xpAutoPick = best ? { tier: tier, uuid: best } : null;
+        xpAutoPick = best ? { tier: tier, cap: cap, uuid: best } : null;
         return best;
+    }
+
+    // Auto Exit flees from enemies that hurt more than they get hurt and ignores them for an hour:
+    // when most mobs in the region are on that list and nothing else is left, the tier is too hard.
+    function xpRegionTooHard(api, uuid, now) {
+        var ignored = {};
+        var list = Array.isArray(window.battleToIgnore) ? window.battleToIgnore : [];
+        for (var i = 0; i < list.length; i++) {
+            var e = list[i];
+            if (e && e.uuid && now - (Number(e.timestamp) || 0) < 3600000) ignored[e.uuid] = true;
+        }
+        var mobs = typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var inside = 0, fled = 0;
+        for (var m = 0; m < mobs.length; m++) {
+            if (!mobs[m] || !inRegionBounds(api, uuid, mobs[m])) continue;
+            inside++;
+            if (ignored[mobs[m].id]) fled++;
+        }
+        return inside >= XP_REGION_HARD_MIN_MOBS && fled * 2 >= inside;
     }
 
     function activeXpRegion(api, now) {
@@ -3965,6 +3992,20 @@
             xp.phase = 'patrol';
             xp.patrol = null;
             xp.travel = null;
+            xp.idleSince = now;
+        }
+        // Nothing to fight for a while although the region is full of mobs Auto Exit fled from.
+        if (window.xpRegion === 'auto' && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
+            xp.idleSince = now;
+            if (xpRegionTooHard(api, uuid, now)) {
+                var hardTier = questHeroTier();
+                for (var hr = xpRegions(api), hi = 0; hi < hr.length; hi++) if (hr[hi].uuid === uuid && typeof hr[hi].tier === 'number') hardTier = hr[hi].tier;
+                xpHardTier = { tier: hardTier, until: now + XP_REGION_HARD_MS };
+                xpAutoPick = null;
+                xpState = null;
+                notify('XP Region: fled from most fights in ' + xpRegionName(api, uuid) + '; farming tier ' + (hardTier - 1) + ' for 30 minutes');
+                return;
+            }
         }
         if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
         if (!xp.patrol || !xp.patrol.length || xp.index >= xp.patrol.length) {
@@ -4119,6 +4160,7 @@
                 battleReadyAt = 0;
                 if (battleHunt) battleHunt.fought = true;
                 if (xpState && xpState.travel) restartQuestTravel(xpState.travel, Date.now());
+                if (xpState && xpState.idleSince) xpState.idleSince = Date.now(); // fighting: not idle
                 doBattleTurn();
             }
         } catch (e) {
