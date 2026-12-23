@@ -66,3 +66,166 @@ test('item finder ignores one-letter queries and caps results at 30', () => {
     assert.equal(rows[0].price, 1);
     assert.deepEqual(plain(window.__qm.findItemSources(null, null, 'rope')), []);
 });
+
+const { questGame, fakeTown } = require('./aethric-quest-harness.cjs');
+
+// A hero at (0, 0), tier 10, Auto Quests off; towns mount as soon as they are entered.
+function tourGame(opts = {}) {
+    const g = questGame();
+    const { window, api, calls, towns, responses } = g;
+    window.autoQuest = false;
+    towns.suddun = { uuid: 'suddun', name: 'Suddun', tier: 2, x: 50, y: 50 };
+    towns.hellfire = { uuid: 'hellfire', name: 'Hellfire', tier: 12, x: 10, y: 10 };
+    const shopsByTown = opts.shops || {
+        suddun: [{ uuid: 's-shop', name: 'Shop', shop_type: 0 }, { uuid: 's-guild', name: 'Guild', type: 29, level: 5 },
+            { uuid: 's-herb', name: 'Herbalist', type: 17 }],
+        loton: [{ uuid: 'l-market', name: 'Market', type: 40 }]
+    };
+    g.mountOnEnter = true;
+    api.enterTown = (uuid, walkOnly) => {
+        calls.push(['enterTown', uuid, !!walkOnly]);
+        if (g.mountOnEnter) fakeTown(window, calls, uuid, [], shopsByTown[uuid] || []);
+        return true;
+    };
+    g.inventories = {
+        's-shop': [{ id: 1, name: 'Rope', price: 5 }],
+        's-herb': [{ makes: { id: 9, name: 'Draught' }, requires: [{ item: { uuid: 'leaf', name: 'Leaf' }, amount: 2 }] }],
+        'l-market': [{ id: 2, name: 'Small Health Potion', price: 20, quantity: 9 }]
+    };
+    responses['GET shopkeeper'] = params => ({ success: true, result: { inventory: g.inventories[params.uuid] || [] } });
+    g.tour = async (ticks, step = 1000) => {
+        for (let i = 0; i < ticks; i++) { g.clock.now += step; window.tourTick(); await g.flush(); }
+    };
+    g.shopGets = () => calls.filter(c => c[0] === 'get' && c[1] === 'shopkeeper').map(c => c[2].uuid);
+    g.catalog = () => JSON.parse(g.storage.gigaQuestShops || '{}');
+    return g;
+}
+
+test('tour teleports into each town nearest first, reads its item shops and ends with a summary', async () => {
+    const g = tourGame();
+    const { window, calls, toast } = g;
+    assert.equal(window.__qm.startAllTownsTour(), true);
+    assert.equal(window.gigaTourActive, true);
+    await g.tour(30);
+    assert.deepEqual(calls.filter(c => c[0] === 'enterTown').map(c => c[1]), ['suddun', 'loton']);
+    assert.deepEqual(g.shopGets(), ['s-shop', 's-herb', 'l-market']);
+    const shops = g.catalog().shops;
+    assert.equal(shops['s-shop'].townName, 'Suddun');
+    assert.equal(shops['s-herb'].recipes[0].makes.name, 'Draught');
+    assert.equal(shops['l-market'].items[0].price, 20);
+    assert.equal(shops['s-guild'], undefined);
+    assert.equal(window.gigaTourActive, false);
+    assert.equal(toast.textContent, 'Town tour done: 2 towns, 3 shops, 1 recipe');
+    assert.equal(window.__qm.allTownsTourStatus(), 'Town tour done: 2 towns, 3 shops, 1 recipe');
+    assert.equal(calls.filter(c => c[0] === 'post').length, 0);
+});
+
+test('tour walks to the gate when Teleport is off', async () => {
+    const g = tourGame({ shops: { suddun: [], loton: [] } });
+    const { window, calls } = g;
+    window.autoQuestTeleport = false;
+    window.__qm.startAllTownsTour();
+    await g.tour(30);
+    const entered = calls.filter(c => c[0] === 'enterTown');
+    assert.deepEqual(entered.map(c => [c[1], c[2]]), [['suddun', true], ['loton', true]]);
+    assert.ok(calls.findIndex(c => c[0] === 'walk') < calls.findIndex(c => c[0] === 'enterTown'));
+    assert.equal(calls.filter(c => c[0] === 'tp').length, 0);
+});
+
+test('a town that never mounts is skipped as failed', async () => {
+    const g = tourGame();
+    const { window, api, calls, toast } = g;
+    const enter = api.enterTown;
+    api.enterTown = (uuid, walkOnly) => {
+        g.mountOnEnter = uuid !== 'suddun';
+        return enter(uuid, walkOnly);
+    };
+    window.__qm.startAllTownsTour();
+    await g.tour(40);
+    assert.deepEqual(g.shopGets(), ['l-market']);
+    assert.equal(toast.textContent, 'Town tour done: 1 town, 1 shop, 0 recipes (1 town failed)');
+    assert.equal(window.gigaTourActive, false);
+    assert.ok(calls.filter(c => c[0] === 'enterTown').length === 2);
+});
+
+test('a refill trip mid-read makes the tour travel to the town again once', async () => {
+    const g = tourGame();
+    const { window, calls } = g;
+    window.__qm.startAllTownsTour();
+    await g.tour(2); // planned, teleported into Suddun
+    assert.equal(window.gigaTownApi.uuid(), 'suddun');
+    // A potion refill trip takes the hero away and brings him back to the world map.
+    window.gigaRefillActive = true;
+    window.gigaTownApi.leave();
+    await g.tour(20);
+    assert.equal(calls.filter(c => c[0] === 'enterTown').length, 1);
+    window.gigaRefillActive = false;
+    await g.tour(30);
+    assert.deepEqual(calls.filter(c => c[0] === 'enterTown').map(c => c[1]), ['suddun', 'suddun', 'loton']);
+    assert.ok(g.shopGets().includes('s-herb'));
+    assert.equal(window.gigaTourActive, false);
+});
+
+test('stop mid-request sends nothing more and clears gigaTourActive', async () => {
+    const g = tourGame();
+    const { window, responses } = g;
+    responses['GET shopkeeper'] = () => new Promise(() => {});
+    window.__qm.startAllTownsTour();
+    await g.tour(3);
+    const sent = g.shopGets().length;
+    assert.equal(sent, 1);
+    window.__qm.stopAllTownsTour();
+    assert.equal(window.gigaTourActive, false);
+    await g.tour(30);
+    assert.equal(g.shopGets().length, sent);
+    assert.equal(window.__qm.allTownsTourStatus(), 'Not running');
+});
+
+test('a late shop answer after its timeout is ignored', async () => {
+    const g = tourGame();
+    const { window, responses } = g;
+    let late = null;
+    responses['GET shopkeeper'] = params => (params.uuid === 's-shop'
+        ? new Promise(r => { late = () => r({ success: true, result: { inventory: [{ id: 1, name: 'Rope', price: 5 }] } }); })
+        : { success: true, result: { inventory: g.inventories[params.uuid] || [] } });
+    window.__qm.startAllTownsTour();
+    await g.tour(3);
+    await g.tour(16); // past the 15 s request timeout: the tour moves on to the Herbalist
+    assert.ok(g.shopGets().includes('s-herb'));
+    late();
+    await g.flush();
+    assert.equal(g.catalog().shops['s-shop'], undefined);
+});
+
+test('auto quests and the other map automation start nothing while the tour runs', async () => {
+    const g = tourGame();
+    const { window, calls, responses } = g;
+    responses['GET shopkeeper'] = () => new Promise(() => {});
+    window.__qm.startAllTownsTour();
+    await g.tour(3);
+    window.autoQuest = true;
+    window.syncQuests();
+    const before = calls.length;
+    await g.run(5);
+    assert.equal(calls.length, before);
+    const { quick } = require('./aethric-quest-harness.cjs');
+    for (const fn of ['performGather', 'performAutoFish', 'performWalk', 'doStartBattle']) {
+        const body = quick.split('function ' + fn + '(')[1].split('\n    }\n')[0];
+        assert.match(body, /window\.gigaTourActive/, fn + ' must wait while the tour runs');
+    }
+});
+
+test('towns above the hero tier are left out, and a hero without a position ends the tour', async () => {
+    const g = tourGame();
+    const { window, calls, api, toast } = g;
+    window.__qm.startAllTownsTour();
+    await g.tour(30);
+    assert.ok(!calls.some(c => c[0] === 'enterTown' && c[1] === 'hellfire'));
+
+    const h = tourGame();
+    h.api.origin = () => null;
+    h.window.__qm.startAllTownsTour();
+    await h.tour(3);
+    assert.equal(h.window.gigaTourActive, false);
+    assert.equal(h.toast.textContent, 'Town tour: hero position unknown');
+});
