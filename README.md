@@ -19,14 +19,14 @@ Push notifications of the patched app also go through MicroG-RE.
 ## 🩹 Patches list
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.6.0-dev.23](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.23)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**179 patches** across **16 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.6.0-dev.24](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.24)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**179 patches** across **16 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
 | 1 | [**Chollometro**](PATCHES.md#chollometro-comchollometro) | 14 | `experimental 8.23.02` | [`com.chollometro`](https://play.google.com/store/apps/details?id=com.chollometro) |
 | 2 | [**Dealabs**](PATCHES.md#dealabs-comdealabsappsandroid) | 15 | `experimental 8.23.02` | [`com.dealabs.apps.android`](https://play.google.com/store/apps/details?id=com.dealabs.apps.android) |
 | 3 | [**Happy Color**](PATCHES.md#happy-color-compixelartcoloringcolornumber) | 3 | `experimental 2.24.3` | [`com.pixel.art.coloring.color.number`](https://play.google.com/store/apps/details?id=com.pixel.art.coloring.color.number) |
-| 4 | [**Hero of Aethric**](PATCHES.md#hero-of-aethric-comavalonrpg) | 2 | `4.0.11` | [`com.avalon.rpg`](https://play.google.com/store/apps/details?id=com.avalon.rpg) |
+| 4 | [**Hero of Aethric**](PATCHES.md#hero-of-aethric-comavalonrpg) | 2 | `4.0.12` | [`com.avalon.rpg`](https://play.google.com/store/apps/details?id=com.avalon.rpg) |
 | 5 | [**Hotukdeals**](PATCHES.md#hotukdeals-comtippingcanoehukd) | 15 | `experimental 8.23.02` | [`com.tippingcanoe.hukd`](https://play.google.com/store/apps/details?id=com.tippingcanoe.hukd) |
 | 6 | [**Jakdojade**](PATCHES.md#jakdojade-comcitynavjakdojadeplandroid) | 7 | `7.3.11` | [`com.citynav.jakdojade.pl.android`](https://play.google.com/store/apps/details?id=com.citynav.jakdojade.pl.android) |
 | 7 | [**mydealz**](PATCHES.md#mydealz-comtippingcanoemydealz) | 15 | `experimental 8.23.02` | [`com.tippingcanoe.mydealz`](https://play.google.com/store/apps/details?id=com.tippingcanoe.mydealz) |

@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.23** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.24** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -65,7 +65,7 @@
 
 ## Hero of Aethric (com.avalon.rpg)
 
-**Supported versions:** `4.0.11`
+**Supported versions:** `4.0.12`
 
 | Patch | Details |
 |---|---|

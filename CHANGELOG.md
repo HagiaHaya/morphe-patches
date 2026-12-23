@@ -1,3 +1,9 @@
+## [1.6.0-dev.24](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.23...v1.6.0-dev.24) (2026-12-23)
+
+### 🚀 Updated App Support
+
+* **Aethric:** Support version 4.0.12 ([a814bac](https://github.com/HagiaHaya/morphe-patches/commit/a814bacc8be47eaec3ae045c58d77dddc367c667))
+
 ## [1.6.0-dev.23](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.22...v1.6.0-dev.23) (2026-12-23)
 
 ### 🚀 Updated App Support
