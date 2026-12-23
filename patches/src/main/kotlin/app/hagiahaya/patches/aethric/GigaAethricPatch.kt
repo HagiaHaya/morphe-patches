@@ -133,6 +133,7 @@ window.potionRefillManaKeep = 20;
 window.autoBattle = false;
 window.autoContinue = false;
 window.autoRefresh = false;
+window.autoEquip = false;
 window.autoWalk = 0;
 window.autoRaid = true;
 window.walkFrequency = 0;
@@ -231,6 +232,7 @@ window.saveProfile = function() {
         autoBattleMaxDistance: window.autoBattleMaxDistance,
         autoBattleQuestOnly: window.autoBattleQuestOnly,
         autoBattleTargets: window.autoBattleTargets,
+        autoEquip: window.autoEquip,
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
         autoQuestAccept: window.autoQuestAccept,
@@ -273,6 +275,7 @@ window.loadProfile = function() {
         if (config.autoBattleMaxDistance != null) window.autoBattleMaxDistance = config.autoBattleMaxDistance;
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         if (Array.isArray(config.autoBattleTargets)) window.autoBattleTargets = config.autoBattleTargets;
+        if (config.autoEquip != null) window.autoEquip = config.autoEquip;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;
         if (config.autoQuestAccept != null) window.autoQuestAccept = config.autoQuestAccept;
