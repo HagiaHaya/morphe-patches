@@ -257,3 +257,49 @@ test('when neither teleport nor walking moves the hero, XP Region says so once a
     await g.battle(120);
     assert.ok(g.calls.filter((c, i) => i >= actions && (c[0] === 'walk' || c[0] === 'tp-undone')).length <= 3, 'paused, no storm');
 });
+
+// ---- Best for my tier steps down when Auto Exit has fled from most mobs there ----------------
+
+test('best for my tier drops a tier when most mobs there were fled from and nothing is left to fight', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    g.window.currentUser.tier = 3;
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [520, 10], 'cradle (T3) first');
+    // Every mob in the cradle is on Auto Exit's ignore list: the right bar stays empty.
+    g.setMobs([mob('a', 510, 5), mob('b', 515, 6), mob('c', 525, 7), mob('d', 530, 8)]);
+    g.bar.replaceChildren();
+    g.window.battleToIgnore = ['a', 'b', 'c', 'd'].map(uuid => ({ uuid, timestamp: g.clock.now }));
+    await g.battle(70);
+    assert.match(g.toast.textContent, /^XP Region: fled from most fights in Valhalla's Cradle; farming tier 2 for 30 minutes/);
+    assert.ok(g.teleports().some(([x]) => x === 120 || x === 320), 'moved to a tier 2 region');
+    // After 30 minutes it tries its own tier again.
+    g.teleports().length = 0;
+    const before = g.calls.length;
+    g.moveHero(120, 10);
+    g.window.battleToIgnore = [];
+    await g.battle(31 * 60, 1000);
+    assert.ok(g.calls.slice(before).some(c => c[0] === 'tp' && c[1] === 520), 'back to tier 3 later');
+});
+
+test('a quiet region with mobs still to fight is not given up, and a chosen region never steps down', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    g.window.currentUser.tier = 3;
+    await g.battle(2);
+    g.setMobs([mob('a', 510, 5), mob('b', 515, 6), mob('c', 525, 7)]);
+    g.bar.replaceChildren();
+    g.window.battleToIgnore = [{ uuid: 'a', timestamp: g.clock.now }];
+    await g.battle(70);
+    assert.doesNotMatch(g.toast.textContent, /fled from most fights/, 'only one of three was fled from');
+
+    const h = xpGame();
+    h.window.xpRegion = 'cradle';
+    h.window.currentUser.tier = 3;
+    await h.battle(2);
+    h.setMobs([mob('a', 510, 5), mob('b', 515, 6), mob('c', 525, 7)]);
+    h.bar.replaceChildren();
+    h.window.battleToIgnore = ['a', 'b', 'c'].map(uuid => ({ uuid, timestamp: h.clock.now }));
+    await h.battle(70);
+    assert.ok(!h.teleports().some(([x]) => x !== 520), 'stays in the region the player chose');
+});
