@@ -58,7 +58,7 @@ function game(storage = {}) {
     const expose = EXPOSED.map(n => n + ': typeof ' + n + " === 'function' ? " + n + ' : null').join(', ');
     const exposed = quick.replace('if (document.readyState ===',
         'window.syncQuests = syncAutoQuests; window.questTick = autoQuestTick; window.__qm = { ' + expose + ' }; ' +
-        "window.tourTick = typeof allTownsTourTick === 'function' ? allTownsTourTick : null; window.fishTick = autoFisherTick; " +
+        "window.tourTick = typeof allTownsTourTick === 'function' ? allTownsTourTick : null; window.fishTick = autoFisherTick; window.battleTick = autoBattleTick; window.filtersTab = buildFiltersTab; " +
         'if (document.readyState ===');
     runInNewContext(globals, context);
     runInNewContext(exposed, context);
