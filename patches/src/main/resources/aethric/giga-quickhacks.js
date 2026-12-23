@@ -63,6 +63,7 @@
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
+    ensureGlobal('autoEquip', false);
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('battleToIgnore', []);
@@ -874,6 +875,72 @@
     function syncAutoHeal() {
         if (window.autoRefresh && !healTimer) autoHealTick();
         if (!window.autoRefresh && healTimer) { clearTimeout(healTimer); healTimer = null; }
+    }
+
+    /* ---- Auto Equip ----------------------------------------------------- */
+    // The equipment screen's Optimize (the server puts on the best gear it has for the hero's
+    // class), run when switched on and after new gear arrives: won fights, chests, Auto Quests
+    // shop buys. At most once per AUTO_EQUIP_GAP_MS, never during a fight.
+    var AUTO_EQUIP_GAP_MS = 30000;
+    var AUTO_EQUIP_TICK_MS = 2000;
+    var AUTO_EQUIP_TIMEOUT_MS = 30000;
+    var equipTimer = null;
+    var equipDue = false;
+    var equipLastAt = -Infinity;
+    var equipPending = null;
+
+    function isGearItem(item) {
+        if (!item) return false;
+        if (item.is_stackable === true) return false;
+        return item.is_stackable === false || item.type === 'weapon' || item.type === 'armor';
+    }
+
+    function requestAutoEquip() {
+        if (window.autoEquip) equipDue = true;
+    }
+
+    // Called by the game bundles with the items a fight or a chest gave.
+    window.gigaNoteLoot = function (items) {
+        if (!window.autoEquip || !Array.isArray(items)) return;
+        for (var i = 0; i < items.length; i++) if (isGearItem(items[i])) { requestAutoEquip(); return; }
+    };
+
+    function performAutoEquip(now) {
+        if (equipPending) {
+            if (now - equipPending.at < AUTO_EQUIP_TIMEOUT_MS) return;
+            equipPending = null; // unanswered: the next drop may try again
+        }
+        if (!equipDue || window.inBattle || now - equipLastAt < AUTO_EQUIP_GAP_MS) return;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.optimizeEquipment !== 'function') return;
+        equipDue = false;
+        equipLastAt = now;
+        var pending = equipPending = { at: now };
+        var done = function () { if (equipPending === pending) equipPending = null; };
+        try {
+            var request = bridge.optimizeEquipment();
+            if (request && typeof request.then === 'function') request.then(done, done);
+            else done();
+        } catch (e) {
+            done();
+        }
+    }
+
+    function autoEquipTick() {
+        if (!window.autoEquip) { equipTimer = null; return; }
+        try { performAutoEquip(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] autoEquip error:', e); }
+        equipTimer = setTimeout(autoEquipTick, AUTO_EQUIP_TICK_MS);
+    }
+
+    function syncAutoEquip() {
+        if (window.autoEquip && !equipTimer) {
+            equipDue = true; // switched on (or the game started with it on): optimize once
+            autoEquipTick();
+        }
+        if (!window.autoEquip) {
+            if (equipTimer) { clearTimeout(equipTimer); equipTimer = null; }
+            equipDue = false;
+        }
     }
 
     /* ---- Auto Fisher ---------------------------------------------------- */
@@ -2630,6 +2697,7 @@
                 if (questShopWork !== work || work.runId !== questRunId) return;
                 work.pending = false;
                 if (!res || !res.success) work.buys = [];
+                else if (isGearItem(work.buyItem)) requestAutoEquip();
                 if (!work.buys.length) {
                     if (objectiveKey) questBuyTried.add(objectiveKey);
                     questData.needRefresh = true;
@@ -2661,6 +2729,7 @@
                 var stock = entry.quantity != null ? Number(entry.quantity) : buyVisit.item.remaining;
                 var qty = Math.min(buyVisit.item.remaining, stock, Math.floor(questGold() / price));
                 work.buys = shopBuyRequest(next.kind, entry, qty, next.uuid);
+                work.buyItem = entry;
                 work.objectiveKey = buyVisit.objectiveKey;
                 if (!work.buys.length) questBuyTried.add(buyVisit.objectiveKey);
             }, function () {
@@ -3543,6 +3612,7 @@
         syncAutoContinue();
         syncAutoHeal();
         syncAutoWalk();
+        syncAutoEquip();
         syncAutoBattle();
     }
 
@@ -3908,6 +3978,11 @@
         wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle', window.autoRefresh, function (checked) {
             window.autoRefresh = checked;
             syncAutoHeal();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Equip Best Gear', 'Press the game\'s Optimize after new gear from fights, chests and quest shop buys (at most every 30 s)', window.autoEquip, function (checked) {
+            window.autoEquip = checked;
+            syncAutoEquip();
             saveSettings();
         }));
         wrap.appendChild(makeCycle('Auto Walk', 'Walk around the current position when idle', [

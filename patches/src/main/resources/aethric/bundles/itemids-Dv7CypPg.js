@@ -1638,6 +1638,15 @@ window.gigaQuestBridge = {
     },
     get: (url, params) => V(url, params).then(r => r.data),
     post: (url, params) => x(url, params).then(r => r.data),
+    //GIGA: Auto Equip: the equipment screen's Optimize (server picks the best gear), then the
+    //GIGA: same player refresh the screen sends
+    optimizeEquipment: () => x(Oi, {
+        place: "optimize",
+        type: "world"
+    }).then(r => {
+        r.data && r.data.success && b.emit(Ge);
+        return r.data;
+    }),
     refreshStory: () => V(pi).then(r => {
         const d = r.data;
         if (!d || !d.success) return d;
@@ -3011,7 +3020,7 @@ const to = t => {
                     he(window.app.$t("You found: ") + ((s == null ? void 0 : s.name) || ""))
                 } else {
                     const s = a.data.result;
-                    s == null ? Mt("No item in chest") : Xe.stack.push(s)
+                    s == null ? Mt("No item in chest") : (Xe.stack.push(s), /*GIGA: Auto Equip sees chest loot*/ typeof window.gigaNoteLoot === "function" && window.gigaNoteLoot([s]))
                 }
                 e()
             }

@@ -36903,6 +36903,8 @@ let Za = class extends ne {
         this.finished = !0, t.won ? (this.hasWon = !0, ue.play("win"), ue.play("buzz"), this.signals.send(Pe), (s = t.items) != null && s.some(i => i.is_stackable) && this.signals.send(ck)) : (this.hasLost = !0, ue.play("lose"), ue.play("long_buzz"), this.signals.send(Pe)), t.needs_quest_refresh && this.signals.send(Dl), this.result = t
         //GIGA: Feed information of battle results
         window.lastBattleResult = t
+        //GIGA: Auto Equip sees the loot of a won fight
+        if (!this.replay && t.won && typeof window.gigaNoteLoot === "function") window.gigaNoteLoot(t.items)
         //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
         if ((window.autoContinue || (window.autoFisher && this.battle && this.battle.uuid === window.gigaFishingBattle) || window.autoQuest) && !this.replay) {
             var gigaSelf = this;
