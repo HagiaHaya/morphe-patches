@@ -78,19 +78,19 @@ window.purchaseList = []
 window.codexMobList = ["Tower Guardian"]
 window.blackMobList = []
 window.immuneMobs = [
-	"Greater Demon",
-	"Lost Pharaoh",
-	"Lizarr Lord",
-	"Ghost",
-	"Gheist",
-	"Ghost",
-	"Spooky Ghost",
-	"Ancient Mimic",
-	"Orichalcum Golem",
-	"Terrifying Ghost",
-	"Knight Sirus",
-	"Mighty Mimic",
-	"Arisen Great Gazer"
+    "Greater Demon",
+    "Lost Pharaoh",
+    "Lizarr Lord",
+    "Ghost",
+    "Gheist",
+    "Ghost",
+    "Spooky Ghost",
+    "Ancient Mimic",
+    "Orichalcum Golem",
+    "Terrifying Ghost",
+    "Knight Sirus",
+    "Mighty Mimic",
+    "Arisen Great Gazer"
 ]
 window.mobsToIgnore = window.immuneMobs
 window.mouseUpEvent = document.createEvent("MouseEvents")
@@ -100,7 +100,7 @@ window.mouseDownEvent.initEvent("mousedown", true, true)
 window.expBar = document.getElementById("expbar")
 
 function randomIntFromInterval(min, max) {
-	return Math.floor(Math.random() * (max - min + 1) + min)
+    return Math.floor(Math.random() * (max - min + 1) + min)
 }
 
 // Reapply the injected profile after the defaults above. Do not replace its
@@ -109,19 +109,21 @@ window.loadProfile();
 window.mobsToIgnore = window.showImmuneMobs ? [] : window.immuneMobs;
 
 window.purchaseCart = function purchaseCart() {
-	var curPurchase = window.purchaseList.pop(0);
-	if (curPurchase === undefined || curPurchase === null) return
-	if (curPurchase.buyItent != null){
-		curPurchase.buyItent()
-	}else if (curPurchase.buyAll != null) {
-		curPurchase.buyAll()
-	}
-	setTimeout(()=>{document.getElementsByClassName("buttons-flex")[0].children[1].click()}, 250)
-	setTimeout(window.purchaseCart, window.randomIntFromInterval(1200,2100))
+    var curPurchase = window.purchaseList.pop(0);
+    if (curPurchase === undefined || curPurchase === null) return
+    if (curPurchase.buyItent != null) {
+        curPurchase.buyItent()
+    } else if (curPurchase.buyAll != null) {
+        curPurchase.buyAll()
+    }
+    setTimeout(() => {
+        document.getElementsByClassName("buttons-flex")[0].children[1].click()
+    }, 250)
+    setTimeout(window.purchaseCart, window.randomIntFromInterval(1200, 2100))
 };
 
 window.randomIntFromInterval = function randomIntFromInterval(min, max) {
-	return Math.floor(Math.random() * (max - min + 1) + min)
+    return Math.floor(Math.random() * (max - min + 1) + min)
 };
 
 //GIGA: END OF GLOBALS
@@ -167,12 +169,12 @@ import {
     a0 as Pa,
     q as Nt,
     a4 as Mt
-} from "./vendor-B_J1Wjn2.js";
+} from "./vendor-Em-S4C9I.js";
 (function() {
     try {
         var t = typeof window < "u" ? window : typeof global < "u" ? global : typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : {};
         t.SENTRY_RELEASE = {
-            id: "9175458746ff2ddbc79685d24b0157977c1fac09"
+            id: "e7a89f8562fd90de33e32889d1bee56355e48c87"
         }
     } catch {}
 })();
@@ -1618,24 +1620,34 @@ const Ds = d({
             ...sa
         }
     });
-    //GIGA: Auto Quests bridge: quest stores, story reload, and the game's request helpers
-    window.gigaQuestBridge = {
-        storyStore: Re,
-        gameContext: Vr,
-        openQuestgiver: il,
-        endpoints: { tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii, shopkeeper: qt, guild: zi },
-        get: (url, params) => V(url, params).then(r => r.data),
-        post: (url, params) => x(url, params).then(r => r.data),
-        refreshStory: () => V(pi).then(r => {
-            const d = r.data;
-            if (!d || !d.success) return d;
-            Re.questgivers = {};
-            for (const g of d.result || []) Re.questgivers[g.uuid] = g;
-            Re.hints = d.hints;
-            Re.metaHints = d.hints_meta ?? [];
-            return d;
-        })
-    };
+//GIGA: Auto Quests bridge: quest stores, story reload, and the game's request helpers
+window.gigaQuestBridge = {
+    storyStore: Re,
+    gameContext: Vr,
+    openQuestgiver: il,
+    endpoints: {
+        tracker: Vi,
+        npc: Ni,
+        storyList: ji,
+        story: pi,
+        map: Qi,
+        towns: qi,
+        codex: ii,
+        shopkeeper: qt,
+        guild: zi
+    },
+    get: (url, params) => V(url, params).then(r => r.data),
+    post: (url, params) => x(url, params).then(r => r.data),
+    refreshStory: () => V(pi).then(r => {
+        const d = r.data;
+        if (!d || !d.success) return d;
+        Re.questgivers = {};
+        for (const g of d.result || []) Re.questgivers[g.uuid] = g;
+        Re.hints = d.hints;
+        Re.metaHints = d.hints_meta ?? [];
+        return d;
+    })
+};
 let Pe = null;
 const Cs = () => {
         Pe && (ye.value = {
@@ -1713,95 +1725,95 @@ const Oe = t => {
         if (B.global.locale === t || gt.includes(t)) return Promise.resolve(Oe(t));
         const e = t in ft ? ft[t] : t;
         return Promise.all([Ze(Object.assign({
-            "../locale/common/cs.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.c), [], import.meta.url),
-            "../locale/common/de.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.d), [], import.meta.url),
-            "../locale/common/en_CA.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.e), [], import.meta.url),
-            "../locale/common/en_GB.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.a), [], import.meta.url),
-            "../locale/common/es.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.b), [], import.meta.url),
-            "../locale/common/fr.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.f), [], import.meta.url),
-            "../locale/common/hu.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.h), [], import.meta.url),
-            "../locale/common/id.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.i), [], import.meta.url),
-            "../locale/common/it.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.g), [], import.meta.url),
-            "../locale/common/ja.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.j), [], import.meta.url),
-            "../locale/common/ko.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.k), [], import.meta.url),
-            "../locale/common/nb_NO.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.n), [], import.meta.url),
-            "../locale/common/nl.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.l), [], import.meta.url),
-            "../locale/common/pl.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.p), [], import.meta.url),
-            "../locale/common/pt_BR.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.m), [], import.meta.url),
-            "../locale/common/ro.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.r), [], import.meta.url),
-            "../locale/common/ru.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.o), [], import.meta.url),
-            "../locale/common/tr.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.t), [], import.meta.url),
-            "../locale/common/uk.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.u), [], import.meta.url),
-            "../locale/common/vi.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.v), [], import.meta.url),
-            "../locale/common/zh_Hans.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.z), [], import.meta.url),
-            "../locale/common/zh_Hant.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.q), [], import.meta.url)
+            "../locale/common/cs.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.c), [], import.meta.url),
+            "../locale/common/de.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.d), [], import.meta.url),
+            "../locale/common/en_CA.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.e), [], import.meta.url),
+            "../locale/common/en_GB.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.a), [], import.meta.url),
+            "../locale/common/es.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.b), [], import.meta.url),
+            "../locale/common/fr.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.f), [], import.meta.url),
+            "../locale/common/hu.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.h), [], import.meta.url),
+            "../locale/common/id.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.i), [], import.meta.url),
+            "../locale/common/it.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.g), [], import.meta.url),
+            "../locale/common/ja.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.j), [], import.meta.url),
+            "../locale/common/ko.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.k), [], import.meta.url),
+            "../locale/common/nb_NO.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.n), [], import.meta.url),
+            "../locale/common/nl.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.l), [], import.meta.url),
+            "../locale/common/pl.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.p), [], import.meta.url),
+            "../locale/common/pt_BR.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.m), [], import.meta.url),
+            "../locale/common/ro.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.r), [], import.meta.url),
+            "../locale/common/ru.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.o), [], import.meta.url),
+            "../locale/common/tr.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.t), [], import.meta.url),
+            "../locale/common/uk.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.u), [], import.meta.url),
+            "../locale/common/vi.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.v), [], import.meta.url),
+            "../locale/common/zh_Hans.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.z), [], import.meta.url),
+            "../locale/common/zh_Hant.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.q), [], import.meta.url)
         }), `../locale/common/${e}.json`, 4), Ze(Object.assign({
-            "../locale/avalon/cs.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.c), [], import.meta.url),
-            "../locale/avalon/de.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.d), [], import.meta.url),
-            "../locale/avalon/en_CA.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.e), [], import.meta.url),
-            "../locale/avalon/en_GB.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.a), [], import.meta.url),
-            "../locale/avalon/es.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.b), [], import.meta.url),
-            "../locale/avalon/fr.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.f), [], import.meta.url),
-            "../locale/avalon/hu.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.h), [], import.meta.url),
-            "../locale/avalon/id.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.i), [], import.meta.url),
-            "../locale/avalon/it.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.g), [], import.meta.url),
-            "../locale/avalon/ja.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.j), [], import.meta.url),
-            "../locale/avalon/ko.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.k), [], import.meta.url),
-            "../locale/avalon/nb_NO.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.n), [], import.meta.url),
-            "../locale/avalon/nl.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.l), [], import.meta.url),
-            "../locale/avalon/pl.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.p), [], import.meta.url),
-            "../locale/avalon/pt_BR.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.m), [], import.meta.url),
-            "../locale/avalon/ro.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.r), [], import.meta.url),
-            "../locale/avalon/ru.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.o), [], import.meta.url),
-            "../locale/avalon/tr.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.t), [], import.meta.url),
-            "../locale/avalon/uk.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.u), [], import.meta.url),
-            "../locale/avalon/vi.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.v), [], import.meta.url),
-            "../locale/avalon/zh_Hans.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.z), [], import.meta.url),
-            "../locale/avalon/zh_Hant.json": () => i(() => import("./game-lang-avalon-DH67Yp-W.js").then(a => a.q), [], import.meta.url),
-            "../locale/common/cs.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.c), [], import.meta.url),
-            "../locale/common/de.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.d), [], import.meta.url),
-            "../locale/common/en_CA.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.e), [], import.meta.url),
-            "../locale/common/en_GB.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.a), [], import.meta.url),
-            "../locale/common/es.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.b), [], import.meta.url),
-            "../locale/common/fr.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.f), [], import.meta.url),
-            "../locale/common/hu.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.h), [], import.meta.url),
-            "../locale/common/id.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.i), [], import.meta.url),
-            "../locale/common/it.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.g), [], import.meta.url),
-            "../locale/common/ja.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.j), [], import.meta.url),
-            "../locale/common/ko.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.k), [], import.meta.url),
-            "../locale/common/nb_NO.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.n), [], import.meta.url),
-            "../locale/common/nl.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.l), [], import.meta.url),
-            "../locale/common/pl.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.p), [], import.meta.url),
-            "../locale/common/pt_BR.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.m), [], import.meta.url),
-            "../locale/common/ro.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.r), [], import.meta.url),
-            "../locale/common/ru.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.o), [], import.meta.url),
-            "../locale/common/tr.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.t), [], import.meta.url),
-            "../locale/common/uk.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.u), [], import.meta.url),
-            "../locale/common/vi.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.v), [], import.meta.url),
-            "../locale/common/zh_Hans.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.z), [], import.meta.url),
-            "../locale/common/zh_Hant.json": () => i(() => import("./lang-common-B7uzhfPL.js").then(a => a.q), [], import.meta.url),
-            "../locale/gps/cs.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.c), [], import.meta.url),
-            "../locale/gps/de.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.d), [], import.meta.url),
-            "../locale/gps/en_CA.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.e), [], import.meta.url),
-            "../locale/gps/en_GB.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.a), [], import.meta.url),
-            "../locale/gps/es.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.b), [], import.meta.url),
-            "../locale/gps/fr.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.f), [], import.meta.url),
-            "../locale/gps/hu.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.h), [], import.meta.url),
-            "../locale/gps/id.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.i), [], import.meta.url),
-            "../locale/gps/it.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.g), [], import.meta.url),
-            "../locale/gps/ja.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.j), [], import.meta.url),
-            "../locale/gps/ko.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.k), [], import.meta.url),
-            "../locale/gps/nb_NO.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.n), [], import.meta.url),
-            "../locale/gps/nl.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.l), [], import.meta.url),
-            "../locale/gps/pl.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.p), [], import.meta.url),
-            "../locale/gps/pt_BR.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.m), [], import.meta.url),
-            "../locale/gps/ro.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.r), [], import.meta.url),
-            "../locale/gps/ru.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.o), [], import.meta.url),
-            "../locale/gps/tr.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.t), [], import.meta.url),
-            "../locale/gps/uk.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.u), [], import.meta.url),
-            "../locale/gps/vi.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.v), [], import.meta.url),
-            "../locale/gps/zh_Hans.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.z), [], import.meta.url),
-            "../locale/gps/zh_Hant.json": () => i(() => import("./game-lang-gps-Cl1JBk7J.js").then(a => a.q), [], import.meta.url)
+            "../locale/avalon/cs.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.c), [], import.meta.url),
+            "../locale/avalon/de.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.d), [], import.meta.url),
+            "../locale/avalon/en_CA.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.e), [], import.meta.url),
+            "../locale/avalon/en_GB.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.a), [], import.meta.url),
+            "../locale/avalon/es.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.b), [], import.meta.url),
+            "../locale/avalon/fr.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.f), [], import.meta.url),
+            "../locale/avalon/hu.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.h), [], import.meta.url),
+            "../locale/avalon/id.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.i), [], import.meta.url),
+            "../locale/avalon/it.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.g), [], import.meta.url),
+            "../locale/avalon/ja.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.j), [], import.meta.url),
+            "../locale/avalon/ko.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.k), [], import.meta.url),
+            "../locale/avalon/nb_NO.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.n), [], import.meta.url),
+            "../locale/avalon/nl.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.l), [], import.meta.url),
+            "../locale/avalon/pl.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.p), [], import.meta.url),
+            "../locale/avalon/pt_BR.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.m), [], import.meta.url),
+            "../locale/avalon/ro.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.r), [], import.meta.url),
+            "../locale/avalon/ru.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.o), [], import.meta.url),
+            "../locale/avalon/tr.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.t), [], import.meta.url),
+            "../locale/avalon/uk.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.u), [], import.meta.url),
+            "../locale/avalon/vi.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.v), [], import.meta.url),
+            "../locale/avalon/zh_Hans.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.z), [], import.meta.url),
+            "../locale/avalon/zh_Hant.json": () => i(() => import("./game-lang-avalon-DSwf0iJD.js").then(a => a.q), [], import.meta.url),
+            "../locale/common/cs.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.c), [], import.meta.url),
+            "../locale/common/de.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.d), [], import.meta.url),
+            "../locale/common/en_CA.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.e), [], import.meta.url),
+            "../locale/common/en_GB.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.a), [], import.meta.url),
+            "../locale/common/es.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.b), [], import.meta.url),
+            "../locale/common/fr.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.f), [], import.meta.url),
+            "../locale/common/hu.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.h), [], import.meta.url),
+            "../locale/common/id.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.i), [], import.meta.url),
+            "../locale/common/it.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.g), [], import.meta.url),
+            "../locale/common/ja.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.j), [], import.meta.url),
+            "../locale/common/ko.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.k), [], import.meta.url),
+            "../locale/common/nb_NO.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.n), [], import.meta.url),
+            "../locale/common/nl.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.l), [], import.meta.url),
+            "../locale/common/pl.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.p), [], import.meta.url),
+            "../locale/common/pt_BR.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.m), [], import.meta.url),
+            "../locale/common/ro.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.r), [], import.meta.url),
+            "../locale/common/ru.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.o), [], import.meta.url),
+            "../locale/common/tr.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.t), [], import.meta.url),
+            "../locale/common/uk.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.u), [], import.meta.url),
+            "../locale/common/vi.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.v), [], import.meta.url),
+            "../locale/common/zh_Hans.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.z), [], import.meta.url),
+            "../locale/common/zh_Hant.json": () => i(() => import("./lang-common-VOOx_r6r.js").then(a => a.q), [], import.meta.url),
+            "../locale/gps/cs.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.c), [], import.meta.url),
+            "../locale/gps/de.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.d), [], import.meta.url),
+            "../locale/gps/en_CA.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.e), [], import.meta.url),
+            "../locale/gps/en_GB.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.a), [], import.meta.url),
+            "../locale/gps/es.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.b), [], import.meta.url),
+            "../locale/gps/fr.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.f), [], import.meta.url),
+            "../locale/gps/hu.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.h), [], import.meta.url),
+            "../locale/gps/id.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.i), [], import.meta.url),
+            "../locale/gps/it.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.g), [], import.meta.url),
+            "../locale/gps/ja.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.j), [], import.meta.url),
+            "../locale/gps/ko.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.k), [], import.meta.url),
+            "../locale/gps/nb_NO.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.n), [], import.meta.url),
+            "../locale/gps/nl.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.l), [], import.meta.url),
+            "../locale/gps/pl.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.p), [], import.meta.url),
+            "../locale/gps/pt_BR.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.m), [], import.meta.url),
+            "../locale/gps/ro.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.r), [], import.meta.url),
+            "../locale/gps/ru.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.o), [], import.meta.url),
+            "../locale/gps/tr.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.t), [], import.meta.url),
+            "../locale/gps/uk.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.u), [], import.meta.url),
+            "../locale/gps/vi.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.v), [], import.meta.url),
+            "../locale/gps/zh_Hans.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.z), [], import.meta.url),
+            "../locale/gps/zh_Hant.json": () => i(() => import("./game-lang-gps-B22VEAcZ.js").then(a => a.q), [], import.meta.url)
         }), `../locale/${ks}/${e}.json`, 4)]).then(([a, s]) => (Object.assign(a.default, s.default), B.global.setLocaleMessage(t, Us(a.default)), gt.push(t), Oe(t)))
     },
     B = _a({
@@ -3537,4 +3549,4 @@ const Dl = new fo,
 export {
     oo as $, l as A, zr as B, Il as C, me as D, ml as E, $t as F, Xr as G, Fr as H, Bt as I, qr as J, I as K, Gt as L, be as M, fe as N, qo as O, Ge as P, Da as Q, ge as R, Et as S, ol as T, Lr as U, La as V, F as W, Ds as X, is as Y, St as Z, Ol as _, G as a, jn as a$, pr as a0, Q as a1, A as a2, Mr as a3, br as a4, it as a5, u as a6, Y as a7, xa as a8, Oo as a9, nn as aA, Jo as aB, zn as aC, en as aD, ul as aE, j as aF, tn as aG, Na as aH, Ts as aI, sn as aJ, on as aK, Ci as aL, fs as aM, Dn as aN, Nr as aO, Ro as aP, Rn as aQ, Tn as aR, qe as aS, On as aT, ur as aU, Yt as aV, Ba as aW, Ga as aX, Nn as aY, Cr as aZ, Mn as a_, Va as aa, Xo as ab, Wr as ac, $o as ad, Ir as ae, Dl as af, yr as ag, Tr as ah, Bo as ai, xo as aj, Jr as ak, Er as al, Rr as am, J as an, ll as ao, vr as ap, m as aq, _l as ar, Sr as as, qn as at, Gn as au, En as av, jt as aw, vn as ax, Qn as ay, Un as az, Qa as b, Zs as b$, Ll as b0, Vn as b1, xn as b2, Cn as b3, Pn as b4, Ln as b5, kn as b6, he as b7, ri as b8, Ur as b9, Uo as bA, Io as bB, qt as bC, gi as bD, To as bE, bs as bF, jr as bG, Yo as bH, Yn as bI, Kn as bJ, Zn as bK, ii as bL, sl as bM, $n as bN, ls as bO, Re as bP, ho as bQ, _o as bR, Ua as bS, yo as bT, bo as bU, Vo as bV, Zo as bW, f as bX, tl as bY, fl as bZ, al as b_, Dr as ba, wo as bb, In as bc, Mo as bd, No as be, Do as bf, Oi as bg, Li as bh, eo as bi, Di as bj, zi as bk, Zr as bl, Ni as bm, Mi as bn, ji as bo, Bi as bp, Gi as bq, pi as br, Qr as bs, Vi as bt, Ui as bu, So as bv, mt as bw, hn as bx, Cl as by, li as bz, p as c, mi as c$, hl as c0, ao as c1, X as c2, es as c3, to as c4, wr as c5, Al as c6, an as c7, Or as c8, Bn as c9, mn as cA, _n as cB, Ri as cC, jl as cD, Nl as cE, xl as cF, Pi as cG, fi as cH, Wn as cI, Ul as cJ, vi as cK, Ti as cL, Je as cM, si as cN, ti as cO, ai as cP, _i as cQ, Ai as cR, ir as cS, or as cT, kl as cU, Vl as cV, hi as cW, Sn as cX, wn as cY, Jt as cZ, Bl as c_, xr as ca, il as cb, yi as cc, T as cd, ko as ce, Ei as cf, Hi as cg, wi as ch, rl as ci, Ml as cj, ei as ck, di as cl, Kr as cm, Zi as cn, ee as co, jo as cp, kr as cq, Po as cr, ci as cs, ui as ct, gn as cu, $r as cv, el as cw, ta as cx, yl as cy, ss as cz, Wi as d, Ke as d$, y as d0, bi as d1, cs as d2, Co as d3, ws as d4, gr as d5, dr as d6, xi as d7, ze as d8, He as d9, Ae as dA, ar as dB, Ls as dC, cl as dD, bn as dE, Ii as dF, fn as dG, ot as dH, Yr as dI, sr as dJ, yn as dK, vl as dL, Ks as dM, Fo as dN, Lo as dO, mr as dP, Qi as dQ, zo as dR, Qo as dS, nr as dT, Xi as dU, qi as dV, ds as dW, Yi as dX, Sl as dY, Ce as dZ, nl as d_, ki as da, dl as db, pl as dc, Eo as dd, pn as de, Ca as df, vo as dg, cn as dh, Pr as di, ka as dj, lt as dk, rn as dl, ln as dm, un as dn, dn as dp, Xn as dq, Jn as dr, An as ds, tr as dt, ye as du, oi as dv, U as dw, gl as dx, Hs as dy, er as dz, b as e, rr as e0, Si as e1, no as e2, Fi as e3, Ji as e4, ro as e5, Rl as e6, fr as e7, Ar as e8, El as e9, _r as ea, hr as eb, qa as ec, cr as ed, wl as ee, io as ef, $i as eg, Tl as eh, lr as ei, Ki as ej, Pl as ek, lo as el, Go as em, Ho as en, Vr as f, V as g, x as h, ni as i, Hn as j, Fn as k, xs as l, Wo as m, Ko as n, Oa as o, Ft as p, R as q, Te as r, bl as s, Xe as t, Wa as u, _ as v, h as w, Br as x, Gr as y, Hr as z
 };
-//# sourceMappingURL=itemids-BSym0T5E.js.map
+//# sourceMappingURL=itemids-Dv7CypPg.js.map

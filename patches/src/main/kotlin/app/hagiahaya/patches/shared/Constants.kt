@@ -154,9 +154,11 @@ object Constants {
         // The game icon has a dark fantasy theme, use a deep blue-purple.
         appIconColor = 0x1A1A2E,
         targets = listOf(
-            // Version the patch was developed against.
+            // The game is a WebView app; its native shell (and PairIP VM) is unchanged across
+            // 4.0.11 -> 4.0.12, only the JavaScript bundle moved. The GigaAethric chunks are the
+            // ported 4.0.12 web build; the PairIP bypass reuses the 4.0.11-derived dex.
             AppTarget(
-                version = "4.0.11"
+                version = "4.0.12"
             )
         )
     )

@@ -6,7 +6,9 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
 // Exercise the shipped map classes and Auto Battle bridge without starting the WebView.
-const source = readFileSync(join(__dirname, '../../main/resources/aethric/bundles/avalon-C4zSlzPr.js'), 'utf8');
+const { readdirSync } = require('node:fs');
+const bdir = join(__dirname, '../../main/resources/aethric/bundles');
+const source = readFileSync(join(bdir, readdirSync(bdir).find(f => f.startsWith('avalon-') && f.endsWith('.js'))), 'utf8');
 const classes = source.match(/    class Et \{[\s\S]*?    class ie \{[\s\S]*?\n    \}/)[0];
 const bridge = source.match(/    const gigaNode = id =>[\s\S]*?window\.gigaSceneApi = \{[\s\S]*?\n            \};/)[0];
 const amount = n => ({ thing: 'goblin', num_acquired: n, num_required: 5 });
