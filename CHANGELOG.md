@@ -1,3 +1,10 @@
+## [1.6.0-dev.26](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.25...v1.6.0-dev.26) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** Item Finder shows what is stored before a search ([c098372](https://github.com/HagiaHaya/morphe-patches/commit/c09837256c7dc108fbe50a634facbd25f9897a2c))
+* **Aethric:** Target Mobs filter and region hunts for Auto Battle ([0ed7377](https://github.com/HagiaHaya/morphe-patches/commit/0ed73779a654a3b4652eda273a7f3afccc4bfbf0))
+
 ## [1.6.0-dev.25](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.24...v1.6.0-dev.25) (2026-12-23)
 
 ### 🐛 Bug Fixes
