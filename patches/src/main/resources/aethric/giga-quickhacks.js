@@ -64,6 +64,7 @@
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
     ensureGlobal('autoEquip', false);
+    ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
     ensureGlobal('battleToIgnore', []);
@@ -692,17 +693,29 @@
     // target first, and give up on one that cannot be reached in WALK_TIMEOUT_MS.
     var WALK_TIMEOUT_MS = 30000;
     var ARRIVE_RANGE = 1.5;
+    // A walk the game accepted but the hero never started (target on a blocked tile).
+    var WALK_STALL_MS = 2000;
+    var BATTLE_NEAR_RANGE = 4;
 
     function tileDistance(a, b) {
         return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
     }
 
     function makeWalker() {
-        return { target: null, dest: null, startedAt: 0 };
+        return { target: null, dest: null, startedAt: 0, walkAt: 0, from: null };
     }
 
-    // Returns 'arrived', 'walking' or 'timeout'.
-    function walkTowards(walker, api, id, pos, now) {
+    // How far away a mob may be fought from where the hero stands: the game's own tap range for
+    // that marker (interactionrange + view_distance / 50, e.g. 23 tiles for monsters at 180).
+    // The server accepts fights from there once the map has sent the hero's current position.
+    function fightReach(api, id) {
+        var r = typeof api.fightRange === 'function' ? Number(api.fightRange(id)) : 0;
+        return r > ARRIVE_RANGE ? r : ARRIVE_RANGE;
+    }
+
+    // Returns 'arrived', 'walking', 'timeout' or 'unreachable'. nearRange (optional): when the hero
+    // stalls within this many tiles, count it as arrived (the server allows fights from there).
+    function walkTowards(walker, api, id, pos, now, nearRange) {
         var me = api.origin();
         if (me && tileDistance(me, pos) <= ARRIVE_RANGE) {
             walker.target = null;
@@ -718,11 +731,28 @@
             walker.dest = null;
             return 'timeout';
         }
+        if (walker.dest && walker.walkAt && me && walker.from && typeof api.moving === 'function' &&
+            !api.moving() && now - walker.walkAt >= WALK_STALL_MS) {
+            if (tileDistance(me, walker.from) < 0.5) {
+                // Accepted but never started: fight from here when close, else give up now.
+                walker.target = null;
+                walker.dest = null;
+                return nearRange && tileDistance(me, pos) <= nearRange ? 'arrived' : 'unreachable';
+            }
+            walker.dest = null; // walked but stopped short: ask for a path again
+        }
         // Re-path only when the target moved away from where we are heading.
         if (!walker.dest || Math.abs(walker.dest.x - pos.x) + Math.abs(walker.dest.y - pos.y) > 1) {
             walker.dest = { x: pos.x, y: pos.y };
+            walker.walkAt = now;
+            walker.from = me ? { x: me.x, y: me.y } : null;
             if (window.alwaysTeleport) api.teleportTo(pos);
-            else api.walkTo(pos);
+            else if (api.walkTo(pos) === false) {
+                // The game refuses a path there (water, cliffs): give up now, not after the timeout.
+                walker.target = null;
+                walker.dest = null;
+                return 'unreachable';
+            }
         }
         return 'walking';
     }
@@ -793,7 +823,7 @@
             });
         }
         var state = walkTowards(gatherWalker, api, target.id, target, now);
-        if (state === 'timeout') { skippedChests.add(target.id); return; }
+        if (state === 'timeout' || state === 'unreachable') { skippedChests.add(target.id); return; }
         if (state !== 'arrived') return;
         pendingChest = target.id;
         pendingChestAt = now;
@@ -1823,7 +1853,7 @@
             return;
         }
         var me = api.origin();
-        if (me && tileDistance(me, mob) <= ARRIVE_RANGE) {
+        if (me && tileDistance(me, mob) <= fightReach(api, id)) {
             startQuestEngage(api, search, id, now);
             return;
         }
@@ -3449,6 +3479,114 @@
             codexLocations: locations, locations: [], label: names }, now);
     }
 
+    /* ---- Auto Battle: XP Region ----------------------------------------- */
+    // Keep Auto Battle inside one region (or the best one for the hero's tier): travel there,
+    // patrol it lane by lane with rescans, and fight only mobs inside it (Filters still apply).
+    var XP_REGION_RETRY_MS = 300000;
+    var XP_REGION_ARRIVE_MS = 6000;
+    var xpState = null;   // { uuid, phase: 'travel'|'patrol', travel, tpAt, patrol, index, scanAt }
+    var xpSkipped = {};   // region uuid -> time it may be tried again
+    var xpAutoPick = null; // { tier, uuid }
+
+    function xpRegions(api) {
+        return api && typeof api.regions === 'function' ? (api.regions() || []).filter(function (r) { return r && r.uuid; }) : [];
+    }
+
+    function xpRegionName(api, uuid) {
+        var all = xpRegions(api);
+        for (var i = 0; i < all.length; i++) if (all[i].uuid === uuid) return all[i].name || uuid;
+        return uuid;
+    }
+
+    function inRegionBounds(api, uuid, pos) {
+        if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number' || typeof api.regionBounds !== 'function') return false;
+        var bounds = api.regionBounds(uuid) || [];
+        for (var i = 0; i < bounds.length; i++) {
+            var b = bounds[i];
+            if (b && pos.x >= b.left && pos.x <= b.right && pos.y >= b.top && pos.y <= b.bottom) return true;
+        }
+        return false;
+    }
+
+    // Best for my tier: the nearest region of the hero's tier (the highest one below it when none).
+    function chooseXpRegion(api, now) {
+        var tier = questHeroTier();
+        if (xpAutoPick && xpAutoPick.tier === tier && !(xpSkipped[xpAutoPick.uuid] > now)) return xpAutoPick.uuid;
+        var me = api.origin();
+        var best = null, bestTier = -1, bestD = Infinity;
+        var all = xpRegions(api);
+        for (var i = 0; i < all.length; i++) {
+            var r = all[i];
+            var rt = typeof r.tier === 'number' ? r.tier : 0;
+            if (rt > tier || xpSkipped[r.uuid] > now) continue;
+            var c = typeof api.regionCenter === 'function' ? api.regionCenter(r.uuid) : null;
+            if (!c) continue;
+            var d = me ? tileDistance(me, c) : 0;
+            if (rt > bestTier || (rt === bestTier && d < bestD)) { best = r.uuid; bestTier = rt; bestD = d; }
+        }
+        xpAutoPick = best ? { tier: tier, uuid: best } : null;
+        return best;
+    }
+
+    function activeXpRegion(api, now) {
+        var choice = window.xpRegion;
+        if (!choice || choice === 'off') return null;
+        if (choice === 'auto') return chooseXpRegion(api, now);
+        return xpSkipped[choice] > now ? null : choice;
+    }
+
+    function regionAccept(api, uuid) {
+        return function (id) { return inRegionBounds(api, uuid, api.mob(id)); };
+    }
+
+    function skipXpRegion(api, uuid, now) {
+        xpSkipped[uuid] = now + XP_REGION_RETRY_MS;
+        xpState = null;
+        notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + '; trying again in 5 minutes');
+    }
+
+    function performXpRegion(api, uuid, now) {
+        if (!xpState || xpState.uuid !== uuid) xpState = { uuid: uuid, phase: 'travel', travel: null, tpAt: 0, patrol: null, index: 0, scanAt: 0 };
+        var xp = xpState;
+        var me = api.origin();
+        if (!me) return;
+        if (!inRegionBounds(api, uuid, me)) {
+            if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; }
+            var center = typeof api.regionCenter === 'function' ? api.regionCenter(uuid) : null;
+            if (!center) { skipXpRegion(api, uuid, now); return; }
+            if (questTeleports()) {
+                if (xp.tpAt && now - xp.tpAt < XP_REGION_ARRIVE_MS) return;
+                if (xp.tpAt) { skipXpRegion(api, uuid, now); return; } // teleported but still outside
+                var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(center) : null;
+                xp.tpAt = now;
+                if (api.teleportTo(land && typeof land.x === 'number' ? land : center) === false) skipXpRegion(api, uuid, now);
+                return;
+            }
+            if (!xp.travel) xp.travel = makeQuestTravel(center, QUEST_TRAVEL_ARRIVE);
+            if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
+            if (questTravelStep(api, xp.travel, now) === 'failed') skipXpRegion(api, uuid, now);
+            return;
+        }
+        // Inside: walk the region lane by lane, asking for the surroundings every few seconds.
+        if (xp.phase !== 'patrol') {
+            xp.phase = 'patrol';
+            xp.patrol = null;
+            xp.travel = null;
+        }
+        if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
+        if (!xp.patrol || !xp.patrol.length || xp.index >= xp.patrol.length) {
+            xp.patrol = questPatrolPoints(api.regionBounds(uuid), me);
+            xp.index = 0;
+            xp.travel = null;
+            if (!xp.patrol.length) return;
+        }
+        if (!xp.travel) xp.travel = makeQuestTravel(xp.patrol[xp.index], QUEST_TRAVEL_ARRIVE);
+        var step = questTravelStep(api, xp.travel, now);
+        if (step === 'travelling') return;
+        xp.index++;
+        xp.travel = null;
+    }
+
     function doStartBattle() {
         if (window.inBattle || window.gigaRefillActive || window.gigaTourActive) return;
         var api = window.gigaSceneApi;
@@ -3464,9 +3602,11 @@
         if (wanted === null) endBattleHunt();
         if (battleHuntBusy()) { performBattleHunt(api, wanted, now); return; }
         var id = null;
+        var xpUuid = wanted === null ? activeXpRegion(api, now) : null;
+        if (!xpUuid) xpState = null;
         if (battleTargets().length) id = pickTargetMobId(api, wanted);
         else {
-            var target = pickMobElement(questFilter(api));
+            var target = pickMobElement(xpUuid ? regionAccept(api, xpUuid) : questFilter(api));
             id = target ? target.getAttribute('id') : null;
             if (wanted === null) noteQuestMobs(!!target);
             // Quest Kills Only: a wanted type on the live map counts even if the bar hides it.
@@ -3475,13 +3615,16 @@
         if (!id) {
             walkTarget = null;
             if (wanted !== null) performBattleHunt(api, wanted, now);
+            else if (xpUuid) performXpRegion(api, xpUuid, now);
             return;
         }
         var mob = api.mob(id);
         if (!api.origin() || !mob) { skipMob(id); return; }
         walkTarget = id;
-        var state = walkTowards(battleWalker, api, id, mob, now);
-        if (state === 'timeout') { skipMob(id); return; }
+        var here = api.origin();
+        var state = here && tileDistance(here, mob) <= fightReach(api, id) ? 'arrived'
+            : walkTowards(battleWalker, api, id, mob, now, BATTLE_NEAR_RANGE);
+        if (state === 'timeout' || state === 'unreachable') { skipMob(id); return; }
         if (state === 'walking') { battleReadyAt = now + 1000; return; }
         walkTarget = null;
         battleReadyAt = now + 5000;
@@ -3582,6 +3725,7 @@
                 // wait out the remainder before walking to or engaging the next mob.
                 battleReadyAt = 0;
                 if (battleHunt) battleHunt.fought = true;
+                if (xpState && xpState.travel) restartQuestTravel(xpState.travel, Date.now());
                 doBattleTurn();
             }
         } catch (e) {
@@ -3945,6 +4089,16 @@
             window.autoBattleQuestOnly = checked;
             saveSettings();
         }));
+        var xpOptions = [{ label: 'Off', value: 'off' }, { label: 'Best for my tier', value: 'auto' }];
+        var heroTier = questHeroTier();
+        var enterable = xpRegions(window.gigaSceneApi).filter(function (r) { return (typeof r.tier === 'number' ? r.tier : 0) <= heroTier; });
+        enterable.sort(function (a, b) { return (b.tier || 0) - (a.tier || 0) || String(a.name).localeCompare(String(b.name)); });
+        for (var xr = 0; xr < enterable.length; xr++) xpOptions.push({ label: enterable[xr].name + ' (T' + (enterable[xr].tier || 0) + ')', value: enterable[xr].uuid });
+        var savedXp = window.xpRegion;
+        if (savedXp && !xpOptions.some(function (o) { return o.value === savedXp; })) xpOptions.push({ label: String(savedXp), value: savedXp });
+        wrap.appendChild(makeCycle('XP Region', 'Farm inside one region: travel there, patrol it, fight only mobs in it. Best for my tier follows the hero up', xpOptions,
+            function () { return window.xpRegion || 'off'; },
+            function (v) { window.xpRegion = v; xpState = null; xpAutoPick = null; }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();

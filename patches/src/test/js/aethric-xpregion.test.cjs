@@ -1,0 +1,211 @@
+// Run with node --test patches/src/test/js/aethric-xpregion.test.cjs
+// XP Region: Auto Battle farms inside a chosen region (or the best one for the hero's tier).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { questGame, element, avalonSource, runInNewContext, plain } = require('./aethric-quest-harness.cjs');
+
+// Hero tier 2 at (0, 0). Regions: low (T1) at 0..20, lagoon (T2) at 100..140, bridge (T2) at 300..340,
+// cradle (T3) at 500..540; all y 0..20.
+function xpGame(opts = {}) {
+    const g = questGame(opts.storage);
+    const { window, api } = g;
+    window.autoQuest = false;
+    window.activateAutoBattle = true;
+    window.autoBattleQuestOnly = false;
+    window.currentUser.tier = 2;
+    const regions = {
+        low: { uuid: 'low', name: 'Low Fields', tier: 1, b: { left: 0, right: 20, top: 0, bottom: 20 } },
+        lagoon: { uuid: 'lagoon', name: 'Fen Lagoon', tier: 2, b: { left: 100, right: 140, top: 0, bottom: 20 } },
+        bridge: { uuid: 'bridge', name: 'The Great Bridge', tier: 2, b: { left: 300, right: 340, top: 0, bottom: 20 } },
+        cradle: { uuid: 'cradle', name: "Valhalla's Cradle", tier: 3, b: { left: 500, right: 540, top: 0, bottom: 20 } }
+    };
+    g.regions = regions;
+    api.regions = () => Object.values(regions).map(r => ({ uuid: r.uuid, name: r.name, tier: r.tier }));
+    api.regionBounds = uuid => (regions[uuid] ? [Object.assign({}, regions[uuid].b)] : []);
+    api.regionCenter = uuid => (regions[uuid] ? { x: (regions[uuid].b.left + regions[uuid].b.right) / 2, y: 10 } : null);
+    let mobs = [];
+    g.setMobs = next => {
+        mobs = next;
+        g.bar.replaceChildren();
+        for (const m of next) g.bar.appendChild(Object.assign(element(), { id: m.id }));
+    };
+    api.mobs = () => mobs;
+    api.mob = id => { const m = mobs.find(x => x.id === id); return m ? { x: m.x, y: m.y } : null; };
+    api.engage = (id, ok, fail) => { g.calls.push(['engage', id]); api.lastEngage = { id, ok, fail }; };
+    g.battle = async (ticks, step = 1000) => {
+        for (let i = 0; i < ticks; i++) { g.clock.now += step; window.battleTick(); await g.flush(); }
+    };
+    g.engaged = () => g.calls.filter(c => c[0] === 'engage').map(c => c[1]);
+    g.teleports = () => g.calls.filter(c => c[0] === 'tp').map(c => [c[1], c[2]]);
+    g.walks = () => g.calls.filter(c => c[0] === 'walk').map(c => [c[1], c[2]]);
+    return g;
+}
+
+const mob = (id, x, y) => ({ id, x, y, type_id: 'm-' + id, name: 'Mob ' + id });
+
+test('xp region: the hero outside it goes there and fights only mobs inside it', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.setMobs([mob('near', 1, 0)]);
+    await g.battle(2);
+    assert.deepEqual(g.engaged(), [], 'the mob next to him is outside the region');
+    assert.deepEqual(g.teleports()[0], [120, 10]);
+    g.setMobs([mob('out', 99, 10), mob('in', 121, 10)]);
+    await g.battle(3);
+    assert.deepEqual(g.engaged(), ['in']);
+});
+
+test('xp region: with nothing to fight inside it, the hero patrols the region and rescans', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    await g.battle(2);
+    await g.battle(20);
+    const walks = g.walks();
+    assert.ok(walks.length >= 2, walks.length + ' patrol walks');
+    for (const [x, y] of walks) assert.ok(x >= 100 && x <= 140 && y >= 0 && y <= 20, 'inside: ' + x + ',' + y);
+    assert.ok(g.calls.some(c => c[0] === 'scan'), 'rescans while patrolling');
+});
+
+test('xp region: Teleport off walks to the region instead', async () => {
+    const g = xpGame();
+    g.window.autoQuestTeleport = false;
+    g.window.xpRegion = 'lagoon';
+    await g.battle(3);
+    assert.deepEqual(g.teleports(), []);
+    assert.ok(g.walks().length >= 1);
+});
+
+test('best for my tier picks the nearest region of the hero tier and moves up with it', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon: tier 2 and nearer than the bridge');
+    g.window.currentUser.tier = 3;
+    g.moveHero(120, 10);
+    await g.battle(3);
+    assert.deepEqual(g.teleports().pop(), [520, 10], 'cradle once he is tier 3');
+    g.window.currentUser.tier = 9;
+    await g.battle(3);
+    assert.deepEqual(g.teleports().pop(), [520, 10], 'highest tier below his when none matches');
+});
+
+test('an unreachable region is skipped for a while with a message', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.api.teleportTo = loc => { g.calls.push(['tp-refused', loc.x, loc.y]); return false; };
+    await g.battle(5);
+    assert.match(g.toast.textContent, /^XP Region: cannot reach Fen Lagoon/);
+    const tries = g.calls.filter(c => c[0] === 'tp-refused').length;
+    await g.battle(60);
+    assert.equal(g.calls.filter(c => c[0] === 'tp-refused').length, tries, 'no retry storm');
+});
+
+test('target mobs win over the xp region', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.window.autoBattleTargets = [{ typeId: 'm-near', name: 'Mob near' }];
+    g.setMobs([mob('near', 1, 0)]);
+    await g.battle(2);
+    assert.deepEqual(g.engaged(), ['near']);
+    assert.deepEqual(g.teleports(), []);
+});
+
+test('a mob the game refuses a path to is skipped at once, not after the 30 s walk timeout', async () => {
+    const g = xpGame();
+    g.setMobs([mob('water', 5, 0), mob('land', 8, 0)]);
+    g.api.walkResult = loc => loc.x !== 5;
+    await g.battle(3);
+    assert.ok(g.walks().some(([x]) => x === 8), 'went for the reachable mob within seconds');
+});
+
+test('a walk the game accepts but never starts: fight from close by, skip a far mob', async () => {
+    const g = xpGame();
+    g.api.walkInstant = false; // accepted, but the hero stays put (mob on a blocked tile)
+    g.setMobs([mob('close', 3, 0)]);
+    await g.battle(4);
+    assert.deepEqual(g.engaged(), ['close'], 'within 4 tiles: engage from here, the server allows it');
+    const h = xpGame();
+    h.api.walkInstant = false;
+    h.setMobs([mob('far', 10, 0), mob('next', 12, 2)]);
+    await h.battle(6);
+    assert.ok(h.walks().some(([x]) => x === 12), 'the far mob was given up within seconds');
+    assert.deepEqual(h.engaged(), []);
+});
+
+test('xp region setting is saved, and the Automation tab lists enterable regions by tier', () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    const tab = g.window.__qm.buildAutomationTab();
+    const row = tab.children.find(r => r.children && r.children[0] && r.children[0].children &&
+        r.children[0].children[0] && r.children[0].children[0].textContent === 'XP Region');
+    assert.ok(row, 'XP Region row');
+    const btn = row.children[1];
+    const seen = [btn.textContent];
+    for (let i = 0; i < 6; i++) { btn.click(); seen.push(btn.textContent); }
+    assert.deepEqual(seen.slice(0, 5), ['Off', 'Best for my tier', 'Fen Lagoon (T2)', 'The Great Bridge (T2)', 'Low Fields (T1)']);
+    assert.equal(seen[5], 'Off', 'tier 3 region not offered to a tier 2 hero');
+    assert.equal(seen[6], 'Best for my tier');
+    assert.equal(g.window.xpRegion, 'auto');
+    const next = xpGame({ storage });
+    assert.equal(next.window.xpRegion, 'auto');
+});
+
+test('the map bridge lists regions with their tier and localized name', () => {
+    const bridge = avalonSource.match(/    const gigaNode = id =>[\s\S]*?window\.gigaSceneApi = \{[\s\S]*?\n            \};/)[0];
+    const T = {
+        lagoon: { type: 'region', name: 'Fen Lagoon', tier: 2, bounds: [{ left: 1, right: 2, top: 1, bottom: 2 }] },
+        nob: { type: 'region', name: 'Dungeons' },
+        loton: { type: 'town', name: 'Loton', tier: 1, worldmap_tile: { x: 1, y: 1 } }
+    };
+    const context = { window: { app: { $t: k => (k === 'Fen Lagoon' ? 'Laguna' : k) } }, gigaSelf: { populations: {} }, T,
+        W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0, pt: () => false, si: () => false, vh: 10 };
+    runInNewContext(bridge, context);
+    assert.deepEqual(plain(context.window.gigaSceneApi.regions()), [{ uuid: 'lagoon', name: 'Laguna', tier: 2 }]);
+});
+
+// ---- Fight range: the game's own tap range (interactionrange + view_distance / 50) ----------
+
+test('auto battle fights a mob inside the game tap range from where it stands', async () => {
+    const g = xpGame();
+    g.api.fightRange = () => 23;
+    g.setMobs([mob('far', 15, 0)]);
+    await g.battle(2);
+    assert.deepEqual(g.engaged(), ['far']);
+    assert.deepEqual(g.walks(), [], 'no walking needed within 23 tiles');
+});
+
+test('outside the tap range (or without it) the hero walks up first', async () => {
+    const g = xpGame();
+    g.api.fightRange = () => 23;
+    g.api.walkInstant = false;
+    g.setMobs([mob('distant', 30, 0)]);
+    await g.battle(1);
+    assert.deepEqual(g.engaged(), []);
+    assert.deepEqual(g.walks()[0], [30, 0]);
+    const h = xpGame();
+    h.api.walkInstant = false;
+    h.setMobs([mob('m', 15, 0)]);
+    await h.battle(1);
+    assert.deepEqual(h.engaged(), [], 'no fightRange from the map: old walk-up behaviour');
+});
+
+test('region hunts and Auto Quests engage from the tap range too', async () => {
+    const g = xpGame();
+    g.api.fightRange = () => 23;
+    g.window.autoBattleTargets = [{ typeId: 'm-w', name: 'Wolf' }];
+    g.responses['GET codex'] = () => ({ success: true, result: [{ seeds_on: '' }] });
+    g.setMobs([mob('w', 18, 0)]);
+    await g.battle(3);
+    assert.deepEqual(g.engaged(), ['w']);
+    assert.deepEqual(g.walks(), []);
+});
+
+test('the map bridge reports each mob marker tap range', () => {
+    const bridge = avalonSource.match(/    const gigaNode = id =>[\s\S]*?window\.gigaSceneApi = \{[\s\S]*?\n            \};/)[0];
+    const node = { entity: { battlespec: 'monster', location: [0, 0] }, getInteractionRange: () => 23 };
+    const context = { window: { app: { $t: k => k } }, gigaSelf: { populations: { monsters: { nodes: { m1: node } }, bosses: { nodes: {} } } },
+        T: {}, W: { metaHints: [] }, xi: () => true, Ks: () => {}, j: {}, se: () => 0, pt: () => false, si: () => false, vh: 10 };
+    runInNewContext(bridge, context);
+    assert.equal(context.window.gigaSceneApi.fightRange('m1'), 23);
+    assert.equal(context.window.gigaSceneApi.fightRange('gone'), 0);
+});
