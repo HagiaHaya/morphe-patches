@@ -3558,6 +3558,7 @@
     // patrol it lane by lane with rescans, and fight only mobs inside it (Filters still apply).
     var XP_REGION_RETRY_MS = 300000;
     var XP_REGION_ARRIVE_MS = 6000;
+    var XP_REGION_TELEPORT_TRIES = 3;
     var xpState = null;   // { uuid, phase: 'travel'|'patrol', travel, tpAt, patrol, index, scanAt }
     var xpSkipped = {};   // region uuid -> time it may be tried again
     var xpAutoPick = null; // { tier, uuid }
@@ -3620,19 +3621,24 @@
     }
 
     function performXpRegion(api, uuid, now) {
+        // Inside a town (a refill trip closing, the player shopping) the map cannot be moved.
+        if (window.gigaTownApi) return;
         if (!xpState || xpState.uuid !== uuid) xpState = { uuid: uuid, phase: 'travel', travel: null, tpAt: 0, patrol: null, index: 0, scanAt: 0 };
         var xp = xpState;
         var me = api.origin();
         if (!me) return;
         if (!inRegionBounds(api, uuid, me)) {
-            if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; }
+            if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; xp.tpTries = 0; }
             var center = typeof api.regionCenter === 'function' ? api.regionCenter(uuid) : null;
             if (!center) { skipXpRegion(api, uuid, now); return; }
             if (questTeleports()) {
                 if (xp.tpAt && now - xp.tpAt < XP_REGION_ARRIVE_MS) return;
-                if (xp.tpAt) { skipXpRegion(api, uuid, now); return; } // teleported but still outside
+                // A teleport the game ignored (e.g. while a town was still closing): try again a
+                // few times before giving the region up for a while.
+                if (xp.tpAt && (xp.tpTries || 0) >= XP_REGION_TELEPORT_TRIES) { skipXpRegion(api, uuid, now); return; }
                 var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(center) : null;
                 xp.tpAt = now;
+                xp.tpTries = (xp.tpTries || 0) + 1;
                 if (api.teleportTo(land && typeof land.x === 'number' ? land : center) === false) skipXpRegion(api, uuid, now);
                 return;
             }

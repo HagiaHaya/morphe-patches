@@ -209,3 +209,29 @@ test('the map bridge reports each mob marker tap range', () => {
     assert.equal(context.window.gigaSceneApi.fightRange('m1'), 23);
     assert.equal(context.window.gigaSceneApi.fightRange('gone'), 0);
 });
+
+test('a teleport the game ignores once (leaving a town) is retried before the region is skipped', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    const tp = g.api.teleportTo;
+    let ignored = 0;
+    g.api.teleportTo = loc => {
+        if (ignored < 2) { ignored++; g.calls.push(['tp-ignored', loc.x, loc.y]); return true; } // accepted, hero not moved
+        return tp(loc);
+    };
+    await g.battle(25);
+    assert.equal(ignored, 2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'third try moved him');
+    assert.ok(!/cannot reach/.test(g.toast.textContent), 'not skipped');
+});
+
+test('xp region waits while the hero is inside a town', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.window.gigaTownApi = { uuid: () => 'loton', loaded: () => true, shops: () => [], leave() {} };
+    await g.battle(10);
+    assert.deepEqual(g.teleports(), []);
+    g.window.gigaTownApi = null;
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10]);
+});
