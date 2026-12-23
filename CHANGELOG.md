@@ -1,3 +1,9 @@
+## [1.6.0-dev.28](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.27...v1.6.0-dev.28) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** XP Region and fight range for Auto Battle ([8c2cd74](https://github.com/HagiaHaya/morphe-patches/commit/8c2cd740dc1a47e7b239bc205ec9fbe5f10876ec))
+
 ## [1.6.0-dev.27](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.26...v1.6.0-dev.27) (2026-12-23)
 
 ### ✨ New Features
