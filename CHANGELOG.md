@@ -1,3 +1,14 @@
+## [1.6.0-dev.22](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.21...v1.6.0-dev.22) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Take quests from Adventurer's Guild halls in Auto Quests ([fdb5bf9](https://github.com/HagiaHaya/morphe-patches/commit/fdb5bf9b47837f6911bc6a5f3be87f381fac8a3f))
+* **Aethric:** Take traveler quests in Auto Quests ([3522fc4](https://github.com/HagiaHaya/morphe-patches/commit/3522fc408b8f56b45e793293bacfaf1bb4cd5159))
+
+### 🚀 Updated App Support
+
+* **Slack:** Support version 26.12.40.0 ([d3f3bac](https://github.com/HagiaHaya/morphe-patches/commit/d3f3bac44207989ecb53f3b67785cabaf68e5a1f))
+
 ## [1.6.0-dev.21](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.20...v1.6.0-dev.21) (2026-12-22)
 
 ### 🐛 Bug Fixes

@@ -19,7 +19,7 @@ Push notifications of the patched app also go through MicroG-RE.
 ## 🩹 Patches list
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.6.0-dev.21](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.21)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**179 patches** across **16 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.6.0-dev.22](https://github.com/HagiaHaya/morphe-patches/releases/tag/v1.6.0-dev.22)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**179 patches** across **16 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ Push notifications of the patched app also go through MicroG-RE.
 | 12 | [**Pixel Art**](PATCHES.md#pixel-art-comeuropositpixelcoloring) | 2 | `10.10.0` | [`com.europosit.pixelcoloring`](https://play.google.com/store/apps/details?id=com.europosit.pixelcoloring) |
 | 13 | [**Preisjäger**](PATCHES.md#preisjäger-compreisjaeger) | 15 | `experimental 8.22.05` | [`com.preisjaeger`](https://play.google.com/store/apps/details?id=com.preisjaeger) |
 | 14 | [**PromoDescuentos**](PATCHES.md#promodescuentos-comtippingcanoepromodescuentos) | 15 | `experimental 8.22.05` | [`com.tippingcanoe.promodescuentos`](https://play.google.com/store/apps/details?id=com.tippingcanoe.promodescuentos) |
-| 15 | [**Slack**](PATCHES.md#slack-comslack) | 12 | `26.12.30.0` | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
+| 15 | [**Slack**](PATCHES.md#slack-comslack) | 12 | `26.12.40.0` | [`com.Slack`](https://play.google.com/store/apps/details?id=com.Slack) |
 | 16 | [**Wykop.pl**](PATCHES.md#wykoppl-plwykopdroid) | 4 | `5.1.3` | [`pl.wykop.droid`](https://play.google.com/store/apps/details?id=pl.wykop.droid) |
 <!-- PATCHES_END -->
 
