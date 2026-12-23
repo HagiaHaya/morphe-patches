@@ -235,3 +235,25 @@ test('xp region waits while the hero is inside a town', async () => {
     await g.battle(2);
     assert.deepEqual(g.teleports()[0], [120, 10]);
 });
+
+test('teleports the game undoes: XP Region walks there instead of skipping the region', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.api.teleportTo = loc => { g.calls.push(['tp-undone', loc.x, loc.y]); return true; }; // accepted, hero stays put
+    await g.battle(30);
+    assert.ok(g.walks().some(([x]) => x >= 100), 'walked towards the region');
+    assert.ok(!/cannot reach/.test(g.toast.textContent), 'region not skipped');
+    assert.ok(g.calls.filter(c => c[0] === 'tp-undone').length <= 3, 'no more teleports once walking');
+});
+
+test('when neither teleport nor walking moves the hero, XP Region says so once and pauses', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.api.teleportTo = loc => { g.calls.push(['tp-undone', loc.x, loc.y]); return true; };
+    g.api.walkInstant = false; // walks accepted but the hero never moves
+    await g.battle(60);
+    assert.match(g.toast.textContent, /^Movement seems stuck/);
+    const actions = g.calls.length;
+    await g.battle(120);
+    assert.ok(g.calls.filter((c, i) => i >= actions && (c[0] === 'walk' || c[0] === 'tp-undone')).length <= 3, 'paused, no storm');
+});
