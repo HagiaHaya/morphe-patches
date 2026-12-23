@@ -112,6 +112,7 @@ test('off toggle and fishing battles do not cast, but Auto Fisher fights the fis
     };
     window.autoFisher = true;
     window.inBattle = true;
+    window.gigaFishingBattle = 'fish';
     window.gigaBattle = {
         replay: false, finished: false, loading: false, draining: false,
         callbackLoading: false, reconnectLoading: false, ourTurn: true,
@@ -126,6 +127,65 @@ test('off toggle and fishing battles do not cast, but Auto Fisher fights the fis
     context.document.querySelector = () => null;
     window.fishTick();
     assert.deepEqual(events, ['attack', 'line']);
+});
+
+test('Auto Fisher leaves battles that did not come from fishing to the player', () => {
+    const state = game();
+    const { window, player, events, context } = state;
+    player.inventory = [{ id: 'line', action_key: 'fish_basic', count: 1 }];
+    const attack = { getClientRects: () => [1], click: () => events.push('attack') };
+    context.document.querySelector = sel => {
+        if (sel === '.orna-arena-command-menu-attack') return attack;
+        if (sel === '.orna-arena-command-menu') return { classList: { contains: () => false } };
+        return null;
+    };
+    window.autoFisher = true;
+    window.inBattlePotions = true;
+    window.inBattle = true;
+    const view = {
+        replay: false, finished: false, loading: false, draining: false,
+        callbackLoading: false, reconnectLoading: false, ourTurn: true,
+        battle: { uuid: 'mob-fight', stateId: 'turn-1', itemsEnabled: false }
+    };
+    window.gigaBattle = view;
+    // A fight the player started on the map: no fishing battle was ever recorded.
+    window.fishTick();
+    // A fight started after an earlier fishing battle.
+    window.gigaFishingBattle = 'old-fish';
+    window.fishTick();
+    assert.deepEqual(events, []);
+
+    window.gigaFishingBattle = 'mob-fight';
+    window.fishTick();
+    assert.deepEqual(events, ['attack']);
+});
+
+test('the fishing scene records the battle a catch starts', () => {
+    const cls = common.match(/let ib = class extends ne \{[\s\S]*?\n\};/)[0];
+    let battleCallback = null;
+    let resolvePost = null;
+    const context = {
+        ne: class {}, ue: { play() {} }, Et: {}, Re: {}, c6: '/api/fishing/', ut: { stack: [] }, lt: 'lt',
+        bt: {}, window: {},
+        vE: { HmacSHA512: () => ({ toString: () => 'h' }) },
+        K: () => new Promise(r => { resolvePost = r; }),
+        vt: { requestBattle(params, cb) { battleCallback = cb; } },
+        xs: () => {}
+    };
+    const Fish = runInNewContext(cls + '\nib', context);
+    const fish = new Fish();
+    fish.session = { uuid: 's' };
+    fish.interaction = [];
+    fish.solution = [];
+    fish.signals = { send() {} };
+    fish.reset = () => {};
+    fish.popInteraction();
+    resolvePost({ data: { success: true, result: { type: 'battle', uuid: 'fish-entity' } } });
+    return Promise.resolve().then(() => {
+        assert.equal(typeof battleCallback, 'function');
+        battleCallback(true, { uuid: 'battle-7' });
+        assert.equal(context.window.gigaFishingBattle, 'battle-7');
+    });
 });
 
 test('no fishing lines notifies once and does not touch other items', () => {
