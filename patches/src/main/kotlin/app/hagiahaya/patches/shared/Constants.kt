@@ -34,7 +34,7 @@ object Constants {
         targets = listOf(
             // Version the patches were developed and verified against.
             AppTarget(
-                version = "8.22.05"
+                version = "8.23.02"
             )
         )
     )
@@ -50,8 +50,8 @@ object Constants {
         pepperSiteCompatibility("Dealabs", "com.dealabs.apps.android", "dealabs.com, France"),
         pepperSiteCompatibility("mydealz", "com.tippingcanoe.mydealz", "mydealz.de, Germany"),
         pepperSiteCompatibility("Hotukdeals", "com.tippingcanoe.hukd", "hotukdeals.com, the United Kingdom", minSdk = 29),
-        pepperSiteCompatibility("Chollometro", "com.chollometro", "chollometro.com, Spain", minSdk = 32),
-        pepperSiteCompatibility("Preisjäger", "com.preisjaeger", "preisjaeger.at, Austria"),
+        pepperSiteCompatibility("Chollometro", "com.chollometro", "chollometro.com, Spain"),
+        pepperSiteCompatibility("Preisjäger", "com.preisjaeger", "preisjaeger.at, Austria", minSdk = 29),
         pepperSiteCompatibility("PromoDescuentos", "com.tippingcanoe.promodescuentos", "promodescuentos.com, Mexico"),
         pepperSiteCompatibility("Pepper", "com.pepperdeals", "pepperdeals.com, the United States", minSdk = 32),
         pepperSiteCompatibility("Pepper", "se.pepperdeals", "pepperdeals.se, Sweden"),
@@ -72,7 +72,7 @@ object Constants {
             // Same version as the one of Pepper the patches were verified against. Every patch that
             // supports the app applies to it, but the patched app was not tried on a device.
             AppTarget(
-                version = "8.22.05",
+                version = "8.23.02",
                 minSdk = minSdk,
                 isExperimental = true
             )
