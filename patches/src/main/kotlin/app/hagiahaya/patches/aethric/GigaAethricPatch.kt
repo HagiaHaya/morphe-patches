@@ -134,6 +134,7 @@ window.autoBattle = false;
 window.autoContinue = false;
 window.autoRefresh = false;
 window.autoEquip = false;
+window.xpRegion = "off";
 window.autoWalk = 0;
 window.autoRaid = true;
 window.walkFrequency = 0;
@@ -233,6 +234,7 @@ window.saveProfile = function() {
         autoBattleQuestOnly: window.autoBattleQuestOnly,
         autoBattleTargets: window.autoBattleTargets,
         autoEquip: window.autoEquip,
+        xpRegion: window.xpRegion,
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
         autoQuestAccept: window.autoQuestAccept,
@@ -276,6 +278,7 @@ window.loadProfile = function() {
         if (config.autoBattleQuestOnly != null) window.autoBattleQuestOnly = config.autoBattleQuestOnly;
         if (Array.isArray(config.autoBattleTargets)) window.autoBattleTargets = config.autoBattleTargets;
         if (config.autoEquip != null) window.autoEquip = config.autoEquip;
+        if (typeof config.xpRegion === "string") window.xpRegion = config.xpRegion;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;
         if (config.autoQuestAccept != null) window.autoQuestAccept = config.autoQuestAccept;

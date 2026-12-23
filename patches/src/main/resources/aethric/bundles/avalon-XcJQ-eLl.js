@@ -6292,6 +6292,24 @@ var Ac = Ti((Kc, Ie) => {
                     return out;
                 },
                 refresh: cb => gigaSelf.populate(cb),
+                //GIGA: Fight range: the marker's own tap range (interactionrange + view distance / 50)
+                fightRange: id => {
+                    const gn = gigaNode(id);
+                    return gn && typeof gn.getInteractionRange === "function" ? gn.getInteractionRange() : 0;
+                },
+                //GIGA: XP Region: every map region with its tier and the name the player sees
+                regions: () => Object.entries(T).filter(([, p]) => p && p.type === "region" && Array.isArray(p.bounds) && p.bounds.length)
+                    .map(([key, p]) => {
+                        let name = p.name;
+                        try {
+                            name = window.app && window.app.$t ? window.app.$t(p.name) : p.name
+                        } catch (e) {}
+                        return {
+                            uuid: key,
+                            name: name,
+                            tier: typeof p.tier === "number" ? p.tier : 0
+                        };
+                    }),
                 regionCenter: uuid => {
                     const place = T[uuid];
                     const bound = place && place.bounds && place.bounds[0];
