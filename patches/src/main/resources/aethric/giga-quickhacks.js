@@ -2216,6 +2216,7 @@
     var QUEST_DROPS_MAX_PAGES = 60;
     var QUEST_SHOP_RESCAN_MS = 6 * 3600000;
     var QUEST_SHOP_TYPES = [0, 10, 11, 40];
+    var HERBALIST_TYPE = 17;
     var QUEST_SHOP_PACE_MS = 700;
     var QUEST_SHOP_REQUEST_TIMEOUT_MS = 15000;
     var QUEST_BUY_RETRY_MS = 600000;
@@ -2273,7 +2274,8 @@
         return out;
     }
 
-    // Cheapest known shop selling the item (from the remembered catalog).
+    // Cheapest known town shop selling the item (from the remembered catalog). Traveling
+    // traders move on, so their stock is only listed by the Item Finder, never bought from.
     function findShopOffer(catalog, item) {
         var shops = catalog && catalog.shops;
         if (!shops) return null;
@@ -2281,7 +2283,7 @@
         var keys = Object.keys(shops);
         for (var i = 0; i < keys.length; i++) {
             var shop = shops[keys[i]];
-            if (!shop || QUEST_SHOP_TYPES.indexOf(shop.type) === -1 || !Array.isArray(shop.items)) continue;
+            if (!shop || !shop.town || QUEST_SHOP_TYPES.indexOf(shop.type) === -1 || !Array.isArray(shop.items)) continue;
             for (var j = 0; j < shop.items.length; j++) {
                 var entry = shop.items[j];
                 if (!itemMatches(entry, item)) continue;
@@ -2294,18 +2296,80 @@
         return best;
     }
 
-    function rememberShop(town, shop, kind, inventory) {
+    // extra (optional): townName, and trader/x/y for a traveling trader met on the world map.
+    function rememberShop(town, shop, kind, inventory, extra) {
         var catalog = readStored(QUEST_SHOPS_KEY) || {};
         if (!catalog.shops) catalog.shops = {};
         var items = [];
+        var recipes = [];
         var list = Array.isArray(inventory) ? inventory : [];
         for (var i = 0; i < list.length; i++) {
             var e = list[i];
-            if (!e || !shopPrice(e)) continue;
+            if (!e) continue;
+            // Herbalist entries are recipes: what it makes and from which ingredients.
+            if (kind === HERBALIST_TYPE && e.makes) {
+                var requires = [];
+                var needs = Array.isArray(e.requires) ? e.requires : [];
+                for (var r = 0; r < needs.length; r++) {
+                    var need = needs[r];
+                    var part = need && need.item;
+                    if (!part) continue;
+                    requires.push({ uuid: part.uuid, name: part.name, icon: part.icon, amount: need.amount });
+                }
+                recipes.push({ makes: { id: e.makes.id, name: e.makes.name, icon: e.makes.icon, tier: e.makes.tier }, requires: requires });
+                continue;
+            }
+            if (!shopPrice(e)) continue;
             items.push({ id: e.id, uuid: e.uuid, name: e.name, icon: e.icon, price: shopPrice(e), quantity: e.quantity });
         }
-        catalog.shops[shop.uuid] = { town: town, name: shop.name, type: kind, at: Date.now(), items: items };
+        var entry = { town: town, name: shop.name, type: kind, at: Date.now(), items: items };
+        if (recipes.length) entry.recipes = recipes;
+        if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k) && extra[k] != null) entry[k] = extra[k];
+        catalog.shops[shop.uuid] = entry;
         writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // Item Finder: every known place an item comes from, matched by name (case-insensitive
+    // substring). Shops and traders cheapest first, then Herbalist recipes, then monster drops.
+    var ITEM_FINDER_MAX = 30;
+
+    function findItemSources(catalog, drops, query) {
+        var q = String(query || '').trim().toLowerCase();
+        if (q.length < 2) return [];
+        var has = function (name) { return typeof name === 'string' && name.toLowerCase().indexOf(q) !== -1; };
+        var sold = [], crafted = [], dropped = [];
+        var shops = (catalog && catalog.shops) || {};
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var shop = shops[keys[i]];
+            if (!shop) continue;
+            var items = Array.isArray(shop.items) ? shop.items : [];
+            for (var j = 0; j < items.length; j++) {
+                if (!items[j] || !has(items[j].name)) continue;
+                sold.push({ kind: shop.trader ? 'trader' : 'sold', item: items[j].name, price: items[j].price,
+                    quantity: items[j].quantity, shop: shop.name, town: shop.town, townName: shop.townName,
+                    at: shop.at, x: shop.x, y: shop.y });
+            }
+            var recipes = Array.isArray(shop.recipes) ? shop.recipes : [];
+            for (var r = 0; r < recipes.length; r++) {
+                var makes = recipes[r] && recipes[r].makes;
+                if (!makes || !has(makes.name)) continue;
+                crafted.push({ kind: 'recipe', item: makes.name, shop: shop.name, town: shop.town,
+                    townName: shop.townName, at: shop.at, requires: recipes[r].requires || [] });
+            }
+        }
+        sold.sort(function (a, b) { return (a.price || 0) - (b.price || 0); });
+        var entries = (drops && drops.entries) || {};
+        var monsters = Object.keys(entries);
+        for (var m = 0; m < monsters.length; m++) {
+            var mob = entries[monsters[m]];
+            var list = mob && Array.isArray(mob.drops) ? mob.drops : [];
+            for (var d = 0; d < list.length; d++) {
+                if (!list[d] || !has(list[d].name)) continue;
+                dropped.push({ kind: 'drop', item: list[d].name, monster: mob.name, seeds: mob.seeds || '' });
+            }
+        }
+        return sold.concat(crafted, dropped).slice(0, ITEM_FINDER_MAX);
     }
 
     // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
