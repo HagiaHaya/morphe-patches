@@ -6195,6 +6195,27 @@ var Ac = Ti((Kc, Ie) => {
                     }
                     return out;
                 },
+                //GIGA: Tour All Towns: traveling traders (shops in the ephemeral layer) near the hero
+                traders: () => {
+                    const out = [];
+                    const gp = gigaSelf.populations && gigaSelf.populations.ephemeral;
+                    for (const [id, gn] of Object.entries(gp ? gp.nodes : {})) {
+                        if (gn.removed || !gn.entity || gn.entity.type !== "shop") continue;
+                        const gl = gn.entity.location;
+                        const loc = gl ? {
+                            x: gl[1],
+                            y: gl[0]
+                        } : gn.location;
+                        if (!loc) continue;
+                        out.push({
+                            id: gn.entity.uuid || id,
+                            name: gn.entity.name,
+                            x: loc.x,
+                            y: loc.y
+                        });
+                    }
+                    return out;
+                },
                 enterTown: (uuid, walkOnly) => {
                     const place = T[uuid];
                     if (!place || place.type !== "town" || !place.worldmap_tile) return false;
