@@ -1,12 +1,12 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.22** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.23** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
 ## Chollometro (com.chollometro)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -29,7 +29,7 @@
 
 ## Dealabs (com.dealabs.apps.android)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -76,7 +76,7 @@
 
 ## Hotukdeals (com.tippingcanoe.hukd)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -116,7 +116,7 @@
 
 ## mydealz (com.tippingcanoe.mydealz)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -140,7 +140,7 @@
 
 ## Pepper (com.tippingcanoe.pepperpl)
 
-**Supported versions:** `8.22.05`
+**Supported versions:** `8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -164,7 +164,7 @@
 
 ## Pepper (com.pepperdeals)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -188,7 +188,7 @@
 
 ## Pepper (se.pepperdeals)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -212,7 +212,7 @@
 
 ## Pepper.com (com.tippingcanoe.peppernl)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -247,7 +247,7 @@
 
 ## Preisjäger (com.preisjaeger)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|
@@ -271,7 +271,7 @@
 
 ## PromoDescuentos (com.tippingcanoe.promodescuentos)
 
-**Supported versions:** `experimental 8.22.05`
+**Supported versions:** `experimental 8.23.02`
 
 | Patch | Details |
 |---|---|

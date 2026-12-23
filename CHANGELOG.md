@@ -1,3 +1,9 @@
+## [1.6.0-dev.23](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.22...v1.6.0-dev.23) (2026-12-23)
+
+### 🚀 Updated App Support
+
+* **Pepper:** Support version 8.23.02 ([3d566a1](https://github.com/HagiaHaya/morphe-patches/commit/3d566a1c56f21aacc481647871d309ce30e0003a))
+
 ## [1.6.0-dev.22](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.21...v1.6.0-dev.22) (2026-12-23)
 
 ### 🐛 Bug Fixes
