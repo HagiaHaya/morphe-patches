@@ -457,3 +457,34 @@ test('review: each town gets a progress toast and an empty search says so plainl
     finderRow.children[1].input();
     assert.deepEqual(results.children.map(c => c.textContent), ['No known source for that item.']);
 });
+
+test('item finder with an empty box shows what is stored and some items', () => {
+    const g = tourGame();
+    const { window, storage } = g;
+    storage.gigaQuestShops = JSON.stringify(finderCatalog());
+    storage.gigaQuestDrops = JSON.stringify({ entries: { rat: { name: 'Rat', seeds: 'Field', drops: [{ name: 'Tail' }, { name: 'Small Health Potion' }] } } });
+    const tab = window.__qm.buildQuestsTab();
+    const finderRow = rowByLabel(tab, 'Item Finder');
+    const results = tab.children[tab.children.indexOf(finderRow) + 1];
+    const lines = () => results.children.map(c => c.textContent);
+    // Shown as soon as the tab opens, before typing.
+    assert.equal(lines()[0], 'Stored: 2 items in 3 shops (2 towns), 1 recipe, 1 trader, 2 monster drops');
+    assert.ok(lines().length > 1 && lines().length <= 21, lines().length + ' lines');
+    assert.ok(lines().some(l => l.startsWith('Rope - 5 gold')));
+    const input = finderRow.children[1];
+    input.value = 'r';
+    input.input();
+    assert.equal(lines()[0], 'Stored: 2 items in 3 shops (2 towns), 1 recipe, 1 trader, 2 monster drops');
+    input.value = 'rope';
+    input.input();
+    assert.deepEqual(lines(), ['Rope - 5 gold - Shop, Loton (<1h ago)']);
+});
+
+test('item finder on an empty database says how to fill it', () => {
+    const { window } = tourGame();
+    const tab = window.__qm.buildQuestsTab();
+    const finderRow = rowByLabel(tab, 'Item Finder');
+    const results = tab.children[tab.children.indexOf(finderRow) + 1];
+    assert.deepEqual(results.children.map(c => c.textContent),
+        ['Stored: nothing yet. Run Tour All Towns to fill the database.']);
+});

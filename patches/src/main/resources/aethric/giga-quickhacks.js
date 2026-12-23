@@ -2365,7 +2365,8 @@
 
     function findItemSources(catalog, drops, query) {
         var q = String(query || '').trim().toLowerCase();
-        if (q.length < 2) return [];
+        // An empty query lists everything known (the finder's default view); one letter is too vague.
+        if (q.length === 1) return [];
         var has = function (name) { return typeof name === 'string' && name.toLowerCase().indexOf(q) !== -1; };
         var sold = [], crafted = [], dropped = [];
         var shops = (catalog && catalog.shops) || {};
@@ -2403,6 +2404,34 @@
         var others = crafted.concat(dropped);
         var out = sold.slice(0, ITEM_FINDER_MAX - Math.min(others.length, ITEM_FINDER_OTHERS));
         return out.concat(others.slice(0, ITEM_FINDER_MAX - out.length));
+    }
+
+    // What the database holds, as one line for the Item Finder.
+    function catalogSummary(catalog, drops) {
+        var shops = (catalog && catalog.shops) || {};
+        var names = {}, towns = {};
+        var shopCount = 0, recipes = 0, traders = 0, dropCount = 0;
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var shop = shops[keys[i]];
+            if (!shop) continue;
+            if (shop.trader) traders++;
+            else {
+                shopCount++;
+                if (shop.town) towns[shop.town] = true;
+            }
+            var items = Array.isArray(shop.items) ? shop.items : [];
+            for (var j = 0; j < items.length; j++) if (items[j] && items[j].name) names[String(items[j].name).toLowerCase()] = true;
+            recipes += Array.isArray(shop.recipes) ? shop.recipes.length : 0;
+        }
+        var entries = (drops && drops.entries) || {};
+        var monsters = Object.keys(entries);
+        for (var m = 0; m < monsters.length; m++) dropCount += entries[monsters[m]] && Array.isArray(entries[monsters[m]].drops) ? entries[monsters[m]].drops.length : 0;
+        var itemCount = Object.keys(names).length;
+        if (!itemCount && !recipes && !dropCount) return 'Stored: nothing yet. Run Tour All Towns to fill the database.';
+        var plural = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
+        return 'Stored: ' + plural(itemCount, 'item') + ' in ' + plural(shopCount, 'shop') + ' (' + plural(Object.keys(towns).length, 'town') + '), ' +
+            plural(recipes, 'recipe') + ', ' + plural(traders, 'trader') + ', ' + plural(dropCount, 'monster drop');
     }
 
     // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
@@ -3848,22 +3877,32 @@
         var results = document.createElement('div');
         results.className = 'giga-qh-results';
         wrap.appendChild(results);
-        input.addEventListener('input', function () {
+        var ITEM_FINDER_PREVIEW = 20;
+        var render = function () {
             results.replaceChildren();
             var query = String(input.value || '').trim();
-            if (query.length < 2) return;
-            var rows = findItemSources(readStored(QUEST_SHOPS_KEY), readStored(QUEST_DROPS_KEY), query);
-            var now = Date.now();
             var catalog = readStored(QUEST_SHOPS_KEY);
-            var known = catalog && catalog.shops && Object.keys(catalog.shops).length;
-            var lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); })
-                : [known ? 'No known source for that item.' : 'Nothing known yet. Run Tour All Towns first.'];
+            var drops = readStored(QUEST_DROPS_KEY);
+            var now = Date.now();
+            var lines;
+            if (query.length < 2) {
+                // Before (or instead of) a search: what the database holds and a sample of it.
+                lines = [catalogSummary(catalog, drops)];
+                var sample = findItemSources(catalog, drops, '').slice(0, ITEM_FINDER_PREVIEW);
+                for (var s = 0; s < sample.length; s++) lines.push(itemSourceLine(sample[s], now));
+            } else {
+                var rows = findItemSources(catalog, drops, query);
+                lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); })
+                    : [catalog && catalog.shops && Object.keys(catalog.shops).length ? 'No known source for that item.' : 'Nothing known yet. Run Tour All Towns first.'];
+            }
             for (var i = 0; i < lines.length; i++) {
                 var line = document.createElement('div');
                 line.textContent = lines[i];
                 results.appendChild(line);
             }
-        });
+        };
+        input.addEventListener('input', render);
+        render();
     }
 
     var REFILL_TIER_OPTIONS = [
