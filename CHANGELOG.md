@@ -1,3 +1,9 @@
+## [1.6.0-dev.32](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.31...v1.6.0-dev.32) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** XP Region walks when teleports are undone ([3dc1193](https://github.com/HagiaHaya/morphe-patches/commit/3dc119344bc12e1000ed96dc9ba05b33cfc4d19b))
+
 ## [1.6.0-dev.31](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.30...v1.6.0-dev.31) (2026-12-23)
 
 ### ✨ New Features
