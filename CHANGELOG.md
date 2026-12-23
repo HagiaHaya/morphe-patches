@@ -1,3 +1,9 @@
+## [1.6.0-dev.33](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.32...v1.6.0-dev.33) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** Best for my tier steps down a tier the hero keeps fleeing in ([eb9934c](https://github.com/HagiaHaya/morphe-patches/commit/eb9934c0f8a35703a333d707fd478ca8c55a4384))
+
 ## [1.6.0-dev.32](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.31...v1.6.0-dev.32) (2026-12-23)
 
 ### 🐛 Bug Fixes
