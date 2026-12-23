@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T10:19:13",
-  "description": "## [1.6.0-dev.25](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.24...v1.6.0-dev.25) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Fisher only fights fishing battles ([54ca573](https://github.com/HagiaHaya/morphe-patches/commit/54ca57310060b082ae54621bf10fdaa5ab21fbeb))\n* **Aethric:** Town tour review fixes ([5276703](https://github.com/HagiaHaya/morphe-patches/commit/527670316c9e4034e2c2da417835c06137943293))\n\n### ✨ New Features\n\n* **Aethric:** Quests tab gets Tour All Towns and an Item Finder ([c87deb1](https://github.com/HagiaHaya/morphe-patches/commit/c87deb197c77c53aab410b81cc0c41d5a955c882))\n* **Aethric:** Shop catalog keeps Herbalist recipes and an Item Finder lookup ([70d412c](https://github.com/HagiaHaya/morphe-patches/commit/70d412c7e43773787138ec43559fe48993043c6b))\n* **Aethric:** Tour All Towns notes traveling traders near the hero ([a9aa616](https://github.com/HagiaHaya/morphe-patches/commit/a9aa6161887fee81c083871dfad787ae0f00edd6))\n* **Aethric:** Tour All Towns reads every town's item shops into the shop catalog ([d7df2c7](https://github.com/HagiaHaya/morphe-patches/commit/d7df2c77a30811a5dc4fbaf118f002f6f59e1bac))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.25/patches-1.6.0-dev.25.mpp",
+  "created_at": "2026-12-23T12:43:38",
+  "description": "## [1.6.0-dev.26](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.25...v1.6.0-dev.26) (2026-12-23)\n\n### ✨ New Features\n\n* **Aethric:** Item Finder shows what is stored before a search ([c098372](https://github.com/HagiaHaya/morphe-patches/commit/c09837256c7dc108fbe50a634facbd25f9897a2c))\n* **Aethric:** Target Mobs filter and region hunts for Auto Battle ([0ed7377](https://github.com/HagiaHaya/morphe-patches/commit/0ed73779a654a3b4652eda273a7f3afccc4bfbf0))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.26/patches-1.6.0-dev.26.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.25"
+  "version": "1.6.0-dev.26"
 }
