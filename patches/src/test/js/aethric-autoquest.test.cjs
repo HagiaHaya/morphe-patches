@@ -6,10 +6,12 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
 const read = file => readFileSync(join(__dirname, '../../main/resources/aethric', file), 'utf8');
+const { readdirSync } = require('node:fs');
+const chunk = p => read('bundles/' + readdirSync(join(__dirname, '../../main/resources/aethric/bundles')).find(f => f.startsWith(p + '-') && f.endsWith('.js')));
 const quick = read('giga-quickhacks.js');
-const itemSource = read('bundles/itemids-BSym0T5E.js');
-const avalonSource = read('bundles/avalon-C4zSlzPr.js');
-const commonSource = read('bundles/common-BNp8PKS7.js');
+const itemSource = chunk('itemids');
+const avalonSource = chunk('avalon');
+const commonSource = chunk('common');
 const itemGlobals = itemSource.split('//GIGA: END OF GLOBALS')[0];
 const globals = read('../../kotlin/app/hagiahaya/patches/aethric/GigaAethricPatch.kt')
     .split('GIGA_GLOBALS_JS = """')[1].split('"""')[0];
@@ -97,7 +99,7 @@ test('Auto Quests switches moved from the Automation tab to the Quests tab', () 
 });
 
 test('itemids quest bridge exposes stores, endpoints and response-body helpers', async () => {
-    const block = itemSource.match(/window\.gigaQuestBridge = \{[\s\S]*?\n    \};/);
+    const block = itemSource.match(/window\.gigaQuestBridge = \{[\s\S]*?\n\};/);
     assert.ok(block, 'gigaQuestBridge block');
     const Re = { questgivers: {}, hints: [], metaHints: [] };
     const plain = value => JSON.parse(JSON.stringify(value));

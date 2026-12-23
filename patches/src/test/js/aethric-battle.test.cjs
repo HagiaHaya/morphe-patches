@@ -5,9 +5,11 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
 const read = file => readFileSync(join(__dirname, '../../main/resources/aethric', file), 'utf8');
+const { readdirSync } = require('node:fs');
+const chunk = p => read('bundles/' + readdirSync(join(__dirname, '../../main/resources/aethric/bundles')).find(f => f.startsWith(p + '-') && f.endsWith('.js')));
 const quick = read('giga-quickhacks.js');
-const map = read('bundles/avalon-C4zSlzPr.js');
-const itemGlobals = read('bundles/itemids-BSym0T5E.js').split('//GIGA: END OF GLOBALS')[0];
+const map = chunk('avalon');
+const itemGlobals = chunk('itemids').split('//GIGA: END OF GLOBALS')[0];
 const globals = read('../../kotlin/app/hagiahaya/patches/aethric/GigaAethricPatch.kt').split('GIGA_GLOBALS_JS = """')[1].split('"""')[0];
 
 function element() {
@@ -119,7 +121,7 @@ test('failed engagement retains its retry backoff and eventually skips the refus
 });
 
 // Use the shipped combat getters and item handler, intercepting the outgoing turn.
-const common = read('bundles/common-BNp8PKS7.js');
+const common = chunk('common');
 const methods = ['get actor', 'get participants', 'get target', 'get ourTurn', 'get hasUseables',
     'get availableItems', 'startTurn', 'queueItem'].map(name => {
     const start = common.indexOf('\n    ' + name + '(', common.indexOf('get utgardRuneCounts()'));

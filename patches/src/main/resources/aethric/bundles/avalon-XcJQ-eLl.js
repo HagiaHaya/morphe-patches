@@ -36,7 +36,7 @@ import {
     a4 as kt,
     a1 as Be,
     am as Si
-} from "./vendor-B_J1Wjn2.js";
+} from "./vendor-Em-S4C9I.js";
 import {
     A as B,
     q as pe,
@@ -159,7 +159,7 @@ import {
     ea as ei,
     eb as ti,
     a as z
-} from "./itemids-BSym0T5E.js";
+} from "./itemids-Dv7CypPg.js";
 import {
     p as J,
     c as ne,
@@ -189,13 +189,13 @@ import {
     a0 as ni,
     a1 as _s,
     A as kn
-} from "./touch-manager-CPhBd-t0.js";
+} from "./touch-manager-B3kKWPpQ.js";
 var Ac = Ti((Kc, Ie) => {
     (function() {
         try {
             var e = typeof window < "u" ? window : typeof global < "u" ? global : typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : {};
             e.SENTRY_RELEASE = {
-                id: "9175458746ff2ddbc79685d24b0157977c1fac09"
+                id: "e7a89f8562fd90de33e32889d1bee56355e48c87"
             }
         } catch {}
     })();
@@ -3449,11 +3449,28 @@ var Ac = Ti((Kc, Ie) => {
                 shops: () => {
                     if (!gigaTownSelf.townState) return [];
                     const out = [];
-                    for (const b of gigaTownSelf.townState.buildings || []) out.push({ uuid: b.uuid, name: b.name, shop_type: b.shop_type, type: b.type, level: b.level });
-                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({ uuid: s.uuid, name: s.name, shop_type: s.shop_type, type: s.type, level: s.level });
+                    for (const b of gigaTownSelf.townState.buildings || []) out.push({
+                        uuid: b.uuid,
+                        name: b.name,
+                        shop_type: b.shop_type,
+                        type: b.type,
+                        level: b.level
+                    });
+                    for (const s of Object.values(gigaTownSelf.town.shops || {})) out.push({
+                        uuid: s.uuid,
+                        name: s.name,
+                        shop_type: s.shop_type,
+                        type: s.type,
+                        level: s.level
+                    });
                     return out;
                 },
-                openShop: b => { if (b && b.uuid) Kt({ uuid: b.uuid, name: b.name }); },
+                openShop: b => {
+                    if (b && b.uuid) Kt({
+                        uuid: b.uuid,
+                        name: b.name
+                    });
+                },
                 leave: () => gigaTownSelf.leave()
             };
             As(this.town, []), Tt("Town", {}), this.isHome && (F.hometown = !0), this.signals.on(dt, this.load), this.signals.on(Yt, this.leave), this.signals.on(us, this.onCameraDrawn), this.signals.on(ds, this.onCameraDrawn);
@@ -5376,7 +5393,10 @@ var Ac = Ti((Kc, Ie) => {
             if (!this.animating && this.element) {
                 if (se(t, this.location) > this.getInteractionRange()) {
                     //GIGA: Interaction Range hack: walk up to it, then long-press it
-                    if (window.removeInteraction && window.gigaSceneApi) { window.gigaSceneApi.interactFar(this, () => this.onLongPress()); return }
+                    if (window.removeInteraction && window.gigaSceneApi) {
+                        window.gigaSceneApi.interactFar(this, () => this.onLongPress());
+                        return
+                    }
                     this.element && (this.element.style.opacity = "0.5", window.setTimeout(() => {
                         this.element && (this.element.style.opacity = "1.0")
                     }, 200)), this.config.bridge.onInteractionError();
@@ -5394,7 +5414,10 @@ var Ac = Ti((Kc, Ie) => {
                 }
                 if (se(t, this.location) > this.getInteractionRange()) {
                     //GIGA: Interaction Range hack: walk up to it, then tap it
-                    if (window.removeInteraction && window.gigaSceneApi) { window.gigaSceneApi.interactFar(this, () => this.onClick()); return }
+                    if (window.removeInteraction && window.gigaSceneApi) {
+                        window.gigaSceneApi.interactFar(this, () => this.onClick());
+                        return
+                    }
                     this.element.style.opacity = "0.5", window.setTimeout(() => {
                         this.element && (this.element.style.opacity = "1.0")
                     }, 200), this.config.bridge.onInteractionError();
@@ -5492,10 +5515,16 @@ var Ac = Ti((Kc, Ie) => {
             for (const label of Array.isArray(quests) ? quests : [quests]) {
                 if (typeof label !== "string") continue;
                 for (const [, done, total] of label.matchAll(/\(\s*(\d+)\s*\/\s*(\d+)\s*\)/g)) {
-                    if (Number(total) > 0) counts.push({ done: Number(done), required: Number(total) })
+                    if (Number(total) > 0) counts.push({
+                        done: Number(done),
+                        required: Number(total)
+                    })
                 }
             }
-            if (counts.length) return counts.some(({ done, required }) => {
+            if (counts.length) return counts.some(({
+                done,
+                required
+            }) => {
                 if (done >= required) return false;
                 // A last-kill event precedes the next map snapshot. Its goal alone
                 // cannot identify the quest if two objectives have the same goal.
@@ -5582,7 +5611,9 @@ var Ac = Ti((Kc, Ie) => {
             }, 3e3), this.onPartyBattle = this.onPartyBattle.bind(this), this.onRefreshMonsterQuestStatus = this.onRefreshMonsterQuestStatus.bind(this), ce.on(fs, this.onPartyBattle), ce.on(gs, this.onRefreshMonsterQuestStatus)
         }
         onRefreshMonsterQuestStatus(t) {
-            const { amount } = t;
+            const {
+                amount
+            } = t;
             for (const node of Object.values(this.nodes)) {
                 if (!node.entity.is_quest || node.entity.type_id != amount.thing) continue;
                 if (xi(amount)) {
@@ -5977,80 +6008,164 @@ var Ac = Ti((Kc, Ie) => {
             // Nearest such tile, ring by ring around the target; null when none is within reach.
             const gigaNearestWalkable = (loc, reach = 12) => {
                 if (!loc || typeof loc.x !== "number" || typeof loc.y !== "number") return null;
-                const cx = Math.round(loc.x), cy = Math.round(loc.y);
-                if (gigaWalkable({ x: cx, y: cy })) return { x: cx, y: cy };
+                const cx = Math.round(loc.x),
+                    cy = Math.round(loc.y);
+                if (gigaWalkable({
+                        x: cx,
+                        y: cy
+                    })) return {
+                    x: cx,
+                    y: cy
+                };
                 for (let r = 1; r <= reach; r++) {
-                    let best = null, bestD = Infinity;
-                    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-                        const tile = { x: cx + dx, y: cy + dy }, d = dx * dx + dy * dy;
-                        if (d < bestD && gigaWalkable(tile)) { best = tile; bestD = d }
-                    }
+                    let best = null,
+                        bestD = Infinity;
+                    for (let dx = -r; dx <= r; dx++)
+                        for (let dy = -r; dy <= r; dy++) {
+                            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                            const tile = {
+                                    x: cx + dx,
+                                    y: cy + dy
+                                },
+                                d = dx * dx + dy * dy;
+                            if (d < bestD && gigaWalkable(tile)) {
+                                best = tile;
+                                bestD = d
+                            }
+                        }
                     if (best) return best;
                 }
                 return null
             };
             window.gigaSceneApi = {
-                origin: () => j.location ? { x: j.location.x, y: j.location.y } : null,
+                origin: () => j.location ? {
+                    x: j.location.x,
+                    y: j.location.y
+                } : null,
                 // Where the server has the mob (markers wander on screen; the server checks this spot)
-                mob: id => { const gn = gigaNode(id), gl = gn && gn.entity.location; return gl ? { x: gl[1], y: gl[0] } : gn && gn.location ? { x: gn.location.x, y: gn.location.y } : null },
+                mob: id => {
+                    const gn = gigaNode(id),
+                        gl = gn && gn.entity.location;
+                    return gl ? {
+                        x: gl[1],
+                        y: gl[0]
+                    } : gn && gn.location ? {
+                        x: gn.location.x,
+                        y: gn.location.y
+                    } : null
+                },
                 walkable: gigaWalkable,
                 nearestWalkable: gigaNearestWalkable,
                 // Never into water: both go to the nearest walkable tile, or nowhere (false).
-                walkTo: loc => { const to = gigaNearestWalkable(loc); return to ? gigaSelf.pathfind({ destination: to }) : false },
-                teleportTo: loc => { const to = gigaNearestWalkable(loc); if (!to) return false; gigaSelf.forceLocation(to); return true },
+                walkTo: loc => {
+                    const to = gigaNearestWalkable(loc);
+                    return to ? gigaSelf.pathfind({
+                        destination: to
+                    }) : false
+                },
+                teleportTo: loc => {
+                    const to = gigaNearestWalkable(loc);
+                    if (!to) return false;
+                    gigaSelf.forceLocation(to);
+                    return true
+                },
                 // The battle request carries no position: the server checks the one the last
                 // populate sent, so send the current one first.
                 engage: (id, ok, fail) => {
                     const gn = gigaNode(id);
-                    if (!gn || !gn.entity.battlespec) { fail && fail(); return }
+                    if (!gn || !gn.entity.battlespec) {
+                        fail && fail();
+                        return
+                    }
                     // Same request as the Battle button (an ambush makes the server send a whole pack)
                     gigaSelf.populate(() => {
                         // The refresh may be the first snapshot reflecting the last kill.
                         if (window.autoBattleQuestOnly && !gigaNode(id)?.needsQuestKill()) return;
-                        Ks({ type: gn.entity.battlespec, uuid: gn.entity.uuid }, () => { setTimeout(() => { x.monster = null }, 500), St.battleLoading = !1, ok && ok() }, () => { St.battleLoading = !1, fail && fail() })
+                        Ks({
+                            type: gn.entity.battlespec,
+                            uuid: gn.entity.uuid
+                        }, () => {
+                            setTimeout(() => {
+                                x.monster = null
+                            }, 500), St.battleLoading = !1, ok && ok()
+                        }, () => {
+                            St.battleLoading = !1, fail && fail()
+                        })
                     })
                 },
                 questNeeds: id => !!gigaNode(id)?.needsQuestKill(),
                 chests: () => {
                     const gc = gigaSelf.populations && gigaSelf.populations.chests;
-                    return gc ? Object.entries(gc.nodes).filter(([, gn]) => !gn.removed && !gn.animating && gn.location).map(([gid, gn]) => ({ id: gid, x: gn.location.x, y: gn.location.y })) : []
+                    return gc ? Object.entries(gc.nodes).filter(([, gn]) => !gn.removed && !gn.animating && gn.location).map(([gid, gn]) => ({
+                        id: gid,
+                        x: gn.location.x,
+                        y: gn.location.y
+                    })) : []
                 },
                 // Interaction Range hack: walk (or teleport) next to a far map marker, tell the server
                 // where the hero is, then run the tap. The server only accepts it next to the target.
                 interactFar: (gn, act) => {
                     if (!gn || !gn.location) return;
-                    const dest = { x: gn.location.x, y: gn.location.y };
-                    const done = () => gigaSelf.populate(() => { gn.removed || act() });
+                    const dest = {
+                        x: gn.location.x,
+                        y: gn.location.y
+                    };
+                    const done = () => gigaSelf.populate(() => {
+                        gn.removed || act()
+                    });
                     window.clearInterval(window.gigaInteractTimer);
-                    if (window.alwaysTeleport) { gigaSelf.forceLocation(dest); window.setTimeout(done, 300); return }
+                    if (window.alwaysTeleport) {
+                        gigaSelf.forceLocation(dest);
+                        window.setTimeout(done, 300);
+                        return
+                    }
                     gigaSelf.setDestination(dest);
                     const started = Date.now();
                     window.gigaInteractTimer = window.setInterval(() => {
-                        if (gn.removed || Date.now() - started > 30000) { window.clearInterval(window.gigaInteractTimer); return }
-                        if (j.location && gn.location && se(j.location, gn.location) <= 1.5) { window.clearInterval(window.gigaInteractTimer); done() }
+                        if (gn.removed || Date.now() - started > 30000) {
+                            window.clearInterval(window.gigaInteractTimer);
+                            return
+                        }
+                        if (j.location && gn.location && se(j.location, gn.location) <= 1.5) {
+                            window.clearInterval(window.gigaInteractTimer);
+                            done()
+                        }
                     }, 300)
                 },
                 hero: () => gigaSelf.user,
-                hasChest: id => { const gc = gigaSelf.populations && gigaSelf.populations.chests; return !!(gc && gc.nodes[id] && !gc.nodes[id].removed) },
+                hasChest: id => {
+                    const gc = gigaSelf.populations && gigaSelf.populations.chests;
+                    return !!(gc && gc.nodes[id] && !gc.nodes[id].removed)
+                },
                 // Same as tapping the chest; the server checks the last position sent, so send it first
                 openChest: id => {
                     const gc = gigaSelf.populations && gigaSelf.populations.chests;
                     const gn = gc && gc.nodes[id];
-                    gn && !gn.removed && gigaSelf.populate(() => { const gn2 = gc.nodes[id]; gn2 && !gn2.removed && gn2.element && gn2.onClick() })
+                    gn && !gn.removed && gigaSelf.populate(() => {
+                        const gn2 = gc.nodes[id];
+                        gn2 && !gn2.removed && gn2.element && gn2.onClick()
+                    })
                 },
                 //GIGA: Potion Refill: travel to a town's world-map tile and enter it
                 goToTown: (uuid, ok, fail) => {
                     const town = T[uuid];
-                    if (!town || town.type !== "town" || !town.worldmap_tile) { fail && fail(); return }
+                    if (!town || town.type !== "town" || !town.worldmap_tile) {
+                        fail && fail();
+                        return
+                    }
                     if (!gigaSelf.nearestTown || gigaSelf.nearestTown.uuid !== uuid) {
-                        gigaSelf.forceLocation({ x: town.worldmap_tile.x, y: town.worldmap_tile.y });
+                        gigaSelf.forceLocation({
+                            x: town.worldmap_tile.x,
+                            y: town.worldmap_tile.y
+                        });
                     }
                     gigaSelf.populate(() => {
                         if (gigaSelf.nearestTown && gigaSelf.nearestTown.uuid === uuid) {
                             gigaSelf.enterTown();
                             ok && ok();
-                        } else { fail && fail(); }
+                        } else {
+                            fail && fail();
+                        }
                     });
                 },
                 //GIGA: Auto Quests: live quest mobs, town entry and region centres
@@ -6062,9 +6177,20 @@ var Ac = Ti((Kc, Ie) => {
                         for (const [id, gn] of Object.entries(gp.nodes)) {
                             if (gn.removed || !gn.entity || !gn.entity.battlespec) continue;
                             const gl = gn.entity.location;
-                            const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                            const loc = gl ? {
+                                x: gl[1],
+                                y: gl[0]
+                            } : gn.location;
                             if (!loc) continue;
-                            out.push({ id, x: loc.x, y: loc.y, type_id: gn.entity.type_id, is_quest: !!gn.entity.is_quest, needsQuest: !!gn.needsQuestKill(), name: gn.entity.name });
+                            out.push({
+                                id,
+                                x: loc.x,
+                                y: loc.y,
+                                type_id: gn.entity.type_id,
+                                is_quest: !!gn.entity.is_quest,
+                                needsQuest: !!gn.needsQuestKill(),
+                                name: gn.entity.name
+                            });
                         }
                     }
                     return out;
@@ -6075,17 +6201,29 @@ var Ac = Ti((Kc, Ie) => {
                     // On foot: only when the hero already stands at the gate (findPlace's range).
                     if (walkOnly) {
                         if (!j.location || se(j.location, place.worldmap_tile) > vh) return false;
-                    } else gigaSelf.forceLocation({ x: place.worldmap_tile.x, y: place.worldmap_tile.y });
+                    } else gigaSelf.forceLocation({
+                        x: place.worldmap_tile.x,
+                        y: place.worldmap_tile.y
+                    });
                     gigaSelf.nearestTown = place;
                     gigaSelf.enterTown();
                     return true;
                 },
                 townTile: uuid => {
                     const place = T[uuid];
-                    return place && place.type === "town" && place.worldmap_tile ? { x: place.worldmap_tile.x, y: place.worldmap_tile.y } : null
+                    return place && place.type === "town" && place.worldmap_tile ? {
+                        x: place.worldmap_tile.x,
+                        y: place.worldmap_tile.y
+                    } : null
                 },
                 towns: () => Object.entries(T).filter(([, p]) => p && p.type === "town" && p.worldmap_tile)
-                    .map(([key, p]) => ({ uuid: key, name: p.name, tier: typeof p.tier === "number" ? p.tier : 0, x: p.worldmap_tile.x, y: p.worldmap_tile.y })),
+                    .map(([key, p]) => ({
+                        uuid: key,
+                        name: p.name,
+                        tier: typeof p.tier === "number" ? p.tier : 0,
+                        x: p.worldmap_tile.x,
+                        y: p.worldmap_tile.y
+                    })),
                 // World-map NPCs and whether they offer ("!") or hold ("?") quests, plus travelers:
                 // other players' Adventurer's Guild quests (their card always offers one; skip your own).
                 npcs: () => {
@@ -6094,19 +6232,41 @@ var Ac = Ti((Kc, Ie) => {
                     for (const [id, gn] of Object.entries(gp ? gp.nodes : {})) {
                         if (gn.removed || !gn.entity) continue;
                         const gl = gn.entity.location;
-                        const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                        const loc = gl ? {
+                            x: gl[1],
+                            y: gl[0]
+                        } : gn.location;
                         if (!loc) continue;
-                        out.push({ id, uuid: gn.entity.uuid || id, name: gn.entity.name, x: loc.x, y: loc.y,
-                            hasNew: !!gn.entity.has_new_quests, hasActive: !!gn.entity.has_active_quests, kind: "npc" });
+                        out.push({
+                            id,
+                            uuid: gn.entity.uuid || id,
+                            name: gn.entity.name,
+                            x: loc.x,
+                            y: loc.y,
+                            hasNew: !!gn.entity.has_new_quests,
+                            hasActive: !!gn.entity.has_active_quests,
+                            kind: "npc"
+                        });
                     }
                     const ga = gigaSelf.populations && gigaSelf.populations.adventurers;
                     for (const [id, gn] of Object.entries(ga ? ga.nodes : {})) {
                         if (gn.removed || !gn.entity || gn.entity.is_author) continue;
                         const gl = gn.entity.location;
-                        const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                        const loc = gl ? {
+                            x: gl[1],
+                            y: gl[0]
+                        } : gn.location;
                         if (!loc) continue;
-                        out.push({ id, uuid: gn.entity.uuid || id, name: gn.entity.name, x: loc.x, y: loc.y,
-                            hasNew: true, hasActive: false, kind: "adventurer" });
+                        out.push({
+                            id,
+                            uuid: gn.entity.uuid || id,
+                            name: gn.entity.name,
+                            x: loc.x,
+                            y: loc.y,
+                            hasNew: true,
+                            hasActive: false,
+                            kind: "adventurer"
+                        });
                     }
                     return out;
                 },
@@ -6115,14 +6275,22 @@ var Ac = Ti((Kc, Ie) => {
                     const place = T[uuid];
                     const bound = place && place.bounds && place.bounds[0];
                     if (!bound) return null;
-                    return { x: Math.floor(bound.left + (bound.right - bound.left) / 2), y: Math.floor(bound.top + (bound.bottom - bound.top) / 2) };
+                    return {
+                        x: Math.floor(bound.left + (bound.right - bound.left) / 2),
+                        y: Math.floor(bound.top + (bound.bottom - bound.top) / 2)
+                    };
                 },
                 // Walking through a quest region: every rectangle of it, a fresh populate (the server
                 // reports only the mobs around the position sent) and whether the hero is still walking.
                 regionBounds: uuid => {
                     const place = T[uuid];
                     if (!place || place.type !== "region" || !Array.isArray(place.bounds)) return [];
-                    return place.bounds.map(b => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom }));
+                    return place.bounds.map(b => ({
+                        left: b.left,
+                        right: b.right,
+                        top: b.top,
+                        bottom: b.bottom
+                    }));
                 },
                 scan: () => gigaSelf.populate(),
                 moving: () => !!(gigaSelf.player && gigaSelf.player.path && gigaSelf.player.path.length > 0),
@@ -6130,7 +6298,13 @@ var Ac = Ti((Kc, Ie) => {
                 // Keeps the codex order, skips non-regions and regions above the hero's tier.
                 regionsNamed: names => {
                     const norm = v => String(v == null ? "" : v).trim().toLowerCase();
-                    const tr = v => { try { return window.app && window.app.$t ? window.app.$t(v) : v } catch (e) { return v } };
+                    const tr = v => {
+                        try {
+                            return window.app && window.app.$t ? window.app.$t(v) : v
+                        } catch (e) {
+                            return v
+                        }
+                    };
                     const heroTier = gigaSelf.user && typeof gigaSelf.user.tier === "number" ? gigaSelf.user.tier : null;
                     const out = [];
                     for (const name of names || []) {
@@ -6707,10 +6881,13 @@ var Ac = Ti((Kc, Ie) => {
                 this.populations.areaGiverChests.update(t.data.areagiver_chests), this.populations.adventurers.update(t.data.adventurers), this.populations.memories.update(t.data.memories), t.data.updates.exp && (this.user.experience += t.data.updates.exp), t.data.updates.hp && (this.user.current_hp += t.data.updates.hp), t.data.updates.mana && (this.user.current_mana += t.data.updates.mana), t.data.updates.steps && (this.stepBuffer = Be.clamp(this.stepBuffer - t.data.updates.steps, 0)), this.riftbreaks = t.data.riftbreaks, this.riftbreaks.length > 0 && this.populations.interactables.update(this.riftbreaks[0].interactables), on.value = t.data.compass;
                 //GIGA: Add chests/npcs/raids/memories to left side
                 //GIGA: Clear the old entries once; clearing per kind left only the last kind (chests vanished)
-                ;[...(document.getElementsByClassName('playerbar-top-left')[0] || { children: [] }).children].forEach(ele => {
+                ;
+                [...(document.getElementsByClassName('playerbar-top-left')[0] || {
+                    children: []
+                }).children].forEach(ele => {
                     if (ele.getAttribute('giga')) ele.remove();
-                });
-                ;['chests', 'npcs', 'raids', 'memories'].forEach(kind => {
+                });;
+                ['chests', 'npcs', 'raids', 'memories'].forEach(kind => {
                     const dataset = t.data[kind];
                     if (dataset == null) return;
                     for (const key in dataset) {
@@ -6726,9 +6903,15 @@ var Ac = Ti((Kc, Ie) => {
                         const text = document.createElement('div');
                         text.innerHTML = kind == 'memories' ? 'Memory' : (value.name || kind);
                         text.style.fontWeight = 'bold';
-                        text.style.color = {chests:'white', npcs:'aqua', raids:'darkorange', memories:'chartreuse'}[kind];
+                        text.style.color = {
+                            chests: 'white',
+                            npcs: 'aqua',
+                            raids: 'darkorange',
+                            memories: 'chartreuse'
+                        } [kind];
                         text.classList.add('playerbar-activity-name');
-                        div.appendChild(img); div.appendChild(text);
+                        div.appendChild(img);
+                        div.appendChild(text);
                         div.addEventListener('click', () => {
                             const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
                             ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
@@ -6745,7 +6928,10 @@ var Ac = Ti((Kc, Ie) => {
             const rightBar = document.getElementById('giga-right-bar');
             if (rightBar) rightBar.replaceChildren();
             if (window.hideMobs || !this.populations) return;
-            const { monsters, bosses } = this.populations;
+            const {
+                monsters,
+                bosses
+            } = this.populations;
             if (!monsters || !bosses) return;
             const topLeft = document.getElementsByClassName('playerbar-top-left')[0];
             const level = window.currentUser ? window.currentUser.level : null;
@@ -6779,10 +6965,14 @@ var Ac = Ti((Kc, Ie) => {
                             codexText.style.fontWeight = 'bold';
                             codexText.style.color = 'chartreuse';
                             codexText.classList.add('playerbar-activity-name');
-                            codexDiv.appendChild(codexImg); codexDiv.appendChild(codexText);
+                            codexDiv.appendChild(codexImg);
+                            codexDiv.appendChild(codexText);
                             codexDiv.addEventListener('click', () => {
                                 //GIGA: Fight the codex mob (the server still wants the hero next to it)
-                                if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
+                                if (value.battlespec) Ks({
+                                    type: value.battlespec,
+                                    uuid: value.uuid
+                                }, () => {}, () => {});
                             });
                             topLeft.appendChild(codexDiv);
                         }
@@ -6813,7 +7003,13 @@ var Ac = Ti((Kc, Ie) => {
                     div.setAttribute('data-name', value.name || 'Monster');
                     div.setAttribute('data-level', value.level || '');
                     //GIGA: Store distance from the player (tiles) so auto-battle can pick the nearest mob
-                    try { if (value.location && j.location) { var gdx = value.location[1] - j.location.x, gdy = value.location[0] - j.location.y; div.setAttribute('data-dist', Math.round(Math.sqrt(gdx * gdx + gdy * gdy))); } } catch (gigaDistErr) {}
+                    try {
+                        if (value.location && j.location) {
+                            var gdx = value.location[1] - j.location.x,
+                                gdy = value.location[0] - j.location.y;
+                            div.setAttribute('data-dist', Math.round(Math.sqrt(gdx * gdx + gdy * gdy)));
+                        }
+                    } catch (gigaDistErr) {}
                     const img = document.createElement('img');
                     img.src = value.sprite;
                     const text = document.createElement('div');
@@ -6821,10 +7017,14 @@ var Ac = Ti((Kc, Ie) => {
                     text.style.fontWeight = 'bold';
                     text.style.color = 'red';
                     text.classList.add('playerbar-activity-name');
-                    div.appendChild(img); div.appendChild(text);
+                    div.appendChild(img);
+                    div.appendChild(text);
                     div.addEventListener('click', () => {
                         //GIGA: Fight the mob (the server still wants the hero next to it; Auto Battle walks there first)
-                        if (value.battlespec) Ks({ type: value.battlespec, uuid: value.uuid }, () => {}, () => {});
+                        if (value.battlespec) Ks({
+                            type: value.battlespec,
+                            uuid: value.uuid
+                        }, () => {}, () => {});
                     });
                     rightBar.appendChild(div);
                 });
@@ -7006,7 +7206,9 @@ var Ac = Ti((Kc, Ie) => {
                 })
             }
             //GIGA: Drop the defeated mob from the mob bars so Auto Battle does not pick it again
-            document.querySelectorAll('[giga]').forEach(gigaEl => { gigaEl.id === t && gigaEl.remove() });
+            document.querySelectorAll('[giga]').forEach(gigaEl => {
+                gigaEl.id === t && gigaEl.remove()
+            });
             if (this.populations.monsters.remove(t), this.populations.bosses.remove(t), (n = this.populations.bosses.nodes[t]) != null && n.entity.is_quest) {
                 const l = (r = this.populations.bosses.nodes[t]) == null ? void 0 : r.entity;
                 this.signals.send(Ps, {
@@ -9069,4 +9271,4 @@ var Ac = Ti((Kc, Ie) => {
     z.component("scene-effects-canvas", Ic)
 });
 export default Ac();
-//# sourceMappingURL=avalon-C4zSlzPr.js.map
+//# sourceMappingURL=avalon-XcJQ-eLl.js.map

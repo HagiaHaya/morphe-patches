@@ -5,9 +5,11 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 
 const read = file => readFileSync(join(__dirname, '../../main/resources/aethric', file), 'utf8');
+const { readdirSync } = require('node:fs');
+const chunk = p => read('bundles/' + readdirSync(join(__dirname, '../../main/resources/aethric/bundles')).find(f => f.startsWith(p + '-') && f.endsWith('.js')));
 const quick = read('giga-quickhacks.js');
-const itemSource = read('bundles/itemids-BSym0T5E.js');
-const avalonSource = read('bundles/avalon-C4zSlzPr.js');
+const itemSource = chunk('itemids');
+const avalonSource = chunk('avalon');
 const itemGlobals = itemSource.split('//GIGA: END OF GLOBALS')[0];
 const globals = read('../../kotlin/app/hagiahaya/patches/aethric/GigaAethricPatch.kt')
     .split('GIGA_GLOBALS_JS = """')[1].split('"""')[0];

@@ -94,7 +94,7 @@ test('map bridge lists towns and quest NPCs, refreshes with a callback and enter
 });
 
 test('quest bridge exposes the shopkeeper endpoint', () => {
-    assert.match(h.itemSource, /endpoints: \{ tracker: Vi, npc: Ni, storyList: ji, story: pi, map: Qi, towns: qi, codex: ii, shopkeeper: qt, guild: zi \}/);
+    assert.match(h.itemSource, /endpoints:\s*\{\s*tracker:\s*Vi,\s*npc:\s*Ni,\s*storyList:\s*ji,\s*story:\s*pi,\s*map:\s*Qi,\s*towns:\s*qi,\s*codex:\s*ii,\s*shopkeeper:\s*qt,\s*guild:\s*zi\s*\}/);
 });
 
 const rowFinder = tab => label => tab.children.find(row => row.children[0] && row.children[0].children[0] &&

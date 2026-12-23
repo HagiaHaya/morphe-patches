@@ -46,12 +46,11 @@ val gigaAethricPatch = patch(
             logger.warning("giga-quickhacks.js not found in patch resources, skipping Quick Hacks UI")
         }
 
-        // --- Step 2: Inject script tags into bundle.idx ---
-
+        // --- Step 2: Inject the GIGA scripts into the game's bundle.idx ---
+        // The patch targets the 4.0.12 APK, whose bundle.idx already points at the 4.0.12 chunk
+        // names, so the globals and Quick Hacks scripts are injected before the first module.
         val bundleIdx = resourceFile("assets/bundle.idx")
         var html = bundleIdx.readText()
-
-        // Inject globals before the first module script, and quickhacks after it
         val firstModuleScript = """<script type="module" crossorigin="" src="./common-"""
         if (html.contains(firstModuleScript)) {
             html = html.replace(
@@ -61,28 +60,24 @@ val gigaAethricPatch = patch(
 	<script type="module" crossorigin="" src="./common-"""
             )
             bundleIdx.writeText(html)
-            logger.info("Injected script tags into bundle.idx")
+            logger.info("Injected GIGA script tags into bundle.idx")
         } else {
-            logger.warning("Could not find module script insertion point in bundle.idx")
+            error("Could not find module script insertion point in bundle.idx")
         }
 
-        // --- Step 3: Replace the four versioned game bundles with the verified GIGA build ---
-        // The APK ships minified Vite chunks. The repository's verified GIGA chunks contain
-        // all mapped modifications, so replacing the complete chunks avoids fragile formatting-
-        // dependent anchors and keeps the 48-mod port atomic for v4.0.11.
-        listOf(
-            "itemids-BSym0T5E.js",
-            "common-BNp8PKS7.js",
-            "touch-manager-CPhBd-t0.js",
-            "avalon-C4zSlzPr.js",
-        ).forEach { fileName ->
+        // --- Step 3: Replace the four GIGA-modded game chunks with the verified port ---
+        // The APK ships minified Vite chunks; the repository ships the four pretty-printed chunks
+        // carrying all 54 mapped modifications (//GIGA: markers) for the pinned 4.0.12 build. The
+        // chunks the mod does not touch stay as the game shipped them in the APK. Re-verify the
+        // hashes and contents against the APK before supporting a new game version.
+        GIGA_BUNDLE_FILES.forEach { fileName ->
             val source = GigaAethricResources::class.java.getResourceAsStream("/aethric/bundles/$fileName")
                 ?: error("Missing bundled GIGA asset: $fileName")
             source.use {
                 val target = resourceFile("assets/$fileName", copy = false)
                 target.writeBytes(it.readBytes())
             }
-            logger.info("Replaced $fileName with the complete GIGA bundle")
+            logger.info("Replaced $fileName with the verified GIGA chunk")
         }
 
         logger.info("GigaAethric patch applied successfully")
@@ -90,6 +85,19 @@ val gigaAethricPatch = patch(
 }
 
 // --- Inline JS content ---
+
+/**
+ * The four GIGA-modded Vite chunks for the pinned game version, pretty-printed with //GIGA:
+ * markers. Every chunk whose minified contents the mod rewrites is listed here; chunks the mod
+ * does not touch stay as the game shipped them in the APK. Re-derive the names and contents when
+ * moving to a new game version.
+ */
+private val GIGA_BUNDLE_FILES = listOf(
+    "itemids-Dv7CypPg.js",
+    "common-CYDrXlBW.js",
+    "touch-manager-B3kKWPpQ.js",
+    "avalon-XcJQ-eLl.js",
+)
 
 private const val GIGA_GLOBALS_JS = """
 // GigaAethric globals - mod state variables and helper functions

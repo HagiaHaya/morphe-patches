@@ -19,8 +19,10 @@ private object PairipBypassResources
  *
  * The bundled dex files are the app's dex with PairIP removed, its extracted methods restored from
  * the VM assets, and all 1,528 strings and 7 methods recovered from a run of the original
- * Play-signed build, as produced by RePairip for version 4.0.11. Replacing the dex and restoring
- * the manifest Application lets the app start without PairIP.
+ * Play-signed build, as produced by RePairip for version 4.0.11. The app's native shell is a thin
+ * WebView host that did not change for 4.0.12 (the 4.0.12 dex differs only in PairIP's re-encrypted
+ * VM blobs), so this 4.0.11-derived dex is reused unchanged on the 4.0.12 APK. Replacing the dex
+ * and restoring the manifest Application lets the app start without PairIP.
  */
 @Suppress("unused")
 val pairipBypassPatch = patch(
