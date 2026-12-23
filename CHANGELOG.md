@@ -1,3 +1,9 @@
+## [1.6.0-dev.31](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.30...v1.6.0-dev.31) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** Quick Upgrade at the Blacksmith ([ff53885](https://github.com/HagiaHaya/morphe-patches/commit/ff538858eaffb0d5de716d44def2d6fb59c8bf25))
+
 ## [1.6.0-dev.30](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.29...v1.6.0-dev.30) (2026-12-23)
 
 ### 🐛 Bug Fixes
