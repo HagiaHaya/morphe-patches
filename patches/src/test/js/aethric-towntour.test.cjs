@@ -297,7 +297,7 @@ test('quests tab has the tour button and the item finder', async () => {
     assert.equal(lines[3], 'Small Health Potion - Herbalist, Loton: needs 2 Green Leaf');
     input.value = 'zzz';
     input.input();
-    assert.deepEqual(results.children.map(c => c.textContent), ['Nothing known yet. Run Tour All Towns first.']);
+    assert.deepEqual(results.children.map(c => c.textContent), ['No known source for that item.']);
 });
 
 test('item source lines for drops and old entries', () => {
@@ -307,4 +307,153 @@ test('item source lines for drops and old entries', () => {
     assert.equal(line({ kind: 'drop', item: 'Tail', monster: 'Rat', seeds: '' }, 0), 'Tail - dropped by Rat');
     assert.equal(line({ kind: 'sold', item: 'Rope', price: 5, shop: 'Shop', town: 'loton', at: 0 }, 3 * 86400000), 'Rope - 5 gold - Shop, loton (3d ago)');
     assert.equal(line({ kind: 'sold', item: 'Rope', price: 5, shop: 'Shop', townName: 'Loton', at: 0 }, 60000), 'Rope - 5 gold - Shop, Loton (<1h ago)');
+});
+
+// ---- review findings ----------------------------------------------------------------------
+
+test('review: losing the town after a read does not read its shops twice', async () => {
+    const g = tourGame();
+    const { window, toast } = g;
+    window.__qm.startAllTownsTour();
+    await g.tour(2); // in Suddun, the Shop is read
+    assert.deepEqual(g.shopGets(), ['s-shop']);
+    window.gigaRefillActive = true;
+    window.gigaTownApi.leave();
+    await g.tour(5);
+    window.gigaRefillActive = false;
+    await g.tour(30);
+    assert.deepEqual(g.shopGets(), ['s-shop', 's-herb', 'l-market']);
+    assert.equal(toast.textContent, 'Town tour done: 2 towns, 3 shops, 1 recipe');
+});
+
+test('review: a later shop read without a town name keeps the one the tour noted', () => {
+    const { window, storage } = game();
+    window.__qm.rememberShop('loton', { uuid: 'm', name: 'Market' }, 40, [{ id: 1, name: 'Rope', price: 3 }], { townName: 'Loton' });
+    window.__qm.rememberShop('loton', { uuid: 'm', name: 'Market' }, 40, [{ id: 1, name: 'Rope', price: 4 }]);
+    const shop = JSON.parse(storage.gigaQuestShops).shops.m;
+    assert.equal(shop.townName, 'Loton');
+    assert.equal(shop.items[0].price, 4);
+});
+
+test('review: traders older than a day are dropped and at most 50 are kept', () => {
+    const { window, storage, clock } = game();
+    const shops = { old: { town: null, trader: true, at: clock.now - 25 * 3600000, items: [] },
+        town: { town: 'loton', at: clock.now - 90 * 86400000, items: [] } };
+    for (let i = 0; i < 60; i++) shops['t' + i] = { town: null, trader: true, at: clock.now - i * 1000, items: [] };
+    storage.gigaQuestShops = JSON.stringify({ shops });
+    window.__qm.rememberShop(null, { uuid: 'new', name: 'Peddler' }, 0, [], { trader: true, x: 1, y: 1 });
+    const kept = JSON.parse(storage.gigaQuestShops).shops;
+    assert.equal(kept.old, undefined);
+    assert.ok(kept.town, 'town shops are never pruned');
+    assert.ok(kept.new);
+    assert.equal(Object.values(kept).filter(s => s.trader).length, 50);
+    assert.ok(kept.t0 && !kept.t59);
+});
+
+test('review: a refill while the town is still mounting retries the town once', async () => {
+    const g = tourGame();
+    const { window, calls, toast } = g;
+    g.mountOnEnter = false;
+    window.__qm.startAllTownsTour();
+    await g.tour(2); // teleported, waiting for Suddun to mount
+    window.gigaRefillActive = true;
+    await g.tour(15);
+    window.gigaRefillActive = false;
+    g.mountOnEnter = true;
+    await g.tour(30);
+    assert.deepEqual(calls.filter(c => c[0] === 'enterTown').map(c => c[1]), ['suddun', 'suddun', 'loton']);
+    assert.equal(toast.textContent, 'Town tour done: 2 towns, 3 shops, 1 recipe');
+});
+
+test('review: a town that cannot be left ends the tour after a few tries', async () => {
+    const g = tourGame({ shops: { suddun: [], loton: [] } });
+    const { window, calls, api, toast } = g;
+    const enter = api.enterTown;
+    api.enterTown = (uuid, walkOnly) => {
+        const ok = enter(uuid, walkOnly);
+        window.gigaTownApi.leave = () => calls.push(['leave']);
+        return ok;
+    };
+    window.__qm.startAllTownsTour();
+    await g.tour(600);
+    assert.equal(window.gigaTourActive, false);
+    assert.equal(toast.textContent, 'Town tour: could not leave Suddun');
+    assert.ok(calls.filter(c => c[0] === 'leave').length <= 3);
+});
+
+test('review: trader reads per tour are capped', async () => {
+    const g = tourGame({ shops: { suddun: [], loton: [] } });
+    const { window, api } = g;
+    let n = 0;
+    api.traders = () => [{ id: 'trader-' + (n++), name: 'Peddler', x: 1, y: 1 }];
+    window.__qm.startAllTownsTour();
+    await g.tour(600);
+    assert.equal(window.gigaTourActive, false);
+    assert.ok(g.shopGets().length <= 20, g.shopGets().length + ' trader reads');
+});
+
+test('review: an unknown hero tier stops the tour with a message', async () => {
+    const g = tourGame();
+    g.window.currentUser = { gold: 5 };
+    g.window.__qm.startAllTownsTour();
+    await g.tour(3);
+    assert.equal(g.window.gigaTourActive, false);
+    assert.equal(g.toast.textContent, 'Town tour: hero tier unknown');
+    assert.equal(g.calls.filter(c => c[0] === 'enterTown').length, 0);
+});
+
+test('review: Auto Fisher still plays an open fishing fight while the tour runs', async () => {
+    const g = tourGame();
+    const { window, document, toast } = g;
+    const clicks = [];
+    document.querySelector = sel => {
+        if (sel === '.orna-arena-command-menu-attack') return { getClientRects: () => [1], click: () => clicks.push('attack') };
+        if (sel === '.orna-arena-command-menu') return { classList: { contains: () => false } };
+        return null;
+    };
+    window.__qm.startAllTownsTour();
+    window.autoFisher = true;
+    window.inBattle = true;
+    window.gigaFishingBattle = 'fish';
+    window.gigaBattle = { replay: false, finished: false, loading: false, draining: false, callbackLoading: false,
+        reconnectLoading: false, ourTurn: true, battle: { uuid: 'fish', stateId: 's1', itemsEnabled: false } };
+    window.fishTick();
+    assert.deepEqual(clicks, ['attack']);
+});
+
+test('review: item finder keeps room for recipes and drops', () => {
+    const { window } = game();
+    const catalog = { shops: { h: { town: 'loton', type: 17, items: [], recipes: [{ makes: { name: 'Rope' }, requires: [] }] } } };
+    for (let i = 0; i < 40; i++) catalog.shops['s' + i] = { town: 'loton', type: 0, items: [{ name: 'Rope', price: i + 1 }] };
+    const drops = { entries: { rat: { name: 'Rat', drops: [{ name: 'Rope' }] } } };
+    const kinds = window.__qm.findItemSources(catalog, drops, 'rope').map(r => r.kind);
+    assert.equal(kinds.length, 30);
+    assert.ok(kinds.includes('recipe') && kinds.includes('drop'));
+});
+
+test('review: Auto Quests does not tour the towns the tour just visited', async () => {
+    const g = tourGame();
+    const { window, calls } = g;
+    window.__qm.startAllTownsTour();
+    await g.tour(30);
+    assert.equal(window.gigaTourActive, false);
+    const entered = calls.filter(c => c[0] === 'enterTown').length;
+    window.autoQuest = true;
+    window.syncQuests();
+    await g.run(10);
+    assert.equal(calls.filter(c => c[0] === 'enterTown').length, entered);
+});
+
+test('review: each town gets a progress toast and an empty search says so plainly', async () => {
+    const g = tourGame();
+    const { window, toast, storage } = g;
+    window.__qm.startAllTownsTour();
+    assert.equal(toast.textContent, 'Tour 1/2: Suddun');
+    storage.gigaQuestShops = JSON.stringify(finderCatalog());
+    const tab = window.__qm.buildQuestsTab();
+    const finderRow = rowByLabel(tab, 'Item Finder');
+    const results = tab.children[tab.children.indexOf(finderRow) + 1];
+    finderRow.children[1].value = 'zzz';
+    finderRow.children[1].input();
+    assert.deepEqual(results.children.map(c => c.textContent), ['No known source for that item.']);
 });

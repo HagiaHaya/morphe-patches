@@ -898,12 +898,13 @@
     }
 
     function performAutoFish() {
-        if (!window.autoFisher || window.gigaRefillActive || window.gigaTourActive || window.autoQuest) return;
+        if (!window.autoFisher || window.gigaRefillActive || window.autoQuest) return;
         // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
         if (window.inBattle) {
             if (!window.activateAutoBattle) doBattleTurn();
             return;
         }
+        if (window.gigaTourActive) return; // a town tour owns the map: cast no new line
         if (isFishingScene()) return;
         if (!window.gigaSceneApi) return; // wait until the world map is back
         var now = Date.now();
@@ -2325,13 +2326,35 @@
         var entry = { town: town, name: shop.name, type: kind, at: Date.now(), items: items };
         if (recipes.length) entry.recipes = recipes;
         if (extra) for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k) && extra[k] != null) entry[k] = extra[k];
+        // Auto Quests' own re-reads know no town name: keep the one a tour noted.
+        var before = catalog.shops[shop.uuid];
+        if (entry.townName == null && before && before.townName && before.town === town) entry.townName = before.townName;
         catalog.shops[shop.uuid] = entry;
+        pruneTraders(catalog.shops, entry.at);
         writeStored(QUEST_SHOPS_KEY, catalog);
+    }
+
+    // Traveling traders move on: forget them after a day and keep only the newest few.
+    var TRADER_TTL_MS = 24 * 3600000;
+    var TRADER_MAX = 50;
+
+    function pruneTraders(shops, now) {
+        var traders = [];
+        var keys = Object.keys(shops);
+        for (var i = 0; i < keys.length; i++) {
+            var s = shops[keys[i]];
+            if (!s || !s.trader) continue;
+            if (now - (s.at || 0) > TRADER_TTL_MS) delete shops[keys[i]];
+            else traders.push(keys[i]);
+        }
+        traders.sort(function (a, b) { return (shops[b].at || 0) - (shops[a].at || 0); });
+        for (var j = TRADER_MAX; j < traders.length; j++) delete shops[traders[j]];
     }
 
     // Item Finder: every known place an item comes from, matched by name (case-insensitive
     // substring). Shops and traders cheapest first, then Herbalist recipes, then monster drops.
     var ITEM_FINDER_MAX = 30;
+    var ITEM_FINDER_OTHERS = 10;
 
     function findItemSources(catalog, drops, query) {
         var q = String(query || '').trim().toLowerCase();
@@ -2369,7 +2392,10 @@
                 dropped.push({ kind: 'drop', item: list[d].name, monster: mob.name, seeds: mob.seeds || '' });
             }
         }
-        return sold.concat(crafted, dropped).slice(0, ITEM_FINDER_MAX);
+        // Shops get most rows, but a long price list never hides recipes and drops.
+        var others = crafted.concat(dropped);
+        var out = sold.slice(0, ITEM_FINDER_MAX - Math.min(others.length, ITEM_FINDER_OTHERS));
+        return out.concat(others.slice(0, ITEM_FINDER_MAX - out.length));
     }
 
     // Monsters (codex uuid = map type_id) whose drops list the item, with their "Found in" names.
@@ -2616,6 +2642,8 @@
     var TOUR_SHOP_TYPES = [0, 10, 11, HERBALIST_TYPE, 40];
     var TOUR_TRADER_RANGE = 15;
     var TOUR_MAX_RETRIES = 1;
+    var TOUR_MAX_TRADERS = 20;
+    var TOUR_MAX_LEAVES = 3;
     var townTour = null;
     var tourTimer = null;
     var tourLastSummary = '';
@@ -2629,7 +2657,8 @@
             return false;
         }
         townTour = { phase: 'plan', phaseAt: Date.now(), queue: [], index: 0, retries: 0, travel: null,
-            shops: [], pending: null, seq: 0, readAt: 0, leaveAsked: false, traders: {},
+            shops: [], pending: null, seq: 0, readAt: 0, leaveAsked: false, leaveTries: 0, traders: {}, traderReads: 0,
+            readShops: {}, held: false,
             towns: 0, shopsRead: 0, recipes: 0, tradersRead: 0, failed: 0 };
         window.gigaTourActive = true;
         notify('Town tour started');
@@ -2699,6 +2728,8 @@
         tour.retries = 0;
         tour.travel = null;
         tour.shops = [];
+        tour.readShops = {};
+        tour.leaveTries = 0;
         if (index >= tour.queue.length) {
             var plural = function (n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); };
             var summary = 'Town tour done: ' + plural(tour.towns, 'town') + ', ' + plural(tour.shopsRead, 'shop') + ', ' + plural(tour.recipes, 'recipe');
@@ -2708,6 +2739,7 @@
             return;
         }
         setTourPhase(tour, 'travel', now);
+        notify(allTownsTourStatus());
     }
 
     // Success or failure, a town ends through 'leave': out of the town, then the next one.
@@ -2754,7 +2786,7 @@
         for (var i = 0; i < shops.length; i++) {
             var shop = shops[i];
             var kind = shopKind(shop);
-            if (!shop || !shop.uuid || seen[shop.uuid] || TOUR_SHOP_TYPES.indexOf(kind) === -1) continue;
+            if (!shop || !shop.uuid || seen[shop.uuid] || tour.readShops[shop.uuid] || TOUR_SHOP_TYPES.indexOf(kind) === -1) continue;
             seen[shop.uuid] = true;
             tour.shops.push({ uuid: shop.uuid, name: shop.name, kind: kind });
         }
@@ -2767,12 +2799,16 @@
         if (now - tour.readAt < QUEST_SHOP_PACE_MS) return;
         if (!tour.shops.length) {
             tour.towns++;
+            // Auto Quests' idle tour need not visit it again right away.
+            questTourVisited[town.uuid] = now;
             setTourPhase(tour, 'leave', now);
             return;
         }
         var shop = tour.shops.shift();
         sendTourRead(tour, shop.uuid, now, function (inventory) {
             rememberShop(town.uuid, shop, shop.kind, inventory, { townName: town.name });
+            if (tour.readShops[shop.uuid]) return;
+            tour.readShops[shop.uuid] = true;
             tour.shopsRead++;
             if (shop.kind === HERBALIST_TYPE) {
                 for (var i = 0; i < inventory.length; i++) if (inventory[i] && inventory[i].makes) tour.recipes++;
@@ -2783,6 +2819,7 @@
     // Traveling traders close to the hero on the world map: read each once per tour.
     function noteTourTraders(tour, api, now) {
         if (typeof api.traders !== 'function' || now - tour.readAt < QUEST_SHOP_PACE_MS) return false;
+        if (tour.traderReads >= TOUR_MAX_TRADERS) return false;
         var me = api.origin();
         if (!me || typeof me.x !== 'number') return false;
         var traders = api.traders() || [];
@@ -2791,6 +2828,7 @@
             if (!t || !t.id || tour.traders[t.id] || typeof t.x !== 'number') continue;
             if (tileDistance(me, t) > TOUR_TRADER_RANGE) continue;
             tour.traders[t.id] = true;
+            tour.traderReads++;
             if (tour.travel) restartQuestTravel(tour.travel, now);
             sendTourRead(tour, t.id, now, function (inventory, result) {
                 var kind = typeof result.type === 'number' ? result.type : 0;
@@ -2808,10 +2846,14 @@
         var townApi = window.gigaTownApi;
         // A fight or a potion refill trip goes first; the tour's clocks wait with it.
         if (window.inBattle || window.gigaRefillActive) {
+            // A town still mounting when the pause began may be gone after it: enter it again.
+            if (!tour.held && tour.phase === 'enter') lostTourTown(tour, now);
+            tour.held = true;
             tour.phaseAt = now;
             if (tour.travel) restartQuestTravel(tour.travel, now);
             return;
         }
+        tour.held = false;
         if (tour.pending) {
             if (now - tour.pending.at < QUEST_SHOP_REQUEST_TIMEOUT_MS) return;
             tour.pending = null; // unanswered: skip that shop
@@ -2829,6 +2871,8 @@
                 if (now - tour.phaseAt > QUEST_TOWN_ENTER_TIMEOUT_MS) stopAllTownsTour('Town tour: open the world map first');
                 return;
             }
+            var hero = window.currentUser || liveHero();
+            if (!hero || typeof hero.tier !== 'number') { stopAllTownsTour('Town tour: hero tier unknown'); return; }
             var queue = planTourTowns(api);
             if (!queue) { stopAllTownsTour('Town tour: hero position unknown'); return; }
             if (!queue.length) { stopAllTownsTour('Town tour: no towns to visit'); return; }
@@ -2887,6 +2931,11 @@
                     return;
                 }
                 if (!tour.leaveAsked || now - tour.phaseAt > QUEST_TOWN_ENTER_TIMEOUT_MS) {
+                    if (tour.leaveTries >= TOUR_MAX_LEAVES) {
+                        stopAllTownsTour('Town tour: could not leave ' + (town.name || town.uuid));
+                        return;
+                    }
+                    tour.leaveTries++;
                     tour.leaveAsked = true;
                     tour.phaseAt = now;
                     if (typeof townApi.leave === 'function') townApi.leave();
@@ -3798,7 +3847,10 @@
             if (query.length < 2) return;
             var rows = findItemSources(readStored(QUEST_SHOPS_KEY), readStored(QUEST_DROPS_KEY), query);
             var now = Date.now();
-            var lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); }) : ['Nothing known yet. Run Tour All Towns first.'];
+            var catalog = readStored(QUEST_SHOPS_KEY);
+            var known = catalog && catalog.shops && Object.keys(catalog.shops).length;
+            var lines = rows.length ? rows.map(function (r) { return itemSourceLine(r, now); })
+                : [known ? 'No known source for that item.' : 'Nothing known yet. Run Tour All Towns first.'];
             for (var i = 0; i < lines.length; i++) {
                 var line = document.createElement('div');
                 line.textContent = lines[i];
