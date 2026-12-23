@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T13:02:31",
-  "description": "## [1.6.0-dev.27](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.26...v1.6.0-dev.27) (2026-12-23)\n\n### ✨ New Features\n\n* **Aethric:** Auto Equip Best Gear ([41cc273](https://github.com/HagiaHaya/morphe-patches/commit/41cc27397321fca842a9c530c82039b839f00470))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.27/patches-1.6.0-dev.27.mpp",
+  "created_at": "2026-12-23T13:52:06",
+  "description": "## [1.6.0-dev.28](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.27...v1.6.0-dev.28) (2026-12-23)\n\n### ✨ New Features\n\n* **Aethric:** XP Region and fight range for Auto Battle ([8c2cd74](https://github.com/HagiaHaya/morphe-patches/commit/8c2cd740dc1a47e7b239bc205ec9fbe5f10876ec))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.28/patches-1.6.0-dev.28.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.27"
+  "version": "1.6.0-dev.28"
 }
