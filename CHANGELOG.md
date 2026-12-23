@@ -1,3 +1,9 @@
+## [1.6.0-dev.27](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.26...v1.6.0-dev.27) (2026-12-23)
+
+### ✨ New Features
+
+* **Aethric:** Auto Equip Best Gear ([41cc273](https://github.com/HagiaHaya/morphe-patches/commit/41cc27397321fca842a9c530c82039b839f00470))
+
 ## [1.6.0-dev.26](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.25...v1.6.0-dev.26) (2026-12-23)
 
 ### ✨ New Features
