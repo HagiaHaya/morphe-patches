@@ -3865,6 +3865,7 @@
     var xpState = null;   // { uuid, phase: 'travel'|'patrol', travel, tpAt, patrol, index, scanAt }
     var xpSkipped = {};   // region uuid -> time it may be tried again
     var xpAutoPick = null; // { tier, uuid }
+    var xpStuckUntil = 0;  // map not moving the hero at all: XP Region pauses until then
 
     function xpRegions(api) {
         return api && typeof api.regions === 'function' ? (api.regions() || []).filter(function (r) { return r && r.uuid; }) : [];
@@ -3926,19 +3927,21 @@
     function performXpRegion(api, uuid, now) {
         // Inside a town (a refill trip closing, the player shopping) the map cannot be moved.
         if (window.gigaTownApi) return;
+        if (now < xpStuckUntil) return;
         if (!xpState || xpState.uuid !== uuid) xpState = { uuid: uuid, phase: 'travel', travel: null, tpAt: 0, patrol: null, index: 0, scanAt: 0 };
         var xp = xpState;
         var me = api.origin();
         if (!me) return;
         if (!inRegionBounds(api, uuid, me)) {
-            if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; xp.tpTries = 0; }
+            if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; xp.tpTries = 0; xp.walk = false; xp.from = null; }
+            if (!xp.from) xp.from = { x: me.x, y: me.y };
             var center = typeof api.regionCenter === 'function' ? api.regionCenter(uuid) : null;
             if (!center) { skipXpRegion(api, uuid, now); return; }
-            if (questTeleports()) {
+            if (questTeleports() && !xp.walk) {
                 if (xp.tpAt && now - xp.tpAt < XP_REGION_ARRIVE_MS) return;
-                // A teleport the game ignored (e.g. while a town was still closing): try again a
-                // few times before giving the region up for a while.
-                if (xp.tpAt && (xp.tpTries || 0) >= XP_REGION_TELEPORT_TRIES) { skipXpRegion(api, uuid, now); return; }
+                // A teleport the game ignored or undid (a town still closing, the hero snapped back):
+                // try again a few times, then walk there instead.
+                if (xp.tpAt && (xp.tpTries || 0) >= XP_REGION_TELEPORT_TRIES) { xp.walk = true; xp.travel = null; return; }
                 var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(center) : null;
                 xp.tpAt = now;
                 xp.tpTries = (xp.tpTries || 0) + 1;
@@ -3947,7 +3950,14 @@
             }
             if (!xp.travel) xp.travel = makeQuestTravel(center, QUEST_TRAVEL_ARRIVE);
             if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
-            if (questTravelStep(api, xp.travel, now) === 'failed') skipXpRegion(api, uuid, now);
+            if (questTravelStep(api, xp.travel, now) === 'failed') {
+                if (tileDistance(api.origin() || me, xp.from) < 1) {
+                    // Neither teleports nor walks move the hero: the game's map is stuck, not the region.
+                    xpStuckUntil = now + XP_REGION_RETRY_MS;
+                    xpState = null;
+                    notify('Movement seems stuck: the game does not move the hero. Reopen the game if it lasts');
+                } else skipXpRegion(api, uuid, now);
+            }
             return;
         }
         // Inside: walk the region lane by lane, asking for the surroundings every few seconds.
