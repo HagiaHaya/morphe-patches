@@ -229,3 +229,38 @@ test('towns above the hero tier are left out, and a hero without a position ends
     assert.equal(h.window.gigaTourActive, false);
     assert.equal(h.toast.textContent, 'Town tour: hero position unknown');
 });
+
+test('tour reads a trader within 15 tiles once and stores its position', async () => {
+    const g = tourGame({ shops: { suddun: [], loton: [] } });
+    const { window, api, toast } = g;
+    api.traders = () => [{ id: 'trader-near', name: 'Peddler', x: 3, y: 4 }, { id: 'trader-far', name: 'Far', x: 20, y: 0 }];
+    g.inventories['trader-near'] = [{ id: 5, name: 'Lantern', price: 12 }];
+    g.inventories['trader-far'] = [{ id: 6, name: 'Map', price: 9 }];
+    window.__qm.startAllTownsTour();
+    await g.tour(30);
+    assert.deepEqual(g.shopGets(), ['trader-near']);
+    const trader = g.catalog().shops['trader-near'];
+    assert.equal(trader.trader, true);
+    assert.equal(trader.town, null);
+    assert.deepEqual([trader.x, trader.y], [3, 4]);
+    assert.equal(trader.items[0].name, 'Lantern');
+    assert.match(toast.textContent, /, 1 trader/);
+});
+
+test('the map bridge lists traveling traders from the ephemeral layer', () => {
+    const { avalonSource, runInNewContext } = require('./aethric-quest-harness.cjs');
+    const bridge = avalonSource.match(/    const gigaNode = id =>[\s\S]*?window\.gigaSceneApi = \{[\s\S]*?\n            \};/)[0];
+    const gigaSelf = { populations: { ephemeral: { nodes: {
+        n1: { entity: { type: 'shop', uuid: 'shop-1', name: 'Peddler', location: [4, 3] } },
+        n2: { entity: { type: 'tower', uuid: 'tower-1', location: [1, 1] } },
+        n3: { removed: true, entity: { type: 'shop', uuid: 'gone', location: [1, 1] } },
+        n4: { entity: { type: 'shop', name: 'No uuid' }, location: { x: 8, y: 9 } }
+    } } } };
+    const context = { window: { app: { $t: k => k } }, gigaSelf, T: {}, W: { metaHints: [] }, xi: () => true, Ks: () => {},
+        j: {}, se: () => 0, pt: () => false, si: () => false, vh: 10 };
+    runInNewContext(bridge, context);
+    assert.deepEqual(plain(context.window.gigaSceneApi.traders()), [
+        { id: 'shop-1', name: 'Peddler', x: 3, y: 4 },
+        { id: 'n4', name: 'No uuid', x: 8, y: 9 }
+    ]);
+});
