@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T05:46:12",
-  "description": "## [1.6.0-dev.22](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.21...v1.6.0-dev.22) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Take quests from Adventurer's Guild halls in Auto Quests ([fdb5bf9](https://github.com/HagiaHaya/morphe-patches/commit/fdb5bf9b47837f6911bc6a5f3be87f381fac8a3f))\n* **Aethric:** Take traveler quests in Auto Quests ([3522fc4](https://github.com/HagiaHaya/morphe-patches/commit/3522fc408b8f56b45e793293bacfaf1bb4cd5159))\n\n### 🚀 Updated App Support\n\n* **Slack:** Support version 26.12.40.0 ([d3f3bac](https://github.com/HagiaHaya/morphe-patches/commit/d3f3bac44207989ecb53f3b67785cabaf68e5a1f))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.22/patches-1.6.0-dev.22.mpp",
+  "created_at": "2026-12-23T06:03:41",
+  "description": "## [1.6.0-dev.23](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.22...v1.6.0-dev.23) (2026-12-23)\n\n### 🚀 Updated App Support\n\n* **Pepper:** Support version 8.23.02 ([3d566a1](https://github.com/HagiaHaya/morphe-patches/commit/3d566a1c56f21aacc481647871d309ce30e0003a))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.23/patches-1.6.0-dev.23.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.22"
+  "version": "1.6.0-dev.23"
 }
