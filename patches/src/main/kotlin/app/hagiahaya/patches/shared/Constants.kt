@@ -89,7 +89,7 @@ object Constants {
         targets = listOf(
             // Version the patches were developed and verified against.
             AppTarget(
-                version = "26.12.30.0",
+                version = "26.12.40.0",
                 minSdk = 32
             ),
             // Slack is not obfuscated and the patches find its classes by name,
