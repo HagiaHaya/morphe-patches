@@ -44522,9 +44522,31 @@ let Ql = class extends ne {
     }
     mounted() {
         ue.play("blacksmith"), this.setContext(), this.getHammer(), this.load(), this.signals.on(On, this.getHammer)
+        //GIGA: Quick Upgrade: expose the Blacksmith (shop, ongoing upgrades, upgrade request)
+        window.gigaSmith = this
     }
     unmounted() {
         this.signals.off(On, this.getHammer)
+        if (window.gigaSmith === this) window.gigaSmith = null
+    }
+    gigaUpgrade(uuid, cb) {
+        //GIGA: Quick Upgrade: same request as upgradeItem, reporting success through cb; the
+        //GIGA: server checks gold and materials
+        K(Ke, {
+            item_uuid: uuid,
+            uuid: this.shop.uuid,
+            action: "upgrade"
+        }).then(s => {
+            const ok = !!(s.data && s.data.success);
+            if (ok) {
+                this.load(), this.signals.send(Pe), this.signals.send(lt), Qe(() => {
+                    this.setContext()
+                })
+            }
+            cb && cb(ok, s.data)
+        }).catch(() => {
+            cb && cb(!1, null)
+        })
     }
     getHammer() {
         It.getStacks(this, e => {
