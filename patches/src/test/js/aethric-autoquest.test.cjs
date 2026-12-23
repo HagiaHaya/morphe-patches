@@ -198,7 +198,7 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
 test('town scene is exposed for Auto Quests and battle results dismiss when Auto Quests is on', () => {
     assert.match(avalonSource, /mounted\(\) \{\s*\n\s*window\.gigaTown = this;/);
     assert.match(avalonSource, /if \(window\.gigaTown === this\) window\.gigaTown = null;/);
-    assert.ok(commonSource.includes('window.autoContinue || (window.autoFisher && !window.gigaSceneApi) || window.autoQuest'));
+    assert.ok(commonSource.includes('window.autoContinue || (window.autoFisher && this.battle && this.battle.uuid === window.gigaFishingBattle) || window.autoQuest'));
 });
 
 test('story objectives parse monsters and meet_npc and skip unsupported hints', () => {

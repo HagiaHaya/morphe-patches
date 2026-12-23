@@ -36904,7 +36904,7 @@ let Za = class extends ne {
         //GIGA: Feed information of battle results
         window.lastBattleResult = t
         //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
-        if ((window.autoContinue || (window.autoFisher && !window.gigaSceneApi) || window.autoQuest) && !this.replay) {
+        if ((window.autoContinue || (window.autoFisher && this.battle && this.battle.uuid === window.gigaFishingBattle) || window.autoQuest) && !this.replay) {
             var gigaSelf = this;
             setTimeout(function() {
                 try {
@@ -74078,6 +74078,8 @@ let ib = class extends ne {
                 type: "fishing",
                 uuid: t.data.result.uuid
             }, (s, i) => {
+                //GIGA: Auto Fisher: remember which battle a catch started, so it only fights fish
+                s && (window.gigaFishingBattle = i && i.uuid);
                 s ? xs(i, () => {
                     bt.battle = null, this.loading = !1, this.interacting = !1
                 }) : (this.loading = !1, this.interacting = !1)

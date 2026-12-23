@@ -897,11 +897,18 @@
         return null;
     }
 
+    // The fishing scene records the uuid of each battle a catch starts (common bundle).
+    function isFishingBattle(view) {
+        var uuid = view && view.battle && view.battle.uuid;
+        return !!uuid && uuid === window.gigaFishingBattle;
+    }
+
     function performAutoFish() {
         if (!window.autoFisher || window.gigaRefillActive || window.autoQuest) return;
         // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
+        // Any other fight (one the player started, a monster ambush) is left to the player.
         if (window.inBattle) {
-            if (!window.activateAutoBattle) doBattleTurn();
+            if (!window.activateAutoBattle && isFishingBattle(window.gigaBattle)) doBattleTurn();
             return;
         }
         if (isFishingScene()) return;
