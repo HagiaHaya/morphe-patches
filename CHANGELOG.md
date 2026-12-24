@@ -1,3 +1,9 @@
+## [1.6.0-dev.35](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.34...v1.6.0-dev.35) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Continue closes game cards; Battle Action is saved ([7c7f009](https://github.com/HagiaHaya/morphe-patches/commit/7c7f009446885c643f78bcadb7ffe2364f52fa90))
+
 ## [1.6.0-dev.34](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.33...v1.6.0-dev.34) (2026-12-24)
 
 ### 🚀 Updated App Support
