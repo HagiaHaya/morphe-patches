@@ -4200,7 +4200,13 @@
         syncAutoBattle();
     }
 
+    function applySavedZoom() {
+        var z = Number(window.currentZoom);
+        if (z && z !== 1 && document.body) document.body.style.zoom = z;
+    }
+
     function syncAllLoops() {
+        applySavedZoom();
         syncAutoGather();
         syncAutoFisher();
         syncAutoQuests();
