@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T08:12:49",
-  "description": "## [1.6.0-dev.37](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.36...v1.6.0-dev.37) (2026-12-24)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Save every Quick Hacks setting across restarts ([690a833](https://github.com/HagiaHaya/morphe-patches/commit/690a833593ffd1239a5b959d2c4823a29c4818aa))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.37/patches-1.6.0-dev.37.mpp",
+  "created_at": "2026-12-24T09:16:22",
+  "description": "## [1.6.0-dev.38](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.37...v1.6.0-dev.38) (2026-12-24)\n\n### ✨ New Features\n\n* **Aethric:** Auto Junk marks weak spare gear and sells junk at shops ([c82f1d3](https://github.com/HagiaHaya/morphe-patches/commit/c82f1d340faeb73e500696fec86fec4d419c6621))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.38/patches-1.6.0-dev.38.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.37"
+  "version": "1.6.0-dev.38"
 }
