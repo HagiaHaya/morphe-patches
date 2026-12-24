@@ -13,7 +13,7 @@ const savedKeys = new Set([...saveBody.matchAll(/(\w+): window\.\1\b/g)].map(m =
 
 // Globals the menu writes that are runtime state, not settings.
 const RUNTIME = new Set(['allowWalk', 'gigaQuickhacksOpen', 'mobsToIgnore', 'sessionStarted',
-    'totalExperience', 'totalGold', 'totalOrns', 'autoBattle']);
+    'totalExperience', 'totalGold', 'totalOrns', 'autoBattle', 'gigaSessionStats']);
 
 function menuWrittenGlobals() {
     const out = new Set();
