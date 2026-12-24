@@ -64,6 +64,7 @@
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
     ensureGlobal('autoEquip', false);
+    ensureGlobal('autoJunk', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -1278,6 +1279,97 @@
         if (!show) closeUpgradePanel();
     }
     if (typeof setInterval === 'function') setInterval(function () { try { syncUpgradeFab(); } catch (e) { /* ignore */ } }, 1000);
+
+    /* ---- Auto Junk ------------------------------------------------------ */
+    // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
+    // the shop's own "Sell junk" whenever a shop is open (potion refill trips, tours, the player).
+    // Kept: equipped/loadout/locked items, ornate or better, gear only one tier below the hero
+    // unless it is poor, and a few spares per upgrade material an equipped item needs (Quick Upgrade).
+    var AUTO_JUNK_TICK_MS = 5000;
+    var AUTO_JUNK_SCAN_MS = 5 * 60000;
+    var AUTO_JUNK_BATCH = 50;
+    var JUNK_KEEP_SOURCES = 6;
+    var junkTimer = null;
+    var junkScanAt = -Infinity;
+    var junkBusy = false;
+    var junkMarkedSinceSale = 1; // junk may be left from an earlier session: sell at the first shop
+    var junkSoldShop = null;
+
+    function chooseJunk(inventory, equipment, heroTier) {
+        var keep = protectedUuids(equipment);
+        var needed = {};
+        var worn = [];
+        for (var i = 0; i < inventory.length; i++) if (inventory[i] && keep[inventory[i].uuid]) worn.push(inventory[i]);
+        for (var w = 0; w < worn.length; w++) {
+            var req = worn[w].upgrade_materials && worn[w].upgrade_materials[0];
+            if (req && req.material && req.material.id) needed[req.material.id] = JUNK_KEEP_SOURCES;
+        }
+        var spares = inventory.filter(function (it) {
+            return it && (it.type === 'weapon' || it.type === 'armor') && !keep[it.uuid] && !it.locked && !it.junk;
+        });
+        // Keep the strongest spares that dismantle into a needed upgrade material.
+        spares.sort(function (a, b) { return (b.tier - a.tier) || (qualityRank(b) - qualityRank(a)) || ((b.level || 0) - (a.level || 0)); });
+        var out = [];
+        for (var s = 0; s < spares.length; s++) {
+            var it = spares[s];
+            var own = it.upgrade_materials && it.upgrade_materials[0] && it.upgrade_materials[0].material;
+            if (own && needed[own.id] > 0) { needed[own.id]--; continue; }
+            if (qualityRank(it) >= QUALITY_RANK.ornate) continue;
+            var tier = Number(it.tier) || 0;
+            var weak = tier <= heroTier - 2 || (tier < heroTier && qualityRank(it) < QUALITY_RANK.standard);
+            if (weak) out.push(it);
+        }
+        return out;
+    }
+
+    function performAutoJunk(now) {
+        if (junkBusy) return;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.post !== 'function') return;
+        // Sell first: a shop is open and junk was marked since the last sale (or never sold here).
+        var market = window.gigaMarket;
+        var shopUuid = market && market.shop && market.shop.uuid;
+        if (!shopUuid) junkSoldShop = null;
+        else if (junkSoldShop !== shopUuid && junkMarkedSinceSale > 0 && !market.loading && bridge.endpoints && bridge.endpoints.shopkeeper) {
+            junkSoldShop = shopUuid;
+            junkBusy = true;
+            bridge.post(bridge.endpoints.shopkeeper, { action: 'sell-junk', uuid: shopUuid }).then(function (res) {
+                junkBusy = false;
+                if (res && res.success) {
+                    junkMarkedSinceSale = 0;
+                    notify(res.message || 'Sold junk');
+                }
+            }, function () { junkBusy = false; });
+            return;
+        }
+        if (window.inBattle || now - junkScanAt < AUTO_JUNK_SCAN_MS) return;
+        junkScanAt = now;
+        junkBusy = true;
+        fetchInventory().then(function (inventory) {
+            var picks = inventory ? chooseJunk(inventory, (window.currentUser && window.currentUser.equipment) || {}, questHeroTier()) : [];
+            if (!picks.length) { junkBusy = false; return; }
+            var batch = picks.slice(0, AUTO_JUNK_BATCH).map(function (p) { return { uuid: p.uuid }; });
+            bridge.post(String(window.SERVER_URI || '') + '/api/item/', { action: 'junk', data: JSON.stringify(batch) }).then(function (res) {
+                junkBusy = false;
+                if (res && res.success) {
+                    junkMarkedSinceSale += batch.length;
+                    junkSoldShop = null;
+                    if (picks.length > batch.length) junkScanAt = -Infinity; // more next tick
+                }
+            }, function () { junkBusy = false; });
+        }, function () { junkBusy = false; });
+    }
+
+    function autoJunkTick() {
+        if (!window.autoJunk) { junkTimer = null; return; }
+        try { performAutoJunk(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] autoJunk error:', e); }
+        junkTimer = setTimeout(autoJunkTick, AUTO_JUNK_TICK_MS);
+    }
+
+    function syncAutoJunk() {
+        if (window.autoJunk && !junkTimer) { junkScanAt = -Infinity; autoJunkTick(); }
+        if (!window.autoJunk && junkTimer) { clearTimeout(junkTimer); junkTimer = null; }
+    }
 
     /* ---- Auto Fisher ---------------------------------------------------- */
     // Uses a Fishing Line from the bag, lets the fishing hook catch each polled interaction,
@@ -4216,6 +4308,7 @@
         syncAutoHeal();
         syncAutoWalk();
         syncAutoEquip();
+        syncAutoJunk();
         syncAutoBattle();
     }
 
@@ -4600,6 +4693,11 @@
         wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle', window.autoRefresh, function (checked) {
             window.autoRefresh = checked;
             syncAutoHeal();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Junk', 'Mark weak spare gear as junk and sell all junk whenever a shop is open (keeps locked, equipped, ornate+, and spares for Quick Upgrade)', window.autoJunk, function (checked) {
+            window.autoJunk = checked;
+            syncAutoJunk();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Auto Equip Best Gear', 'Press the game\'s Optimize after new gear from fights, chests and quest shop buys (at most every 30 s)', window.autoEquip, function (checked) {
