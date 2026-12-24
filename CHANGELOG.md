@@ -1,3 +1,9 @@
+## [1.6.0-dev.38](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.37...v1.6.0-dev.38) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Auto Junk marks weak spare gear and sells junk at shops ([c82f1d3](https://github.com/HagiaHaya/morphe-patches/commit/c82f1d340faeb73e500696fec86fec4d419c6621))
+
 ## [1.6.0-dev.37](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.36...v1.6.0-dev.37) (2026-12-24)
 
 ### 🐛 Bug Fixes
