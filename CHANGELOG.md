@@ -1,3 +1,9 @@
+## [1.6.0-dev.45](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.44...v1.6.0-dev.45) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Claim Rewards collects satisfied goals ([4b2a2fb](https://github.com/HagiaHaya/morphe-patches/commit/4b2a2fbd2f38bf90c57113ad6bd45e12c01b0b67))
+
 ## [1.6.0-dev.44](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.43...v1.6.0-dev.44) (2026-12-24)
 
 ### 🐛 Bug Fixes
