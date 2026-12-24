@@ -1,3 +1,9 @@
+## [1.6.0-dev.41](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.40...v1.6.0-dev.41) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Auto World Raid; Potion Refill enters Origin Town reliably ([ef1c45d](https://github.com/HagiaHaya/morphe-patches/commit/ef1c45d9715091a0ff87af604a2207748fae2083))
+
 ## [1.6.0-dev.40](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.39...v1.6.0-dev.40) (2026-12-24)
 
 ### ✨ New Features
