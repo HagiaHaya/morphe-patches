@@ -68,8 +68,8 @@ internal object GooglePlayServicesAvailabilityFingerprint : Fingerprint(
     returnType = "I",
     parameters = listOf("Landroid/content/Context;", "I"),
     filters = listOf(
-        string("MetadataValueReader"),
-        string("This should never happen."),
+        string("GooglePlayServicesUtil"),
+        string(" requires Google Play services, but their signature is invalid."),
     ),
 )
 
