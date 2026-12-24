@@ -303,3 +303,14 @@ test('a quiet region with mobs still to fight is not given up, and a chosen regi
     await h.battle(70);
     assert.ok(!h.teleports().some(([x]) => x !== 520), 'stays in the region the player chose');
 });
+
+test('best for my tier leaves a region with no monsters for another one of the same tier', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon first');
+    g.setMobs([]); // nothing spawns there
+    await g.battle(75);
+    assert.match(g.toast.textContent, /^XP Region: no monsters in Fen Lagoon; trying another region/);
+    assert.ok(g.teleports().some(([x]) => x === 320), 'moved to the bridge (also T2)');
+});
