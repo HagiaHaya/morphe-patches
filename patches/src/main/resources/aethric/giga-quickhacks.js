@@ -3918,6 +3918,13 @@
         return best;
     }
 
+    function xpRegionMobCount(api, uuid) {
+        var mobs = typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var n = 0;
+        for (var m = 0; m < mobs.length; m++) if (mobs[m] && inRegionBounds(api, uuid, mobs[m])) n++;
+        return n;
+    }
+
     // Auto Exit flees from enemies that hurt more than they get hurt and ignores them for an hour:
     // when most mobs in the region are on that list and nothing else is left, the tier is too hard.
     function xpRegionTooHard(api, uuid, now) {
@@ -4000,6 +4007,14 @@
         // Nothing to fight for a while although the region is full of mobs Auto Exit fled from.
         if (window.xpRegion === 'auto' && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
             xp.idleSince = now;
+            if (!xpRegionMobCount(api, uuid)) {
+                // A patrol found no monsters at all (some regions barely spawn): try another region.
+                xpSkipped[uuid] = now + XP_REGION_HARD_MS;
+                xpAutoPick = null;
+                xpState = null;
+                notify('XP Region: no monsters in ' + xpRegionName(api, uuid) + '; trying another region');
+                return;
+            }
             if (xpRegionTooHard(api, uuid, now)) {
                 var hardTier = questHeroTier();
                 for (var hr = xpRegions(api), hi = 0; hi < hr.length; hi++) if (hr[hi].uuid === uuid && typeof hr[hi].tier === 'number') hardTier = hr[hi].tier;
