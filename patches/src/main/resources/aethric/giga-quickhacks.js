@@ -65,6 +65,9 @@
     ensureGlobal('autoBattleTargets', []);
     ensureGlobal('autoEquip', false);
     ensureGlobal('autoJunk', false);
+    ensureGlobal('astralBranch', 'off');
+    ensureGlobal('autoClaimRewards', false);
+    ensureGlobal('autoClassUpgrade', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -1369,6 +1372,173 @@
     function syncAutoJunk() {
         if (window.autoJunk && !junkTimer) { junkScanAt = -Infinity; autoJunkTick(); }
         if (!window.autoJunk && junkTimer) { clearTimeout(junkTimer); junkTimer = null; }
+    }
+
+    /* ---- Daily upkeep: Astral Tree, Claim Rewards, Auto Class Upgrade --- */
+    // One slow loop for things the game offers in menus: spend Astralseeds on a chosen Astral Tree
+    // branch, claim finished rewards (event ranks and loot bags, discovery tiers, archpath rewards),
+    // and buy the next class once the hero qualifies. Each part runs every UPKEEP_EVERY_MS at most.
+    var UPKEEP_TICK_MS = 5000;
+    var UPKEEP_EVERY_MS = 10 * 60000;
+    var UPKEEP_REFUSED_MS = 60 * 60000;
+    var UPKEEP_MAX_UNLOCKS = 20;
+    var ASTRAL_SETTLE_MS = 15000;
+    var upkeepTimer = null;
+    var upkeepBusy = false;
+    var upkeepNext = { astral: 0, claim: 0, job: 0 };
+
+    function apiUrl(path) { return String(window.SERVER_URI || '') + '/api/' + path; }
+
+    function pickAstralNode(nodes, counts, branch) {
+        var best = null;
+        var keys = Object.keys(nodes || {});
+        for (var i = 0; i < keys.length; i++) {
+            var n = nodes[keys[i]];
+            if (!n || !n.available || n.unlocked || !n.cost_item) continue;
+            if ((counts[n.cost_item.uuid] || 0) < (Number(n.cost_item_amount) || 1)) continue;
+            if (branch !== 'any' && n.title !== branch) continue;
+            if (!best || (n.dist || 0) < (best.dist || 0)) best = n;
+        }
+        return best;
+    }
+
+    function pickNextJob(jobs, hero) {
+        var best = null;
+        var current = String(hero && hero.job || '');
+        for (var i = 0; i < (jobs || []).length; i++) {
+            var j = jobs[i];
+            if (!j || j.owned || !j.available || !current) continue;
+            if ((Number(j.required_level) || 0) > (Number(hero.level) || 0)) continue;
+            var req = String(j.required_classes || '').split(/,\s*|\s+or\s+/).map(function (s) { return s.replace(/^or\s+/, '').trim(); });
+            if (req.indexOf(current) === -1) continue;
+            if (!best || (j.tier || 0) > (best.tier || 0)) best = j;
+        }
+        return best;
+    }
+
+    function upkeepAstral(bridge, now) {
+        upkeepNext.astral = now + UPKEEP_EVERY_MS;
+        var branch = window.astralBranch;
+        var unlocked = [];
+        var step = function (left) {
+            return Promise.all([bridge.get(apiUrl('astraltree/'), {}), fetchInventory()]).then(function (got) {
+                var nodes = got[0] && got[0].result && got[0].result.nodes;
+                var counts = {};
+                (got[1] || []).forEach(function (it) { if (it && it.id) counts[it.id] = (counts[it.id] || 0) + (Number(it.count) || 0); });
+                var pick = left > 0 && nodes ? pickAstralNode(nodes, counts, branch) : null;
+                if (!pick) return;
+                return bridge.post(apiUrl('astraltree/'), { uuid: pick.uuid, action: 'unlock' }).then(function (res) {
+                    if (!res || !res.success) return;
+                    unlocked.push(pick.name || pick.uuid);
+                    return step(left - 1);
+                });
+            });
+        };
+        return step(UPKEEP_MAX_UNLOCKS).then(function () {
+            if (unlocked.length) notify('Astral Tree: unlocked ' + unlocked.join(', '));
+        });
+    }
+
+    function upkeepClaim(bridge, now) {
+        upkeepNext.claim = now + UPKEEP_EVERY_MS;
+        var claimed = 0;
+        var post = function (path, params) {
+            return bridge.post(apiUrl(path), params).then(function (r) { if (r && r.success) claimed++; }, function () {});
+        };
+        var chain = Promise.resolve();
+        var add = function (fn) { chain = chain.then(fn, fn); };
+        add(function () {
+            return bridge.get(apiUrl('eventhub/'), {}).then(function (r) {
+                var res = (r && r.result) || {};
+                var events = [].concat(res.primary_events || [], res.nonprimary_events || [], res.events || []);
+                var seen = {};
+                var jobs = Promise.resolve();
+                events.forEach(function (ev) {
+                    if (!ev || !ev.uuid || seen[ev.uuid] || ev.is_active === false) return;
+                    seen[ev.uuid] = true;
+                    var rewards = ev.rank && Array.isArray(ev.rank.rewards) ? ev.rank.rewards : [];
+                    rewards.forEach(function (rw) {
+                        if (rw && rw.id && rw.available && !rw.unlocked) jobs = jobs.then(function () { return post('eventhub/', { action: 'event-reward', uuid: ev.uuid, reward: rw.id }); });
+                    });
+                    if (ev.loot_bag && ev.loot_bag.can_open) jobs = jobs.then(function () { return post('eventhub/', { action: 'open-loot-bag', uuid: ev.uuid }); });
+                });
+                return jobs;
+            });
+        });
+        add(function () {
+            return bridge.get(apiUrl('quests/discovery/'), {}).then(function (r) {
+                var tiers = (r && r.result && r.result.can_claim_reward_for_tiers) || {};
+                var jobs = Promise.resolve();
+                Object.keys(tiers).forEach(function (t) {
+                    if (tiers[t] === true) jobs = jobs.then(function () { return post('quests/discovery/', { action: 'claim', tier: Number(t) }); });
+                });
+                return jobs;
+            });
+        });
+        add(function () {
+            return bridge.get(apiUrl('context/'), {}).then(function (r) {
+                var paths = (r && r.result && r.result.archpaths) || [];
+                var jobs = Promise.resolve();
+                paths.forEach(function (uuid) {
+                    jobs = jobs.then(function () {
+                        return bridge.get(apiUrl('archpaths/'), { uuid: uuid }).then(function (a) {
+                            var res = (a && a.result) || {};
+                            var inner = Promise.resolve();
+                            (res.steps || []).forEach(function (s) {
+                                if (s && s.type === 'reward' && s.enabled && !s.completed) inner = inner.then(function () { return post('archpaths/', { action: 'reward', uuid: uuid, quest_id: s.uuid }); });
+                            });
+                            if (res.path && res.path.is_complete && !res.path.is_finished) inner = inner.then(function () { return post('archpaths/', { action: 'finalreward', uuid: uuid }); });
+                            return inner;
+                        });
+                    });
+                });
+                return jobs;
+            });
+        });
+        return chain.then(function () { if (claimed) notify('Claimed ' + claimed + ' reward' + (claimed === 1 ? '' : 's')); });
+    }
+
+    function upkeepJob(bridge, now) {
+        upkeepNext.job = now + UPKEEP_EVERY_MS;
+        return bridge.get(apiUrl('me/job/'), {}).then(function (r) {
+            var next = pickNextJob(r && r.jobs, window.currentUser || {});
+            if (!next) return;
+            return bridge.post(apiUrl('me/job/'), { job_id: next.id }).then(function (res) {
+                if (res && res.success) {
+                    notify('Class upgraded to ' + next.name);
+                    if (typeof bridge.optimizeEquipment === 'function') bridge.optimizeEquipment();
+                } else {
+                    upkeepNext.job = Date.now() + UPKEEP_REFUSED_MS;
+                    notify(next.name + ': ' + ((res && res.message) || 'not bought'));
+                }
+            });
+        });
+    }
+
+    function upkeepTick() {
+        upkeepTimer = null;
+        var astral = window.astralBranch && window.astralBranch !== 'off';
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade) return;
+        var bridge = window.gigaQuestBridge;
+        var now = Date.now();
+        if (!upkeepBusy && bridge && typeof bridge.get === 'function' && !window.inBattle) {
+            var job = null;
+            if (astral && now >= upkeepNext.astral) job = upkeepAstral;
+            else if (window.autoClaimRewards && now >= upkeepNext.claim) job = upkeepClaim;
+            else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
+            if (job) {
+                upkeepBusy = true;
+                var done = function () { upkeepBusy = false; };
+                try { job(bridge, now).then(done, done); } catch (e) { done(); console.warn('[GigaQuickHacks] upkeep error:', e); }
+            }
+        }
+        upkeepTimer = setTimeout(upkeepTick, UPKEEP_TICK_MS);
+    }
+
+    function syncUpkeep() {
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade;
+        if (on && !upkeepTimer) upkeepTick();
+        if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
 
     /* ---- Auto Fisher ---------------------------------------------------- */
@@ -4309,6 +4479,7 @@
         syncAutoWalk();
         syncAutoEquip();
         syncAutoJunk();
+        syncUpkeep();
         syncAutoBattle();
     }
 
@@ -4698,6 +4869,30 @@
         wrap.appendChild(makeToggle('Auto Junk', 'Mark weak spare gear as junk and sell all junk whenever a shop is open (keeps locked, equipped, ornate+, and spares for Quick Upgrade)', window.autoJunk, function (checked) {
             window.autoJunk = checked;
             syncAutoJunk();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Astral Tree', 'Spend Astralseeds on this Astral Tree branch (Any: nearest nodes first). The tree resets weekly', [
+            { label: 'Off', value: 'off' },
+            { label: 'Any branch', value: 'any' },
+            { label: 'Wealth', value: 'Constellation of Wealth' },
+            { label: 'Avarice', value: 'Constellation of Avarice' },
+            { label: 'Power', value: 'Constellation of Power' },
+            { label: 'Ascension', value: 'Constellation of Ascension' },
+            { label: 'Rabbit', value: 'Constellation of the Rabbit' }
+        ], function () { return window.astralBranch || 'off'; }, function (v) {
+            // Spend only once the button has settled: cycling passes through other branches.
+            window.astralBranch = v; upkeepNext.astral = Date.now() + ASTRAL_SETTLE_MS; syncUpkeep();
+        }));
+        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished event rank rewards and loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
+            window.autoClaimRewards = checked;
+            upkeepNext.claim = 0;
+            syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto Class Upgrade', 'Buy the next class your current class leads to as soon as level and orns allow (then re-optimize gear)', window.autoClassUpgrade, function (checked) {
+            window.autoClassUpgrade = checked;
+            upkeepNext.job = 0;
+            syncUpkeep();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Auto Equip Best Gear', 'Press the game\'s Optimize after new gear from fights, chests and quest shop buys (at most every 30 s)', window.autoEquip, function (checked) {

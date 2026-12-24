@@ -135,6 +135,9 @@ window.autoContinue = false;
 window.autoRefresh = false;
 window.autoEquip = false;
 window.autoJunk = false;
+window.astralBranch = "off";
+window.autoClaimRewards = false;
+window.autoClassUpgrade = false;
 window.xpRegion = "off";
 window.autoWalk = 0;
 window.autoRaid = true;
@@ -237,6 +240,9 @@ window.saveProfile = function() {
         autoBattleTargets: window.autoBattleTargets,
         autoEquip: window.autoEquip,
         autoJunk: window.autoJunk,
+        astralBranch: window.astralBranch,
+        autoClaimRewards: window.autoClaimRewards,
+        autoClassUpgrade: window.autoClassUpgrade,
         xpRegion: window.xpRegion,
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
@@ -295,6 +301,9 @@ window.loadProfile = function() {
         if (Array.isArray(config.autoBattleTargets)) window.autoBattleTargets = config.autoBattleTargets;
         if (config.autoEquip != null) window.autoEquip = config.autoEquip;
         if (config.autoJunk != null) window.autoJunk = config.autoJunk;
+        if (typeof config.astralBranch === "string") window.astralBranch = config.astralBranch;
+        if (config.autoClaimRewards != null) window.autoClaimRewards = config.autoClaimRewards;
+        if (config.autoClassUpgrade != null) window.autoClassUpgrade = config.autoClassUpgrade;
         if (typeof config.xpRegion === "string") window.xpRegion = config.xpRegion;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;
