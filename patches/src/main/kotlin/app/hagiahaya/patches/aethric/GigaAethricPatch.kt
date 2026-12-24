@@ -249,7 +249,19 @@ window.saveProfile = function() {
         potionRefillMana: window.potionRefillMana,
         potionRefillManaLow: window.potionRefillManaLow,
         potionRefillManaKeep: window.potionRefillManaKeep,
-        alwaysAllowFlee: window.alwaysAllowFlee
+        alwaysAllowFlee: window.alwaysAllowFlee,
+        activateAutoBattle: window.activateAutoBattle,
+        autoContinue: window.autoContinue,
+        autoRefresh: window.autoRefresh,
+        autoGather: window.autoGather,
+        autoArena: window.autoArena,
+        autoWalk: window.autoWalk,
+        walkFrequency: window.walkFrequency,
+        walkDelay: window.walkDelay,
+        partyBattleType: window.partyBattleType,
+        shouldPartyBattle: window.shouldPartyBattle,
+        hideMobs: window.hideMobs,
+        currentZoom: window.currentZoom
     }));
 };
 
@@ -295,6 +307,12 @@ window.loadProfile = function() {
         if (config.potionRefillManaLow != null) window.potionRefillManaLow = config.potionRefillManaLow;
         if (config.potionRefillManaKeep != null) window.potionRefillManaKeep = config.potionRefillManaKeep;
         window.alwaysAllowFlee = config.alwaysAllowFlee;
+        // Loops and display settings (older profiles lack them: the defaults stay).
+        if (config.activateAutoBattle != null) { window.activateAutoBattle = config.activateAutoBattle; window.autoBattle = config.activateAutoBattle; }
+        ['autoContinue', 'autoRefresh', 'autoGather', 'autoArena', 'autoWalk', 'walkFrequency', 'walkDelay',
+            'partyBattleType', 'shouldPartyBattle', 'hideMobs', 'currentZoom'].forEach(function (k) {
+            if (config[k] != null) window[k] = config[k];
+        });
     }
 };
 
