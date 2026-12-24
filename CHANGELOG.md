@@ -1,3 +1,9 @@
+## [1.6.0-dev.39](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.38...v1.6.0-dev.39) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Astral Tree, Claim Rewards and Auto Class Upgrade ([41bc983](https://github.com/HagiaHaya/morphe-patches/commit/41bc9838d18bd823467f192230230cc44b01f07c))
+
 ## [1.6.0-dev.38](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.37...v1.6.0-dev.38) (2026-12-24)
 
 ### ✨ New Features
