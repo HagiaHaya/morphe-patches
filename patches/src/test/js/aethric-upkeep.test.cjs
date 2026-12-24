@@ -90,6 +90,7 @@ test('claim rewards takes event rank rewards, the loot bag, discovery tiers and 
     assert.ok(p.includes('archpaths/ {"action":"reward","uuid":"ap1","quest_id":"s1"}'));
     assert.ok(p.includes('archpaths/ {"action":"finalreward","uuid":"ap1"}'));
     assert.ok(!p.some(x => x.includes('"quest_id":"s2"')), 'quest steps are not claimed');
+    assert.ok(p.includes('goals/ {}'), 'goals rewards come with the Goals POST');
 });
 
 test('class upgrade buys the next class, and backs off when the server refuses (orns)', async () => {

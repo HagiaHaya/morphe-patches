@@ -1462,6 +1462,14 @@
         };
         var chain = Promise.resolve();
         var add = function (fn) { chain = chain.then(fn, fn); };
+        // Goals: the Goals screen loads with a POST, and that request is what hands out the rewards
+        // of satisfied goals ("completed" in the answer).
+        add(function () {
+            return bridge.post(apiUrl('goals/'), {}).then(function (r) {
+                var done = (r && r.result && r.result.completed) || [];
+                claimed += Array.isArray(done) ? done.length : 0;
+            }, function () {});
+        });
         add(function () {
             return bridge.get(apiUrl('eventhub/'), {}).then(function (r) {
                 var res = (r && r.result) || {};
@@ -5342,7 +5350,7 @@
             // Spend only once the button has settled: cycling passes through other branches.
             window.astralBranch = v; upkeepNext.astral = Date.now() + ASTRAL_SETTLE_MS; syncUpkeep();
         }));
-        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished event rank rewards and loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
+        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished goals, event rank rewards and loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
             window.autoClaimRewards = checked;
             upkeepNext.claim = 0;
             syncUpkeep();
