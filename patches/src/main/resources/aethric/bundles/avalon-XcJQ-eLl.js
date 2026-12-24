@@ -3471,6 +3471,47 @@ var Ac = Ti((Kc, Ie) => {
                         name: b.name
                     });
                 },
+                //GIGA: Origin Town builder: place a building the way the build menu does (same
+                //GIGA: placement rules as validateTilePlacement), searching outward from the entrance
+                build: (id, type, cb) => {
+                    const town = gigaTownSelf.town;
+                    const done = (ok, data) => { cb && cb(ok, data) };
+                    if (!town || town.uuid !== "home" || !town.collision_set) { done(!1, { message: "Not in Origin Town" }); return }
+                    me.get(town.map, (src, img) => {
+                        const w = Math.floor(img.width / P), hgt = Math.floor(img.height / P);
+                        const player = gigaTownSelf.playerTilePos, entrance = town.entrance_tile;
+                        const shops = Object.values(town.shops || {});
+                        const built = (gigaTownSelf.townState && gigaTownSelf.townState.buildings) || [];
+                        const free = c => {
+                            if (c.x < 2 || c.y < 2 || c.x > w - 3 || c.y > hgt - 3) return !1;
+                            for (let i = -1; i <= 1; i++)
+                                for (let n = -1; n <= 1; n++)
+                                    if (town.collision_set.has(ni(c.x + i, c.y + n, w))) return !1;
+                            if (player && se(c, player) < 4) return !1;
+                            if (entrance && se(c, entrance) < 6) return !1;
+                            for (const s of shops) if (s.uuid != "home:house" && s.doorway && se(c, s.doorway) < 4) return !1;
+                            for (const b of built) if (b.doorway && se(c, b.doorway) <= 5) return !1;
+                            return !0
+                        };
+                        const from = entrance || player || { x: Math.floor(w / 2), y: Math.floor(hgt / 2) };
+                        let spot = null;
+                        for (let r = 6; r <= 40 && !spot; r++)
+                            for (let dx = -r; dx <= r && !spot; dx++)
+                                for (const dy of [-r, r]) if (!spot && free({ x: from.x + dx, y: from.y + dy })) spot = { x: from.x + dx, y: from.y + dy };
+                        if (!spot) { done(!1, { message: "No free spot to build" }); return }
+                        Z(ms, {
+                            x: spot.x - 4,
+                            y: spot.y - 4,
+                            town: town.uuid,
+                            uuid: id,
+                            type: type
+                        }).then(n => {
+                            const ok = !!(n.data && n.data.success);
+                            if (ok && typeof gigaTownSelf.load === "function") gigaTownSelf.load();
+                            done(ok, n.data)
+                        }).catch(() => done(!1, null))
+                    })
+                },
                 leave: () => gigaTownSelf.leave()
             };
             As(this.town, []), Tt("Town", {}), this.isHome && (F.hometown = !0), this.signals.on(dt, this.load), this.signals.on(Yt, this.leave), this.signals.on(us, this.onCameraDrawn), this.signals.on(ds, this.onCameraDrawn);

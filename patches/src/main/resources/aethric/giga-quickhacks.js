@@ -68,6 +68,7 @@
     ensureGlobal('astralBranch', 'off');
     ensureGlobal('autoClaimRewards', false);
     ensureGlobal('autoClassUpgrade', false);
+    ensureGlobal('autoBuildHome', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -1385,7 +1386,7 @@
     var ASTRAL_SETTLE_MS = 15000;
     var upkeepTimer = null;
     var upkeepBusy = false;
-    var upkeepNext = { astral: 0, claim: 0, job: 0 };
+    var upkeepNext = { astral: 0, claim: 0, job: 0, build: 0 };
 
     function apiUrl(path) { return String(window.SERVER_URI || '') + '/api/' + path; }
 
@@ -1515,17 +1516,91 @@
         });
     }
 
+    // Origin Town builder: the building a story "build" hint wants (any affordable price), else a
+    // building that costs nothing. One trip: teleport into Origin Town, build, leave again.
+    var BUILD_TRIP_TIMEOUT_MS = 20000;
+    var buildTrip = null; // { item, phase: 'enter'|'build'|'leave', at, entered }
+
+    function pickBuildable(catalog, metaHints, wallet) {
+        var wanted = {};
+        (metaHints || []).forEach(function (h) {
+            var m = h && h.req_key === 'build' && h.req_meta_hint;
+            var a = m && m.cls_key === 'build' && m.amount;
+            if (a && !(Number(a.num_acquired) >= Number(a.num_required))) wanted[a.thing] = true;
+        });
+        var affordable = function (b) {
+            var price = b.price || {};
+            return Object.keys(price).every(function (k) { return !(Number(price[k]) > 0) || Number(wallet[k]) >= Number(price[k]); });
+        };
+        var free = function (b) {
+            var price = b.price || {};
+            return Object.keys(price).every(function (k) { return !(Number(price[k]) > 0); });
+        };
+        var list = (catalog || []).filter(function (b) { return b && b.id && affordable(b); });
+        for (var i = 0; i < list.length; i++) if (wanted[list[i].shop_type]) return list[i];
+        for (var j = 0; j < list.length; j++) if (free(list[j])) return list[j];
+        return null;
+    }
+
+    function upkeepBuild(bridge, now) {
+        upkeepNext.build = now + UPKEEP_EVERY_MS;
+        if (window.gigaRefillActive || window.gigaTourActive) { upkeepNext.build = now + 60000; return Promise.resolve(); }
+        return bridge.get(apiUrl('build/'), {}).then(function (r) {
+            var hero = window.currentUser || {};
+            var store = bridge.storyStore || {};
+            var item = pickBuildable(r && r.result, store.metaHints, { gold: hero.gold, orns: hero.orns });
+            if (item) buildTrip = { item: item, phase: 'enter', at: Date.now(), entered: false };
+        });
+    }
+
+    function performBuildTrip(now) {
+        var trip = buildTrip;
+        var townApi = window.gigaTownApi;
+        var inHome = townApi && typeof townApi.uuid === 'function' && townApi.uuid() === 'home' &&
+            (typeof townApi.loaded !== 'function' || townApi.loaded());
+        if (trip.phase === 'enter') {
+            if (inHome) { trip.phase = 'build'; trip.at = now; return; }
+            if (window.inBattle || window.gigaRefillActive || window.gigaTourActive) { trip.at = now; return; }
+            if (now - trip.at > BUILD_TRIP_TIMEOUT_MS) { buildTrip = null; notify('Origin Town did not open; building later'); return; }
+            if (!trip.entered && !townApi && window.gigaSceneApi && typeof window.gigaSceneApi.enterTown === 'function') {
+                trip.entered = true;
+                window.gigaSceneApi.enterTown('home');
+            }
+            return;
+        }
+        if (trip.phase === 'build') {
+            if (!inHome || typeof townApi.build !== 'function') { buildTrip = null; return; }
+            trip.phase = 'wait';
+            trip.at = now;
+            townApi.build(trip.item.id, trip.item.type, function (ok, data) {
+                notify(ok ? 'Built ' + trip.item.name + ' in Origin Town' : 'Could not build ' + trip.item.name + ((data && data.message) ? ': ' + data.message : ''));
+                if (!ok) upkeepNext.build = Date.now() + UPKEEP_REFUSED_MS;
+                trip.phase = 'leave';
+                trip.at = Date.now();
+            });
+            return;
+        }
+        if (trip.phase === 'wait' && now - trip.at > BUILD_TRIP_TIMEOUT_MS) trip.phase = 'leave'; // no answer
+        if (trip.phase === 'leave') {
+            if (trip.entered && townApi && typeof townApi.leave === 'function') townApi.leave();
+            buildTrip = null;
+            upkeepNext.build = Math.max(upkeepNext.build, now + 5000);
+        }
+    }
+
     function upkeepTick() {
         upkeepTimer = null;
         var astral = window.astralBranch && window.astralBranch !== 'off';
-        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade) return;
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
-        if (!upkeepBusy && bridge && typeof bridge.get === 'function' && !window.inBattle) {
+        if (buildTrip) performBuildTrip(now);
+        else if (!upkeepBusy && bridge && typeof bridge.get === 'function' && !window.inBattle) {
             var job = null;
             if (astral && now >= upkeepNext.astral) job = upkeepAstral;
             else if (window.autoClaimRewards && now >= upkeepNext.claim) job = upkeepClaim;
             else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
+            else if (window.autoBuildHome && now >= upkeepNext.build) job = upkeepBuild;
             if (job) {
                 upkeepBusy = true;
                 var done = function () { upkeepBusy = false; };
@@ -1536,7 +1611,7 @@
     }
 
     function syncUpkeep() {
-        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade;
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
@@ -4892,6 +4967,12 @@
         wrap.appendChild(makeToggle('Auto Class Upgrade', 'Buy the next class your current class leads to as soon as level and orns allow (then re-optimize gear)', window.autoClassUpgrade, function (checked) {
             window.autoClassUpgrade = checked;
             upkeepNext.job = 0;
+            syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Origin Town Builder', 'Build what the story asks for in your Origin Town (and free buildings): teleports there, builds, leaves. Gives Potion Refill its shop', window.autoBuildHome, function (checked) {
+            window.autoBuildHome = checked;
+            upkeepNext.build = 0;
             syncUpkeep();
             saveSettings();
         }));
