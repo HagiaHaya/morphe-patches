@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T09:16:22",
-  "description": "## [1.6.0-dev.38](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.37...v1.6.0-dev.38) (2026-12-24)\n\n### ✨ New Features\n\n* **Aethric:** Auto Junk marks weak spare gear and sells junk at shops ([c82f1d3](https://github.com/HagiaHaya/morphe-patches/commit/c82f1d340faeb73e500696fec86fec4d419c6621))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.38/patches-1.6.0-dev.38.mpp",
+  "created_at": "2026-12-24T09:28:10",
+  "description": "## [1.6.0-dev.39](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.38...v1.6.0-dev.39) (2026-12-24)\n\n### ✨ New Features\n\n* **Aethric:** Astral Tree, Claim Rewards and Auto Class Upgrade ([41bc983](https://github.com/HagiaHaya/morphe-patches/commit/41bc9838d18bd823467f192230230cc44b01f07c))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.39/patches-1.6.0-dev.39.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.38"
+  "version": "1.6.0-dev.39"
 }
