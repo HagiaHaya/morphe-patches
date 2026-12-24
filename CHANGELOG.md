@@ -1,3 +1,9 @@
+## [1.6.0-dev.40](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.39...v1.6.0-dev.40) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Origin Town Builder ([776b4ff](https://github.com/HagiaHaya/morphe-patches/commit/776b4ff5c7d3fc2e1b84a2776d667d5741693a5b))
+
 ## [1.6.0-dev.39](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.38...v1.6.0-dev.39) (2026-12-24)
 
 ### ✨ New Features
