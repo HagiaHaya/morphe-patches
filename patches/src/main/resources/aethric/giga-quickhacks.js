@@ -69,6 +69,7 @@
     ensureGlobal('autoClaimRewards', false);
     ensureGlobal('autoClassUpgrade', false);
     ensureGlobal('autoBuildHome', false);
+    ensureGlobal('autoWorldRaid', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -1944,9 +1945,10 @@
                         if (typeof townApi.leave === 'function') townApi.leave();
                         setRefillPhase('wait-world');
                     }
-                } else if (refill.town !== 'home' && sceneApi && typeof sceneApi.enterTown === 'function') {
-                    // A fallback town: the map bridge's entry (teleport to its gate and enter), the
-                    // same one the town tour uses; the enter-town phase waits for it to mount.
+                } else if (sceneApi && typeof sceneApi.enterTown === 'function') {
+                    // The map bridge's entry (teleport to the gate and enter), the same one the town
+                    // tour uses: goToTown waits for a map refresh callback that does not always come
+                    // (Origin Town 'did not open' on the test account). enter-town waits for the mount.
                     setRefillPhase('enter-town');
                     var entered = false;
                     try { entered = sceneApi.enterTown(refill.town) !== false; } catch (e) { entered = false; }
@@ -2043,6 +2045,9 @@
                     if (need <= 0) { refill.index += 1; break; }
                     var inventory = (window.gigaMarket.shop && window.gigaMarket.shop.inventory) || [];
                     var item = marketPotionItem(inventory, goal.key);
+                    // This shop does not sell it at all (a new Origin Town shop sells little): buy at
+                    // the nearest known shop that does, once per trip, if nothing was bought here yet.
+                    if (!item && !refill.bought.length && tryRefillFallback(refill.townName + ' does not sell ' + goal.name)) break;
                     var qty = purchaseQuantity(need, item, potionGold());
                     if (!qty) {
                         refill.short.push({ key: goal.key, name: goal.name, want: need });
@@ -4376,6 +4381,59 @@
         xp.travel = null;
     }
 
+    /* ---- Auto World Raid ------------------------------------------------ */
+    // World raids on the map: within 40 tiles, not above the hero's tier and not berserk. The
+    // raid's preflight (can_battle, cooldown) is asked first; then the solo battle the preflight's
+    // "Hold to battle" starts. Auto Battle plays the turns like any other fight.
+    var RAID_RETRY_MS = 10 * 60000;
+    var RAID_SEEK_RANGE = 40;
+    var raidNextTry = {};
+    var raidPending = null;
+    var raidWalker = makeWalker();
+
+    function tryWorldRaid(api, now) {
+        if (!window.autoWorldRaid || typeof api.raids !== 'function') return false;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.raidInfo !== 'function' || typeof bridge.startRaid !== 'function') return false;
+        if (raidPending) {
+            if (now - raidPending.at < 15000) return true;
+            raidPending = null;
+        }
+        var me = api.origin();
+        if (!me) return false;
+        var tier = questHeroTier();
+        var best = null, bestD = Infinity;
+        var raids = api.raids() || [];
+        for (var i = 0; i < raids.length; i++) {
+            var r = raids[i];
+            if (!r || !r.uuid || raidNextTry[r.uuid] > now || r.is_berserk || (Number(r.tier) || 0) > tier || typeof r.x !== 'number') continue;
+            var d = tileDistance(me, r);
+            if (d <= RAID_SEEK_RANGE && d < bestD) { best = r; bestD = d; }
+        }
+        if (!best) return false;
+        if (bestD > (Number(best.range) || 15)) {
+            var state = walkTowards(raidWalker, api, 'raid:' + best.uuid, best, now);
+            if (state === 'timeout' || state === 'unreachable') raidNextTry[best.uuid] = now + RAID_RETRY_MS;
+            return state === 'walking';
+        }
+        var raid = best;
+        raidNextTry[raid.uuid] = now + RAID_RETRY_MS;
+        var pending = raidPending = { at: now };
+        var clear = function () { if (raidPending === pending) raidPending = null; };
+        bridge.raidInfo(raid.uuid, raid.context).then(function (info) {
+            if (!info || !info.can_battle) {
+                if (info && Number(info.cooldown) > 0) raidNextTry[raid.uuid] = Date.now() + Number(info.cooldown) * 60000;
+                clear();
+                return;
+            }
+            bridge.startRaid(raid, function () {
+                clear();
+                notify('Raid: fighting ' + (raid.name || 'world raid'));
+            }, clear);
+        }, clear);
+        return true;
+    }
+
     function doStartBattle() {
         if (window.inBattle || window.gigaRefillActive || window.gigaTourActive) return;
         var api = window.gigaSceneApi;
@@ -4387,6 +4445,7 @@
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
+        if (!battleTargets().length && tryWorldRaid(api, now)) return; // raids before mobs
         var wanted = battleWantedTypes(now);
         if (wanted === null) endBattleHunt();
         if (battleHuntBusy()) { performBattleHunt(api, wanted, now); return; }
@@ -4894,6 +4953,10 @@
         }, function (v) { window.autoBattleMaxDistance = v; }, 1, 0, 50, function (v) { return v === 0 ? 'Any' : v + ' tiles'; }));
         wrap.appendChild(makeToggle('Quest Kills Only', 'Only fight mobs your quests still need; wait when none are near', window.autoBattleQuestOnly, function (checked) {
             window.autoBattleQuestOnly = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Auto World Raid', 'Auto Battle joins world raids on the map (your tier or lower, not berserk) when the game allows a battle; respects raid cooldowns', window.autoWorldRaid, function (checked) {
+            window.autoWorldRaid = checked;
             saveSettings();
         }));
         var xpOptions = [{ label: 'Off', value: 'off' }, { label: 'Best for my tier', value: 'auto' }];

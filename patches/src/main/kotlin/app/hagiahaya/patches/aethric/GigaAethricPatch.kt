@@ -139,6 +139,7 @@ window.astralBranch = "off";
 window.autoClaimRewards = false;
 window.autoClassUpgrade = false;
 window.autoBuildHome = false;
+window.autoWorldRaid = false;
 window.xpRegion = "off";
 window.autoWalk = 0;
 window.autoRaid = true;
@@ -245,6 +246,7 @@ window.saveProfile = function() {
         autoClaimRewards: window.autoClaimRewards,
         autoClassUpgrade: window.autoClassUpgrade,
         autoBuildHome: window.autoBuildHome,
+        autoWorldRaid: window.autoWorldRaid,
         xpRegion: window.xpRegion,
         autoFisher: window.autoFisher,
         autoQuest: window.autoQuest,
@@ -307,6 +309,7 @@ window.loadProfile = function() {
         if (config.autoClaimRewards != null) window.autoClaimRewards = config.autoClaimRewards;
         if (config.autoClassUpgrade != null) window.autoClassUpgrade = config.autoClassUpgrade;
         if (config.autoBuildHome != null) window.autoBuildHome = config.autoBuildHome;
+        if (config.autoWorldRaid != null) window.autoWorldRaid = config.autoWorldRaid;
         if (typeof config.xpRegion === "string") window.xpRegion = config.xpRegion;
         if (config.autoFisher != null) window.autoFisher = config.autoFisher;
         if (config.autoQuest != null) window.autoQuest = config.autoQuest;

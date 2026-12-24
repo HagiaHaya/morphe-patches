@@ -772,3 +772,44 @@ test('the fallback enters its town with the map bridge enterTown when it has one
     assert.ok(state.calls.some(c => c[0] === 'buy' && c[1] === 'p-s'));
     assert.equal(state.window.gigaRefillActive, false);
 });
+
+test('Origin Town is entered with the map bridge enterTown when there is one', () => {
+    const state = refillWorld({
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 10, 5)]
+    });
+    const goTo = state.sceneApi.goToTown;
+    state.sceneApi.enterTown = uuid => { state.calls.push(['enterTown', uuid]); goTo.call(state.sceneApi, uuid); return true; };
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks();
+    assert.equal(state.calls[0][0] + ':' + state.calls[0][1], 'enterTown:home');
+    assert.ok(state.calls.some(c => c[0] === 'buy'));
+    assert.equal(state.window.gigaRefillActive, false);
+});
+
+test('an Origin Town shop that does not sell the potion sends the trip to a known shop that does', () => {
+    const state = refillWorld({
+        startTown: 'home',
+        shopsByTown: {
+            home: [{ uuid: 'home:building_1', name: 'Shop', shop_type: 0, type: 'building' }],
+            suddun: [{ uuid: 'suddun:market', name: 'Market', shop_type: 40, type: 'building' }]
+        },
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('p-s', 9, 6)]
+    });
+    withCatalog(state, knownShops());
+    // The home shop opens with no X potions; the Suddun market has them.
+    const open = state.window.gigaTownApi.openShop;
+    const makeTownApi = () => state.window.gigaTownApi;
+    state.window.gigaTownApi.openShop = shop => {
+        state.calls.push(['openShop', shop.uuid]);
+        state.market.shop = { uuid: shop.uuid, inventory: shop.uuid === 'home:building_1' ? [] : [healthPotionItem('p-s', 9, 6)] };
+    };
+    state.clock.now += 1000;
+    state.hooks.tick();
+    state.runTicks(60, 1000);
+    assert.ok(state.calls.some(c => c[0] === 'goToTown' && c[1] === 'suddun') || state.calls.some(c => c[0] === 'enterTown' && c[1] === 'suddun'), JSON.stringify(state.calls));
+    assert.ok(state.calls.some(c => c[0] === 'buy' && c[1] === 'p-s'));
+    assert.equal(state.window.gigaRefillActive, false);
+});

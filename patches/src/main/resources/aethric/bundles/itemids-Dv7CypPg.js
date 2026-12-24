@@ -1647,6 +1647,22 @@ window.gigaQuestBridge = {
         r.data && r.data.success && b.emit(Ge);
         return r.data;
     }),
+    //GIGA: Auto World Raid: the raid preflight's details (can_battle, cooldown, damage limit) and
+    //GIGA: its solo "Hold to battle" (startRaid without a lobby), opening the battle on success
+    raidInfo: (uuid, context) => V(ri, {
+        uuid: uuid,
+        context: context
+    }).then(r => r.data && r.data.success ? r.data.result : null),
+    startRaid: (raid, ok, fail) => {
+        J.requestBattle({
+            type: raid.context,
+            uuid: raid.uuid
+        }, (n, r) => {
+            n ? (qe(r), ok && ok(!0)) : fail && fail()
+        }, () => {
+            fail && fail()
+        })
+    },
     refreshStory: () => V(pi).then(r => {
         const d = r.data;
         if (!d || !d.success) return d;
