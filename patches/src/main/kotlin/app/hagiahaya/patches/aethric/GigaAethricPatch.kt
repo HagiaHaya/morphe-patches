@@ -221,6 +221,7 @@ window.saveProfile = function() {
         citiesRangeAndSpeed: window.citiesRangeAndSpeed,
         autoExit: window.autoExit,
         runOutOfMana: window.runOutOfMana,
+        battleAttack: window.battleAttack,
         maxAbove: window.maxAbove,
         minBelow: window.minBelow,
         showImmuneMobs: window.showImmuneMobs,
@@ -265,6 +266,7 @@ window.loadProfile = function() {
         window.citiesRangeAndSpeed = config.citiesRangeAndSpeed;
         window.autoExit = config.autoExit;
         window.runOutOfMana = config.runOutOfMana;
+        if (config.battleAttack != null) window.battleAttack = config.battleAttack;
         window.maxAbove = config.maxAbove;
         window.minBelow = config.minBelow;
         window.showImmuneMobs = config.showImmuneMobs;
