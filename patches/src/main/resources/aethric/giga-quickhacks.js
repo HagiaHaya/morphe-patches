@@ -609,6 +609,9 @@
         for (var i = 0; i < candidates.length; i++) {
             var el = candidates[i];
             if (!isUsableElement(el)) continue;
+            // A wrapper such as the game cards' .orna-card-buttons matches [class*="button"] and
+            // carries its button's text; clicking it does nothing, so take the button inside.
+            if (el.querySelector && el.querySelector('a, button, .button')) continue;
             var content = (el.textContent || '').trim().toLowerCase();
             if (content === text || content.indexOf(text) !== -1) return el;
         }
