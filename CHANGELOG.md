@@ -1,3 +1,9 @@
+## [1.6.0-dev.36](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.35...v1.6.0-dev.36) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Best for my tier leaves a region with no monsters ([7c46b53](https://github.com/HagiaHaya/morphe-patches/commit/7c46b5347a906e0c5940676cb5a4fac66ec88ef8))
+
 ## [1.6.0-dev.35](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.34...v1.6.0-dev.35) (2026-12-24)
 
 ### 🐛 Bug Fixes
