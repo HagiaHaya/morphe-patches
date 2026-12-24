@@ -70,6 +70,7 @@
     ensureGlobal('autoClassUpgrade', false);
     ensureGlobal('autoBuildHome', false);
     ensureGlobal('autoWorldRaid', false);
+    ensureGlobal('autoGuildQuests', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -665,6 +666,11 @@
         var me = api ? api.origin() : null;
         var maxDist = typeof window.autoBattleMaxDistance === 'number' ? window.autoBattleMaxDistance : 0;
         var nearest = null, nearestDist = Infinity, haveDist = false;
+        // A mob a quest still needs goes first (guild and story kills on the way).
+        if (api && typeof api.questNeeds === 'function') {
+            var needed = mobs.filter(function (el) { return api.questNeeds(el.getAttribute('id')); });
+            if (needed.length && needed.length < mobs.length) mobs = needed;
+        }
         for (var k = 0; k < mobs.length; k++) {
             var d = NaN;
             var pos = me ? api.mob(mobs[k].getAttribute('id')) : null;
@@ -1387,7 +1393,7 @@
     var ASTRAL_SETTLE_MS = 15000;
     var upkeepTimer = null;
     var upkeepBusy = false;
-    var upkeepNext = { astral: 0, claim: 0, job: 0, build: 0 };
+    var upkeepNext = { astral: 0, claim: 0, job: 0, build: 0, guild: 0 };
 
     function apiUrl(path) { return String(window.SERVER_URI || '') + '/api/' + path; }
 
@@ -1589,10 +1595,107 @@
         }
     }
 
+    // Guild Quests: Adventurer's Guild kill quests of the hero's tier and the tier below are taken
+    // from the boards (the board answers from anywhere), finished ones are turned in, and one with
+    // no progress for GUILD_STALE_MS is abandoned so its slot can take a doable quest.
+    var GUILD_MAX_QUESTS = 8;
+    var GUILD_STALE_MS = 12 * 3600000;
+    var GUILD_PROGRESS_KEY = 'gigaGuildProgress';
+    var guildQuestRegions = {}; // region uuid -> open guild quest kill tasks living there
+
+    function pickGuildAccepts(board, heroTier, slots) {
+        if (!(slots > 0)) return [];
+        return guildQuestActions(board, heroTier).filter(function (a) { return a.action === 'accept'; })
+            .map(function (a) { return a.quest; }).slice(0, slots);
+    }
+
+    function questProgressSum(q) {
+        var sum = 0;
+        (q.tasks || []).forEach(function (t) { sum += Number(t.done != null ? t.done : (t.progress || [])[0]) || 0; });
+        return sum;
+    }
+
+    function upkeepGuild(bridge, now) {
+        upkeepNext.guild = now + UPKEEP_EVERY_MS;
+        if (!bridge.endpoints || !bridge.endpoints.guild || !bridge.endpoints.tracker) return Promise.resolve();
+        var took = 0, turned = 0, dropped = 0;
+        var tier = questHeroTier();
+        return bridge.post(bridge.endpoints.tracker, { action: 'sync' }).then(function (sync) {
+            var quests = parseTrackedQuests(sync, null).filter(function (q) { return /guild/i.test(String(q.typeId || '')) || /Adventurer's Guild/.test(String(q.name || '')); });
+            var seen = readStored(GUILD_PROGRESS_KEY) || {};
+            var next = {};
+            var chain = Promise.resolve();
+            var open = 0;
+            quests.forEach(function (q) {
+                if (q.allComplete && q.canComplete) {
+                    chain = chain.then(function () {
+                        return bridge.post(bridge.endpoints.tracker, { action: 'complete', uuid: q.uuid, type_id: q.typeId }).then(function (r) { if (r && r.success !== false) turned++; });
+                    });
+                    return;
+                }
+                var sum = questProgressSum(q);
+                var was = seen[q.uuid];
+                var since = was && was.sum === sum ? was.at : now;
+                next[q.uuid] = { sum: sum, at: since };
+                if (now - since >= GUILD_STALE_MS) {
+                    chain = chain.then(function () {
+                        return bridge.post(bridge.endpoints.tracker, { action: 'abandon', uuid: q.uuid }).then(function (r) { if (r && r.success !== false) dropped++; });
+                    });
+                    delete next[q.uuid];
+                    return;
+                }
+                open++;
+            });
+            writeStored(GUILD_PROGRESS_KEY, next);
+            // Where the monsters of open guild quests live (codex "Found in"), for XP Region: the
+            // codex lookups start now and are read once the board work below is done.
+            var killTypes = [];
+            quests.forEach(function (q) {
+                if (q.allComplete) return;
+                (q.tasks || []).forEach(function (t) {
+                    if (t && t.key === 'monsters' && t.subjectId && t.done < t.total) { killTypes.push(t.subjectId); questCodexLocations(t.subjectId, now); }
+                });
+            });
+            chain = chain.then(function () {
+                var regionsWanted = {};
+                killTypes.forEach(function (type) {
+                    (questCodexLocations(type, Date.now()) || []).forEach(function (l) {
+                        if (l && l.region) regionsWanted[l.region] = (regionsWanted[l.region] || 0) + 1;
+                    });
+                });
+                guildQuestRegions = regionsWanted;
+                xpAutoPick = null;
+            });
+            [tier, tier - 1].forEach(function (t) {
+                if (t < 1) return;
+                chain = chain.then(function () {
+                    var slots = GUILD_MAX_QUESTS - open - took;
+                    if (slots <= 0) return;
+                    return bridge.get(bridge.endpoints.guild, { tier: String(t) }).then(function (r) {
+                        var picks = pickGuildAccepts(r && r.result, tier, slots);
+                        var inner = Promise.resolve();
+                        picks.forEach(function (q) {
+                            inner = inner.then(function () {
+                                return bridge.post(bridge.endpoints.guild, { tier: String(t), action: 'accept', quest_uuid: q.uuid }).then(function (res) { if (res && res.success) took++; });
+                            });
+                        });
+                        return inner;
+                    });
+                });
+            });
+            return chain;
+        }).then(function () {
+            if (took || turned || dropped) {
+                questData.needRefresh = true;
+                notify('Guild: took ' + took + ' quest' + (took === 1 ? '' : 's') + ', turned in ' + turned + (dropped ? ', dropped ' + dropped + ' stale' : ''));
+            }
+        });
+    }
+
     function upkeepTick() {
         upkeepTimer = null;
         var astral = window.astralBranch && window.astralBranch !== 'off';
-        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome) return;
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoGuildQuests) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
         if (buildTrip) performBuildTrip(now);
@@ -1602,6 +1705,7 @@
             else if (window.autoClaimRewards && now >= upkeepNext.claim) job = upkeepClaim;
             else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
             else if (window.autoBuildHome && now >= upkeepNext.build) job = upkeepBuild;
+            else if (window.autoGuildQuests && now >= upkeepNext.guild) job = upkeepGuild;
             if (job) {
                 upkeepBusy = true;
                 var done = function () { upkeepBusy = false; };
@@ -1612,7 +1716,7 @@
     }
 
     function syncUpkeep() {
-        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome;
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoGuildQuests;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
@@ -4256,6 +4360,20 @@
             var d = me ? tileDistance(me, c) : 0;
             if (rt > bestTier || (rt === bestTier && d < bestD)) { best = r.uuid; bestTier = rt; bestD = d; }
         }
+        // Guild Quests: a region of the same tier (or one below) where quest monsters live wins.
+        if (window.autoGuildQuests && best) {
+            var questBest = null, questScore = -1, questD = Infinity;
+            for (var q = 0; q < all.length; q++) {
+                var qr = all[q], qt = typeof qr.tier === 'number' ? qr.tier : 0;
+                var score = guildQuestRegions[qr.uuid] || 0;
+                if (!score || qt > cap || qt < bestTier - 1 || xpSkipped[qr.uuid] > now) continue;
+                var qc = typeof api.regionCenter === 'function' ? api.regionCenter(qr.uuid) : null;
+                if (!qc) continue;
+                var qd = me ? tileDistance(me, qc) : 0;
+                if (score > questScore || (score === questScore && qd < questD)) { questBest = qr.uuid; questScore = score; questD = qd; }
+            }
+            if (questBest) best = questBest;
+        }
         xpAutoPick = best ? { tier: tier, cap: cap, uuid: best } : null;
         return best;
     }
@@ -4318,12 +4436,13 @@
             if (!center) { skipXpRegion(api, uuid, now); return; }
             if (questTeleports() && !xp.walk) {
                 if (xp.tpAt && now - xp.tpAt < XP_REGION_ARRIVE_MS) return;
-                // A teleport the game ignored or undid (a town still closing, the hero snapped back):
-                // try again a few times, then walk there instead.
-                if (xp.tpAt && (xp.tpTries || 0) >= XP_REGION_TELEPORT_TRIES) { xp.walk = true; xp.travel = null; return; }
+                // Only a teleport the game undid (the hero is back where he teleported from) counts;
+                // one that worked but was followed by a fight or a trip elsewhere is simply repeated.
+                if (xp.tpAt && xp.tpFrom && tileDistance(me, xp.tpFrom) < 1.5) xp.tpTries = (xp.tpTries || 0) + 1;
+                if ((xp.tpTries || 0) >= XP_REGION_TELEPORT_TRIES) { xp.walk = true; xp.travel = null; xp.from = { x: me.x, y: me.y }; return; }
                 var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(center) : null;
                 xp.tpAt = now;
-                xp.tpTries = (xp.tpTries || 0) + 1;
+                xp.tpFrom = { x: me.x, y: me.y };
                 if (api.teleportTo(land && typeof land.x === 'number' ? land : center) === false) skipXpRegion(api, uuid, now);
                 return;
             }
@@ -4435,7 +4554,9 @@
     }
 
     function doStartBattle() {
-        if (window.inBattle || window.gigaRefillActive || window.gigaTourActive) return;
+        if (window.inBattle) return;
+        // A refill trip or tour moves the hero: XP Region starts its travel afresh afterwards.
+        if (window.gigaRefillActive || window.gigaTourActive) { xpState = null; return; }
         var api = window.gigaSceneApi;
         if (!api) return; // only on the world map
         var now = Date.now();
@@ -5030,6 +5151,12 @@
         wrap.appendChild(makeToggle('Auto Class Upgrade', 'Buy the next class your current class leads to as soon as level and orns allow (then re-optimize gear)', window.autoClassUpgrade, function (checked) {
             window.autoClassUpgrade = checked;
             upkeepNext.job = 0;
+            syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Guild Quests', 'Take Adventurer\'s Guild kill quests of your tier and the tier below, turn in finished ones, drop ones stuck for 12 h; Auto Battle prefers their monsters', window.autoGuildQuests, function (checked) {
+            window.autoGuildQuests = checked;
+            upkeepNext.guild = 0;
             syncUpkeep();
             saveSettings();
         }));

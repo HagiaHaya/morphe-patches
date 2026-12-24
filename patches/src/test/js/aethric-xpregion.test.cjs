@@ -314,3 +314,19 @@ test('best for my tier leaves a region with no monsters for another one of the s
     assert.match(g.toast.textContent, /^XP Region: no monsters in Fen Lagoon; trying another region/);
     assert.ok(g.teleports().some(([x]) => x === 320), 'moved to the bridge (also T2)');
 });
+
+test('teleports that work but are followed by refill trips never count as unreachable', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    for (let trip = 0; trip < 4; trip++) {
+        await g.battle(2);                       // teleported into the lagoon
+        g.moveHero(0, 0);                        // a refill trip takes him home
+        g.window.gigaRefillActive = true;
+        await g.battle(3);
+        g.window.gigaRefillActive = false;
+        await g.battle(8);
+    }
+    assert.doesNotMatch(g.toast.textContent || '', /cannot reach|Movement seems stuck/);
+    assert.equal(g.walks().filter(([x]) => x < 100).length, 0, 'never fell back to walking across the map');
+    assert.ok(g.teleports().filter(([x]) => x === 120).length >= 4);
+});
