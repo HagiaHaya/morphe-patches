@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T09:28:10",
-  "description": "## [1.6.0-dev.39](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.38...v1.6.0-dev.39) (2026-12-24)\n\n### ✨ New Features\n\n* **Aethric:** Astral Tree, Claim Rewards and Auto Class Upgrade ([41bc983](https://github.com/HagiaHaya/morphe-patches/commit/41bc9838d18bd823467f192230230cc44b01f07c))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.39/patches-1.6.0-dev.39.mpp",
+  "created_at": "2026-12-24T09:36:20",
+  "description": "## [1.6.0-dev.40](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.39...v1.6.0-dev.40) (2026-12-24)\n\n### ✨ New Features\n\n* **Aethric:** Origin Town Builder ([776b4ff](https://github.com/HagiaHaya/morphe-patches/commit/776b4ff5c7d3fc2e1b84a2776d667d5741693a5b))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.40/patches-1.6.0-dev.40.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.39"
+  "version": "1.6.0-dev.40"
 }
