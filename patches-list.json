@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.6.0-dev.33",
+  "version": "1.6.0-dev.34",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -207,10 +207,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -302,10 +302,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -1342,10 +1342,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -1457,10 +1457,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -1843,10 +1843,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -3237,10 +3237,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -3703,10 +3703,10 @@
           "formFactor": "MOBILE",
           "targets": [
             {
-              "version": "7.3.11",
+              "version": "7.3.12",
               "versionCodes": null,
               "isExperimental": false,
-              "minSdk": 32,
+              "minSdk": 28,
               "description": null
             }
           ]

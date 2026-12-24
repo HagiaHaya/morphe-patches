@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.33** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.34** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -100,7 +100,7 @@
 
 ## Jakdojade (com.citynav.jakdojade.pl.android)
 
-**Supported versions:** `7.3.11`
+**Supported versions:** `7.3.12`
 
 | Patch | Details |
 |---|---|
