@@ -1,3 +1,9 @@
+## [1.6.0-dev.37](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.36...v1.6.0-dev.37) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Save every Quick Hacks setting across restarts ([690a833](https://github.com/HagiaHaya/morphe-patches/commit/690a833593ffd1239a5b959d2c4823a29c4818aa))
+
 ## [1.6.0-dev.36](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.35...v1.6.0-dev.36) (2026-12-24)
 
 ### 🐛 Bug Fixes
