@@ -1396,6 +1396,7 @@
     var UPKEEP_EVERY_MS = 10 * 60000;
     var UPKEEP_REFUSED_MS = 60 * 60000;
     var UPKEEP_MAX_UNLOCKS = 20;
+    var UPKEEP_JOB_TIMEOUT_MS = 2 * 60000;
     var ASTRAL_SETTLE_MS = 15000;
     var upkeepTimer = null;
     var upkeepBusy = false;
@@ -1756,6 +1757,8 @@
         if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoGuildQuests) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
+        // A request that never answered (seen live: upkeep stood still for hours) is given up.
+        if (upkeepBusy && now - upkeepBusy.at > UPKEEP_JOB_TIMEOUT_MS) upkeepBusy = false;
         if (buildTrip) performBuildTrip(now);
         else if (!upkeepBusy && bridge && typeof bridge.get === 'function' && !window.inBattle) {
             var job = null;
@@ -1765,8 +1768,9 @@
             else if (window.autoBuildHome && now >= upkeepNext.build) job = upkeepBuild;
             else if (window.autoGuildQuests && now >= upkeepNext.guild) job = upkeepGuild;
             if (job) {
-                upkeepBusy = true;
-                var done = function () { upkeepBusy = false; };
+                var run = upkeepBusy = { at: now };
+                // Only this run may clear the flag: a late answer after the timeout changes nothing.
+                var done = function () { if (upkeepBusy === run) upkeepBusy = false; };
                 try { job(bridge, now).then(done, done); } catch (e) { done(); console.warn('[GigaQuickHacks] upkeep error:', e); }
             }
         }

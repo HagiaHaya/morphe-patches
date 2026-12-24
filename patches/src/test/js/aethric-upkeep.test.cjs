@@ -131,3 +131,15 @@ test('cycling the Astral Tree button spends only on the branch it ends on', asyn
     await g.tick(30);
     assert.deepEqual(g.unlocked, ['p1', 'p2']);
 });
+
+test('a request that never answers does not stop the daily upkeep for good', async () => {
+    const g = upkeepGame();
+    g.responses['GET https://srv/api/astraltree/'] = () => new Promise(() => {}); // hangs forever
+    g.window.astralBranch = 'any';
+    g.window.autoClassUpgrade = true;
+    g.window.syncUpkeep();
+    await g.tick(20);
+    assert.equal(g.calls.filter(c => c[0] === 'post' && /me\/job/.test(c[1])).length, 0, 'still waiting on the tree');
+    await g.tick(30, 5000); // 2.5 minutes
+    assert.equal(g.calls.filter(c => c[0] === 'post' && /me\/job/.test(c[1])).length, 1, 'class upgrade ran after the timeout');
+});
