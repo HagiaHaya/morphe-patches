@@ -6333,6 +6333,29 @@ var Ac = Ti((Kc, Ie) => {
                     return out;
                 },
                 refresh: cb => gigaSelf.populate(cb),
+                //GIGA: Auto World Raid: raid markers on the map with their tap range
+                raids: () => {
+                    const out = [];
+                    const gp = gigaSelf.populations && gigaSelf.populations.raids;
+                    for (const gn of Object.values(gp ? gp.nodes : {})) {
+                        if (!gn || gn.removed || !gn.entity || !gn.entity.uuid) continue;
+                        const e = gn.entity, gl = e.location;
+                        const loc = gl ? { x: gl[1], y: gl[0] } : gn.location;
+                        if (!loc) continue;
+                        out.push({
+                            uuid: e.uuid,
+                            context: e.context,
+                            name: e.name,
+                            tier: e.tier,
+                            level: e.level,
+                            is_berserk: !!e.is_berserk,
+                            x: loc.x,
+                            y: loc.y,
+                            range: typeof gn.getInteractionRange === "function" ? gn.getInteractionRange() : 15
+                        });
+                    }
+                    return out;
+                },
                 //GIGA: Fight range: the marker's own tap range (interactionrange + view distance / 50)
                 fightRange: id => {
                     const gn = gigaNode(id);
