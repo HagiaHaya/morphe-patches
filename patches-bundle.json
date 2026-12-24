@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T03:34:02",
-  "description": "## [1.6.0-dev.34](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.33...v1.6.0-dev.34) (2026-12-24)\n\n### 🚀 Updated App Support\n\n* **Jakdojade:** Support version 7.3.12 ([6f72765](https://github.com/HagiaHaya/morphe-patches/commit/6f727658180ced7ee8833a59886a3f7633510680))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.34/patches-1.6.0-dev.34.mpp",
+  "created_at": "2026-12-24T07:27:34",
+  "description": "## [1.6.0-dev.35](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.34...v1.6.0-dev.35) (2026-12-24)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Continue closes game cards; Battle Action is saved ([7c7f009](https://github.com/HagiaHaya/morphe-patches/commit/7c7f009446885c643f78bcadb7ffe2364f52fa90))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.35/patches-1.6.0-dev.35.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.34"
+  "version": "1.6.0-dev.35"
 }
