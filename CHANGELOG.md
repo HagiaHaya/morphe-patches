@@ -1,3 +1,9 @@
+## [1.6.0-dev.43](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.42...v1.6.0-dev.43) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Guild hunts, Prefer Best Monsters, Recover When Stuck, session stats ([1509506](https://github.com/HagiaHaya/morphe-patches/commit/1509506cfdc66e89110f3f01fdd3a3b3a4346813))
+
 ## [1.6.0-dev.42](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.41...v1.6.0-dev.42) (2026-12-24)
 
 ### ✨ New Features
