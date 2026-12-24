@@ -71,6 +71,8 @@
     ensureGlobal('autoBuildHome', false);
     ensureGlobal('autoWorldRaid', false);
     ensureGlobal('autoGuildQuests', false);
+    ensureGlobal('preferBestMobs', false);
+    ensureGlobal('autoRecover', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
     ensureGlobal('refreshLastWalk', false);
@@ -670,6 +672,10 @@
         if (api && typeof api.questNeeds === 'function') {
             var needed = mobs.filter(function (el) { return api.questNeeds(el.getAttribute('id')); });
             if (needed.length && needed.length < mobs.length) mobs = needed;
+        }
+        if (window.preferBestMobs && api && me) {
+            var preferred = bestMobs(mobs, api);
+            if (preferred.length) mobs = preferred;
         }
         for (var k = 0; k < mobs.length; k++) {
             var d = NaN;
@@ -1602,6 +1608,26 @@
     var GUILD_STALE_MS = 12 * 3600000;
     var GUILD_PROGRESS_KEY = 'gigaGuildProgress';
     var guildQuestRegions = {}; // region uuid -> open guild quest kill tasks living there
+    var GUILD_HUNT_EVERY_MS = 60 * 60000;
+    var GUILD_HUNT_MS = 10 * 60000;
+    var guildHunt = null;   // { until, types: {typeId: name} }
+    var guildHuntNext = 0;
+    var bossCache = {};     // monster type -> true/false (codex is_boss)
+
+    function monsterIsBoss(bridge, typeId) {
+        if (bossCache[typeId] != null) return Promise.resolve(bossCache[typeId]);
+        if (!bridge.endpoints.codex) return Promise.resolve(false);
+        return bridge.get(bridge.endpoints.codex, { entry: typeId }).then(function (r) {
+            var e = r && Array.isArray(r.result) ? r.result[0] : null;
+            bossCache[typeId] = !!(e && (e.is_boss || e.superboss));
+            return bossCache[typeId];
+        }, function () { return false; });
+    }
+
+    function questHasBoss(bridge, quest) {
+        var ids = (quest.tasks || []).filter(function (t) { return t && t.key === 'monsters' && t.subject_id; }).map(function (t) { return t.subject_id; });
+        return Promise.all(ids.map(function (id) { return monsterIsBoss(bridge, id); })).then(function (flags) { return flags.indexOf(true) !== -1; });
+    }
 
     function pickGuildAccepts(board, heroTier, slots) {
         if (!(slots > 0)) return [];
@@ -1619,6 +1645,7 @@
         upkeepNext.guild = now + UPKEEP_EVERY_MS;
         if (!bridge.endpoints || !bridge.endpoints.guild || !bridge.endpoints.tracker) return Promise.resolve();
         var took = 0, turned = 0, dropped = 0;
+        var huntMsg = '';
         var tier = questHeroTier();
         return bridge.post(bridge.endpoints.tracker, { action: 'sync' }).then(function (sync) {
             var quests = parseTrackedQuests(sync, null).filter(function (q) { return /guild/i.test(String(q.typeId || '')) || /Adventurer's Guild/.test(String(q.name || '')); });
@@ -1629,7 +1656,7 @@
             quests.forEach(function (q) {
                 if (q.allComplete && q.canComplete) {
                     chain = chain.then(function () {
-                        return bridge.post(bridge.endpoints.tracker, { action: 'complete', uuid: q.uuid, type_id: q.typeId }).then(function (r) { if (r && r.success !== false) turned++; });
+                        return bridge.post(bridge.endpoints.tracker, { action: 'complete', uuid: q.uuid, type_id: q.typeId }).then(function (r) { if (r && r.success !== false) { turned++; window.gigaSessionStats.quests++; } });
                     });
                     return;
                 }
@@ -1656,6 +1683,29 @@
                     if (t && t.key === 'monsters' && t.subjectId && t.done < t.total) { killTypes.push(t.subjectId); questCodexLocations(t.subjectId, now); }
                 });
             });
+            // Once an hour a 10-minute guild hunt for the open quests' (non-boss) monsters.
+            chain = chain.then(function () {
+                if (now < guildHuntNext) return;
+                var names = {};
+                quests.forEach(function (q) {
+                    if (q.allComplete) return;
+                    (q.tasks || []).forEach(function (t) {
+                        if (t && t.key === 'monsters' && t.subjectId && t.done < t.total) names[t.subjectId] = String(t.label || t.subjectId).replace(/^Defeat\s+/, '');
+                    });
+                });
+                var ids = Object.keys(names);
+                var keep = {};
+                var checks = ids.map(function (id) {
+                    return monsterIsBoss(bridge, id).then(function (boss) { if (!boss) keep[id] = names[id]; });
+                });
+                return Promise.all(checks).then(function () {
+                    var kept = Object.keys(keep);
+                    if (!kept.length) return;
+                    guildHuntNext = now + GUILD_HUNT_EVERY_MS;
+                    guildHunt = { until: now + GUILD_HUNT_MS, types: keep };
+                    huntMsg = 'Guild hunt: ' + kept.map(function (k) { return keep[k]; }).join(', ') + ' (10 min)';
+                });
+            });
             chain = chain.then(function () {
                 var regionsWanted = {};
                 killTypes.forEach(function (type) {
@@ -1672,11 +1722,16 @@
                     var slots = GUILD_MAX_QUESTS - open - took;
                     if (slots <= 0) return;
                     return bridge.get(bridge.endpoints.guild, { tier: String(t) }).then(function (r) {
-                        var picks = pickGuildAccepts(r && r.result, tier, slots);
+                        var picks = pickGuildAccepts(r && r.result, tier, 99);
                         var inner = Promise.resolve();
                         picks.forEach(function (q) {
                             inner = inner.then(function () {
-                                return bridge.post(bridge.endpoints.guild, { tier: String(t), action: 'accept', quest_uuid: q.uuid }).then(function (res) { if (res && res.success) took++; });
+                                if (GUILD_MAX_QUESTS - open - took <= 0) return;
+                                // A quest after a boss is rarely finished: leave it on the board.
+                                return questHasBoss(bridge, q).then(function (boss) {
+                                    if (boss) return;
+                                    return bridge.post(bridge.endpoints.guild, { tier: String(t), action: 'accept', quest_uuid: q.uuid }).then(function (res) { if (res && res.success) took++; });
+                                });
                             });
                         });
                         return inner;
@@ -1685,10 +1740,13 @@
             });
             return chain;
         }).then(function () {
+            var parts = [];
             if (took || turned || dropped) {
                 questData.needRefresh = true;
-                notify('Guild: took ' + took + ' quest' + (took === 1 ? '' : 's') + ', turned in ' + turned + (dropped ? ', dropped ' + dropped + ' stale' : ''));
+                parts.push('Guild: took ' + took + ' quest' + (took === 1 ? '' : 's') + ', turned in ' + turned + (dropped ? ', dropped ' + dropped + ' stale' : ''));
             }
+            if (huntMsg) parts.push(huntMsg);
+            if (parts.length) notify(parts.join(' · '));
         });
     }
 
@@ -1719,6 +1777,139 @@
         var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoGuildQuests;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
+    }
+
+    /* ---- Fight learning, session stats, freeze guard -------------------- */
+    // Every fight is recorded per monster name (XP, time, won / fled / lost) in localStorage, so
+    // Auto Battle can prefer the monsters that pay best ("Prefer Best Monsters"), and the session
+    // panel can show rates. A fight with no result when it closes was fled (Auto Exit, flee).
+    var MOB_STATS_KEY = 'gigaMobStats';
+    var MOB_STATS_MAX = 300;
+    var currentFight = null; // { uuid, name, at, result }
+    window.gigaSessionStats = window.gigaSessionStats || { fights: 0, wins: 0, flees: 0, losses: 0, refills: 0, quests: 0 };
+
+    window.gigaNoteBattleEnd = function (result) {
+        if (currentFight && result) currentFight.result = result;
+    };
+
+    // Session XP from the hero's own total (fights, quests and rewards alike); gold and orns from fights.
+    var sessionXpStart = null;
+    function heroXpKnown() {
+        return window.currentUser && typeof window.currentUser.experience === 'number';
+    }
+    function sessionXp() {
+        if (!heroXpKnown()) return Number(window.totalExperience) || 0;
+        if (sessionXpStart === null) sessionXpStart = window.currentUser.experience - (Number(window.totalExperience) || 0);
+        return Math.max(0, window.currentUser.experience - sessionXpStart);
+    }
+
+    function mobScore(s) {
+        return s && s.ms > 0 ? Math.round(s.xp / s.ms * 60000) : 0;
+    }
+
+    function trackFights(now) {
+        var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
+        if (gb && gb.uuid) {
+            if (!currentFight || currentFight.uuid !== gb.uuid) {
+                var foe = null;
+                var opp = gb.opponents || {};
+                for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].name) { foe = opp[k].name; break; }
+                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null };
+            }
+            return;
+        }
+        if (window.inBattle || !currentFight) return;
+        var fight = currentFight;
+        currentFight = null;
+        var session = window.gigaSessionStats;
+        var r = fight.result;
+        var kind = !r ? 'flees' : r.won ? 'wins' : 'losses';
+        session.fights++;
+        session[kind]++;
+        if (r && r.won) {
+            window.totalGold = (Number(window.totalGold) || 0) + (Number(r.gold) || 0);
+            window.totalOrns = (Number(window.totalOrns) || 0) + (Number(r.orns) || 0);
+            if (!heroXpKnown()) window.totalExperience = (Number(window.totalExperience) || 0) + (Number(r.exp) || 0);
+        }
+        if (!fight.name) return;
+        var all = readStored(MOB_STATS_KEY) || {};
+        var s = all[fight.name] || { fights: 0, wins: 0, flees: 0, losses: 0, xp: 0, ms: 0 };
+        s.fights++;
+        s[kind]++;
+        s.xp += r && r.won ? Number(r.exp) || 0 : 0;
+        s.ms += Math.max(0, now - fight.at);
+        all[fight.name] = s;
+        var names = Object.keys(all);
+        if (names.length > MOB_STATS_MAX) {
+            names.sort(function (a, b) { return all[a].fights - all[b].fights; });
+            for (var i = 0; i < names.length - MOB_STATS_MAX; i++) delete all[names[i]];
+        }
+        writeStored(MOB_STATS_KEY, all);
+    }
+
+    // Among the mobs in reach, the name with the most XP per minute; monsters fought 3+ times and
+    // won less than half of the time are left out; never-fought ones get the best known score so
+    // they are tried.
+    function bestMobs(mobs, api) {
+        var stats = readStored(MOB_STATS_KEY) || {};
+        var me = api.origin();
+        var list = typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var nameOf = {};
+        for (var i = 0; i < list.length; i++) if (list[i] && list[i].id) nameOf[list[i].id] = list[i].name;
+        var top = 0;
+        for (var n in stats) if (Object.prototype.hasOwnProperty.call(stats, n)) top = Math.max(top, mobScore(stats[n]));
+        var best = [], bestScore = -1;
+        for (var m = 0; m < mobs.length; m++) {
+            var id = mobs[m].getAttribute('id');
+            var pos = api.mob(id);
+            if (!me || !pos || tileDistance(me, pos) > fightReach(api, id)) continue;
+            var s = stats[nameOf[id]];
+            if (s && s.fights >= 3 && s.wins / s.fights < 0.5) continue;
+            var score = s && s.fights >= 2 ? mobScore(s) : top;
+            if (score > bestScore) { best = [mobs[m]]; bestScore = score; }
+            else if (score === bestScore) best.push(mobs[m]);
+        }
+        return best;
+    }
+
+    // Freeze guard: with automation on, no hero movement and no XP for 10 minutes means the game
+    // is stuck (a card left open, a map that stopped answering). Close cards first; still stuck two
+    // minutes later, reload the game (at most every 20 minutes).
+    var FREEZE_STUCK_MS = 10 * 60000;
+    var FREEZE_RELOAD_AFTER_MS = 2 * 60000;
+    var FREEZE_RELOAD_GAP_MS = 20 * 60000;
+    var FREEZE_KEY = 'gigaLastRecover';
+    var freezeState = { key: null, since: 0, cleared: false };
+
+    function freezeGuardCheck(now) {
+        var active = window.autoRecover && (window.activateAutoBattle || window.autoQuest || window.autoFisher);
+        if (!active) { freezeState = { key: null, since: now, cleared: false }; return; }
+        var api = window.gigaSceneApi;
+        var pos = api && typeof api.origin === 'function' ? api.origin() : null;
+        var hero = window.currentUser || {};
+        var town = window.gigaTownApi && typeof window.gigaTownApi.uuid === 'function' ? window.gigaTownApi.uuid() : '';
+        var key = (pos ? pos.x + ',' + pos.y : 'town:' + town) + '|' + hero.experience + '|' + (window.inBattle ? 'b' : '');
+        if (key !== freezeState.key) { freezeState = { key: key, since: now, cleared: false }; return; }
+        var idle = now - freezeState.since;
+        if (idle < FREEZE_STUCK_MS) return;
+        if (!freezeState.cleared) {
+            freezeState.cleared = true;
+            var btn = findClickableByText('Continue') || findClickableByText('Choose later');
+            if (btn) { try { btn.click(); } catch (e) { /* ignore */ } }
+            return;
+        }
+        if (idle < FREEZE_STUCK_MS + FREEZE_RELOAD_AFTER_MS) return;
+        var last = Number(readStored(FREEZE_KEY));
+        if (last && now - last < FREEZE_RELOAD_GAP_MS) return;
+        writeStored(FREEZE_KEY, now);
+        freezeState = { key: null, since: now, cleared: false };
+        notify('No movement or XP for 12 minutes: reloading the game');
+        try { if (window.location && typeof window.location.reload === 'function') window.location.reload(); } catch (e) { /* ignore */ }
+    }
+
+    if (typeof setInterval === 'function') {
+        setInterval(function () { try { trackFights(Date.now()); } catch (e) { /* ignore */ } }, 1000);
+        setInterval(function () { try { freezeGuardCheck(Date.now()); } catch (e) { /* ignore */ } }, 30000);
     }
 
     /* ---- Auto Fisher ---------------------------------------------------- */
@@ -1980,6 +2171,7 @@
             window.gigaRefillActive = false;
             return;
         }
+        if (refill.bought.length && window.gigaSessionStats) window.gigaSessionStats.refills++;
         var boughtTotals = {};
         for (var i = 0; i < refill.bought.length; i++) {
             var bought = refill.bought[i];
@@ -4209,6 +4401,10 @@
             for (var i = 0; i < targets.length; i++) out[targets[i].typeId] = targets[i].name || targets[i].typeId;
             return out;
         }
+        if (!window.autoBattleQuestOnly && window.autoGuildQuests && guildHunt && now < guildHunt.until) {
+            for (var g in guildHunt.types) if (Object.prototype.hasOwnProperty.call(guildHunt.types, g)) out[g] = guildHunt.types[g];
+            return out;
+        }
         if (!window.autoBattleQuestOnly) return null;
         var bridge = window.gigaQuestBridge;
         if (!bridge || !bridge.endpoints) return null; // no quest data: wait for quest mobs nearby
@@ -5154,7 +5350,15 @@
             syncUpkeep();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Guild Quests', 'Take Adventurer\'s Guild kill quests of your tier and the tier below, turn in finished ones, drop ones stuck for 12 h; Auto Battle prefers their monsters', window.autoGuildQuests, function (checked) {
+        wrap.appendChild(makeToggle('Prefer Best Monsters', 'Among monsters in reach, fight the kinds that gave the most XP per minute so far, and avoid ones you lose to or flee from', window.preferBestMobs, function (checked) {
+            window.preferBestMobs = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Recover When Stuck', 'With automation on and no movement or XP for 10 minutes: close game cards, and reload the game if still stuck 2 minutes later (at most every 20 minutes)', window.autoRecover, function (checked) {
+            window.autoRecover = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Guild Quests', 'Take Adventurer\'s Guild kill quests of your tier and the tier below (not boss quests), turn in finished ones, drop ones stuck for 12 h; Auto Battle prefers their monsters and hunts them 10 minutes every hour', window.autoGuildQuests, function (checked) {
             window.autoGuildQuests = checked;
             upkeepNext.guild = 0;
             syncUpkeep();
@@ -5476,8 +5680,18 @@
             '<div class="giga-qh-stat"><span>Experience</span><strong id="giga-stat-exp">0</strong></div>' +
             '<div class="giga-qh-stat"><span>Gold</span><strong id="giga-stat-gold">0</strong></div>' +
             '<div class="giga-qh-stat"><span>Orns</span><strong id="giga-stat-orns">0</strong></div>' +
-            '<div class="giga-qh-stat"><span>Session</span><strong id="giga-stat-time">0m</strong></div>';
+            '<div class="giga-qh-stat"><span>Session</span><strong id="giga-stat-time">0m</strong></div>' +
+            '<div class="giga-qh-stat"><span>XP / hour</span><strong id="giga-stat-xph">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Gold / hour</span><strong id="giga-stat-goldh">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Orns / hour</span><strong id="giga-stat-ornsh">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Refill trips</span><strong id="giga-stat-refills">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Fights</span><strong id="giga-stat-fights">0</strong></div>' +
+            '<div class="giga-qh-stat"><span>Guild quests done</span><strong id="giga-stat-quests">0</strong></div>';
         wrap.appendChild(stats);
+        var best = document.createElement('div');
+        best.className = 'giga-qh-results';
+        best.id = 'giga-stat-best';
+        wrap.appendChild(best);
         updateStats();
         var resetStats = document.createElement('button');
         resetStats.type = 'button';
@@ -5488,6 +5702,8 @@
             window.totalGold = 0;
             window.totalOrns = 0;
             window.sessionStarted = Date.now();
+            window.gigaSessionStats = { fights: 0, wins: 0, flees: 0, losses: 0, refills: 0, quests: 0 };
+            sessionXpStart = null;
             updateStats();
         });
         wrap.appendChild(resetStats);
@@ -5505,6 +5721,7 @@
         var gold = document.getElementById('giga-stat-gold');
         var orns = document.getElementById('giga-stat-orns');
         var time = document.getElementById('giga-stat-time');
+        window.totalExperience = sessionXp();
         if (expEl) expEl.textContent = formatNumber(window.totalExperience);
         if (gold) gold.textContent = formatNumber(window.totalGold);
         if (orns) orns.textContent = formatNumber(window.totalOrns);
@@ -5513,6 +5730,23 @@
             var hours = Math.floor(seconds / 3600);
             var minutes = Math.floor((seconds % 3600) / 60);
             time.textContent = hours > 0 ? hours + 'h ' + minutes + 'm' : minutes + 'm';
+        }
+        var hoursRun = Math.max(1 / 60, (Date.now() - (window.sessionStarted || Date.now())) / 3600000);
+        var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+        set('giga-stat-xph', formatNumber(Math.round((Number(window.totalExperience) || 0) / hoursRun)));
+        set('giga-stat-goldh', formatNumber(Math.round((Number(window.totalGold) || 0) / hoursRun)));
+        set('giga-stat-ornsh', formatNumber(Math.round((Number(window.totalOrns) || 0) / hoursRun)));
+        var ss = window.gigaSessionStats || {};
+        set('giga-stat-refills', formatNumber(ss.refills || 0));
+        set('giga-stat-quests', formatNumber(ss.quests || 0));
+        set('giga-stat-fights', (ss.fights || 0) + ' (' + (ss.wins || 0) + ' won, ' + (ss.flees || 0) + ' fled, ' + (ss.losses || 0) + ' lost)');
+        var bestEl = document.getElementById('giga-stat-best');
+        if (bestEl) {
+            var all = readStored(MOB_STATS_KEY) || {};
+            var rows = Object.keys(all).filter(function (n) { return all[n].fights >= 1; })
+                .sort(function (a, b) { return mobScore(all[b]) - mobScore(all[a]); }).slice(0, 5)
+                .map(function (n) { return n + ': ' + formatNumber(mobScore(all[n])) + ' XP/min of fighting, ' + Math.round(100 * all[n].wins / all[n].fights) + '% won'; });
+            bestEl.textContent = rows.length ? 'Best monsters: ' + rows.join(' · ') : '';
         }
     }
 

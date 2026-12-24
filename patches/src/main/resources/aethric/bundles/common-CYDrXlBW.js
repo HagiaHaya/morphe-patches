@@ -36905,6 +36905,8 @@ let Za = class extends ne {
         window.lastBattleResult = t
         //GIGA: Auto Equip sees the loot of a won fight
         if (!this.replay && t.won && typeof window.gigaNoteLoot === "function") window.gigaNoteLoot(t.items)
+        //GIGA: Fight learning and session stats see every finished fight
+        if (!this.replay && typeof window.gigaNoteBattleEnd === "function") window.gigaNoteBattleEnd(t)
         //GIGA: Auto Continue - automatically dismiss the battle result screen when enabled
         if ((window.autoContinue || (window.autoFisher && this.battle && this.battle.uuid === window.gigaFishingBattle) || window.autoQuest) && !this.replay) {
             var gigaSelf = this;
@@ -37001,9 +37003,7 @@ let Za = class extends ne {
             window.refreshLastWalk = true
         }
         if (window.lastBattleResult != null) {
-            window.totalExperience = (window.totalExperience || 0) + window.lastBattleResult.exp
-            window.totalGold = (window.totalGold || 0) + window.lastBattleResult.gold
-            window.totalOrns = (window.totalOrns || 0) + window.lastBattleResult.orns
+            //GIGA: session XP / gold / orns are counted by Quick Hacks (every fight, NaN-safe)
             window.lastBattleResult = null
             window.expBar = document.getElementById("expbar")
             if (window.expBar == null) {
