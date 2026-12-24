@@ -1,3 +1,9 @@
+## [1.6.0-dev.44](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.43...v1.6.0-dev.44) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Daily upkeep survives a request that never answers ([bde6529](https://github.com/HagiaHaya/morphe-patches/commit/bde65294ccf7ae248aa178ea6c67a167480e340d))
+
 ## [1.6.0-dev.43](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.42...v1.6.0-dev.43) (2026-12-24)
 
 ### ✨ New Features
