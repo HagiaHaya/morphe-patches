@@ -1,3 +1,9 @@
+## [1.6.0-dev.42](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.41...v1.6.0-dev.42) (2026-12-24)
+
+### ✨ New Features
+
+* **Aethric:** Guild Quests; XP Region keeps reaching tier-5 regions ([27e26c7](https://github.com/HagiaHaya/morphe-patches/commit/27e26c7f683f89b58b3978e9003181e4f99466e8))
+
 ## [1.6.0-dev.41](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.40...v1.6.0-dev.41) (2026-12-24)
 
 ### ✨ New Features
