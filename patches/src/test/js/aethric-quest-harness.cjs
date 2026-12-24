@@ -18,7 +18,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // Names inside the Quick Hacks closure the tests call directly.
 const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'itemTaskName', 'parseItemObjectives',
     'dropSources', 'shopBuyRequest', 'findShopOffer', 'chooseQuestObjective', 'makeQuestTravel', 'questTravelStep',
-    'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText'];
+    'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText', 'chooseJunk'];
 
 function element() {
     return {
@@ -58,7 +58,7 @@ function game(storage = {}) {
     const expose = EXPOSED.map(n => n + ': typeof ' + n + " === 'function' ? " + n + ' : null').join(', ');
     const exposed = quick.replace('if (document.readyState ===',
         'window.syncQuests = syncAutoQuests; window.questTick = autoQuestTick; window.__qm = { ' + expose + ' }; ' +
-        "window.tourTick = typeof allTownsTourTick === 'function' ? allTownsTourTick : null; window.fishTick = autoFisherTick; window.battleTick = autoBattleTick; window.equipTick = typeof autoEquipTick === 'function' ? autoEquipTick : null; window.syncEquip = typeof syncAutoEquip === 'function' ? syncAutoEquip : null; window.filtersTab = buildFiltersTab; " +
+        "window.tourTick = typeof allTownsTourTick === 'function' ? allTownsTourTick : null; window.fishTick = autoFisherTick; window.battleTick = autoBattleTick; window.equipTick = typeof autoEquipTick === 'function' ? autoEquipTick : null; window.syncEquip = typeof syncAutoEquip === 'function' ? syncAutoEquip : null; window.junkTick = typeof autoJunkTick === 'function' ? autoJunkTick : null; window.syncJunk = typeof syncAutoJunk === 'function' ? syncAutoJunk : null; window.filtersTab = buildFiltersTab; " +
         'if (document.readyState ===');
     runInNewContext(globals, context);
     runInNewContext(exposed, context);
