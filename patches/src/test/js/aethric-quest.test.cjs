@@ -21,7 +21,7 @@ function scene(quests, hints = [], layer = 'monsters') {
     const W = { metaHints: hints.map(n => ({ req_key: 'monsters', req_meta_hint: { cls_key: 'monsters', amount: amount(n) } })) };
     const gigaSelf = { populations, populate: done => done() };
     const [marker, population] = runInNewContext(`${classes}\n${bridge}\n[Object.create(Et.prototype), Object.create(ie.prototype)]`, {
-        gigaSelf, window, W, xi: a => a.num_acquired >= a.num_required, Ks: request => battles.push(request.uuid)
+        gigaSelf, window, W, xi: a => a.num_acquired >= a.num_required, Ks: request => battles.push(request.uuid), setTimeout: () => {}
     });
     Object.assign(marker, { entity, caption: {}, config: { layer } });
     population.nodes = { mob: marker };

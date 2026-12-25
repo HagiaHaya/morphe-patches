@@ -1012,3 +1012,25 @@ test('a hero sent far away mid-patrol jumps back to the patrol point', async () 
     for (let i = 0; i < 4; i++) { s.clock.now += 1000; s.window.questTick(); await s.flush(); }
     assert.deepEqual(s.calls.filter(c => c[0] === 'tp'), [['tp', 12, 31], ['tp', 15, 35]]);
 });
+
+test('engage goes on when the position refresh is refused (the server answers success:false about 1 in 9 times)', async () => {
+    // Seen live: 22 of 133 engages never got an answer, each costing Auto Battle's 5 s watchdog.
+    const bridge = avalonSource.match(/    const gigaNode = id =>[\s\S]*?window\.gigaSceneApi = \{[\s\S]*?\n            \};/)[0];
+    const timers = [];
+    const ks = [];
+    const gigaSelf = {
+        populations: { monsters: { nodes: { m1: { entity: { battlespec: 'monster', uuid: 'u1', location: [1, 1] } } } }, bosses: { nodes: {} } },
+        populate: () => {} // refused: never calls back
+    };
+    const context = { window: {}, gigaSelf, T: {}, W: { metaHints: [] }, j: {}, x: {}, St: {}, setTimeout: (fn, ms) => timers.push([fn, ms]),
+        Ks: (spec, ok) => { ks.push(spec.uuid); ok(); }, se: () => 0, pt: () => false, si: () => false, vh: 10 };
+    runInNewContext(bridge, context);
+    let answered = 0;
+    context.window.gigaSceneApi.engage('m1', () => answered++, () => answered++);
+    assert.deepEqual(ks, []);
+    timers.filter(t => t[1] >= 1000).forEach(t => t[0]());  // the refresh did not answer in time
+    assert.deepEqual(ks, ['u1'], 'the battle request went out anyway');
+    assert.equal(answered, 1);
+    timers.forEach(t => t[0]());
+    assert.equal(ks.length, 1, 'only once');
+});

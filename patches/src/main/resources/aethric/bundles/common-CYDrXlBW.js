@@ -36510,7 +36510,8 @@ let Za = class extends ne {
                 let myHpDif = window.startBattleHpPercent - window.battleUser.hp / window.battleUser.total_hp
                 let enemyHp = Object.values(this.battle.opponents).reduce((gs, go) => gs + Math.max(go.hp || 0, 0), 0)
                 let enemyHpDif = 1 - Math.min(enemyHp, window.startBattleEnemyHp) / window.startBattleEnemyHp
-                if (myHpDif > enemyHpDif) {
+                //GIGA: Trust Win Chance: no flee while the model gives this fight a good chance
+                if (myHpDif > enemyHpDif && !(typeof window.gigaKeepFighting === "function" && window.gigaKeepFighting(this))) {
                     window.battleToIgnore = window.battleToIgnore || []
                     window.battleToIgnore.push({
                         uuid: this.battle.entityId || (window.battleEnemy && window.battleEnemy.uuid),

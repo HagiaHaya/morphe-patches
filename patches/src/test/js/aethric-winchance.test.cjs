@@ -145,3 +145,51 @@ test('a mage\'s chance uses magic as the hitting stat', () => {
     g.window.currentUser.magic = 1500;
     assert.ok(g.window.__qm.winChance(v) > melee);
 });
+
+// Battle Log since the model shipped: of 664 fights it gave 90%+ at the start, Auto Exit fled 15
+// (e.g. a Great Wyvern left at 513 of 1100 HP with the hero at 1805 of 2790) and 1 was lost.
+test('Trust Win Chance: Auto Exit does not flee while the live chance is at or above the threshold', () => {
+    const g = game();
+    const { window } = g;
+    window.trustWinChance = true;
+    window.winChanceKeep = 0.75;
+    const good = withFoe(view(1800, 500));
+    const bad = withFoe(view(150, 1300));
+    assert.ok(g.window.__qm.winChance(good) >= 0.75 && g.window.__qm.winChance(bad) < 0.75);
+    assert.equal(window.gigaKeepFighting(good), true);
+    assert.equal(window.gigaKeepFighting(bad), false, 'a fight it rates low may still be left');
+    assert.match(g.toast.textContent, /Win \d+%: fighting on/);
+    window.trustWinChance = false;
+    assert.equal(window.gigaKeepFighting(good), false);
+});
+
+test('no model answer (raids, several foes): Auto Exit decides as before', () => {
+    const g = game();
+    g.window.trustWinChance = true;
+    const raid = withFoe(view(1800, 500));
+    raid.battle.battleType = 'worldraid';
+    assert.equal(g.window.gigaKeepFighting(raid), false);
+});
+
+test('the game asks Quick Hacks before Auto Exit leaves a fight', () => {
+    const { readFileSync, readdirSync } = require('node:fs');
+    const { join } = require('node:path');
+    const dir = join(__dirname, '../../main/resources/aethric/bundles');
+    const common = readFileSync(join(dir, readdirSync(dir).find(f => f.startsWith('common-'))), 'utf8');
+    assert.match(common, /if \(myHpDif > enemyHpDif && !\(typeof window\.gigaKeepFighting === "function" && window\.gigaKeepFighting\(this\)\)\) \{/);
+});
+
+test('Trust Win Chance (on) and its threshold (75%) are saved and on the Automation tab', () => {
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.trustWinChance, true);
+    assert.equal(g.window.winChanceKeep, 0.75);
+    const labels = [];
+    const walk = n => { if (!n) return; if (n.tagName === undefined && typeof n.textContent === 'string' && n.textContent) labels.push(n.textContent); (n.children || []).forEach(walk); };
+    walk(g.window.__qm.buildAutomationTab());
+    assert.ok(labels.includes('Trust Win Chance') && labels.includes('Keep Fighting From'));
+    Object.assign(g.window, { trustWinChance: false, winChanceKeep: 0.9 });
+    g.window.saveProfile();
+    const w = questGame(storage).window;
+    assert.deepEqual([w.trustWinChance, w.winChanceKeep], [false, 0.9]);
+});
