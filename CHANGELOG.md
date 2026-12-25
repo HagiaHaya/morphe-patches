@@ -1,3 +1,9 @@
+## [1.6.0-dev.63](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.62...v1.6.0-dev.63) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Trust Win Chance; engage when the position refresh is refused ([813a63f](https://github.com/HagiaHaya/morphe-patches/commit/813a63f1111617c8d921282aaf54b97a6b24d002))
+
 ## [1.6.0-dev.62](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.61...v1.6.0-dev.62) (2026-12-25)
 
 ### 🐛 Bug Fixes
