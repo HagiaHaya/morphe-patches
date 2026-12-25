@@ -1,3 +1,9 @@
+## [1.6.0-dev.55](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.54...v1.6.0-dev.55) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Heal Before Fights ([e0d79b5](https://github.com/HagiaHaya/morphe-patches/commit/e0d79b5ee2850aa106cc2426412743ea15700308))
+
 ## [1.6.0-dev.54](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.53...v1.6.0-dev.54) (2026-12-25)
 
 ### ✨ New Features
