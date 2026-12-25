@@ -273,3 +273,36 @@ test('a run lost in its first fight between two ticks counts as a run, not as "d
     await g.tick(3);
     assert.match(g.toast.textContent, /too hard/);
 });
+
+test('a run that won its fights and stopped at a floor break is not "too hard"; it is continued', async () => {
+    // Seen live: tier 1 runs won 2 fights (1 s each, between two ticks) and were rested as too hard.
+    const g = dungeonGame();
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(0)]);
+    await g.tick(9);
+    assert.deepEqual(g.startTiers, [['mushroom', 1]]);
+    g.window.gigaNoteBattleEnd({ won: true });
+    g.window.gigaNoteBattleEnd({ won: true });
+    g.endRun(); // floor 1 done: the scene goes back to the map
+    await g.tick(2);
+    assert.doesNotMatch(g.toast.textContent, /too hard/);
+    assert.match(g.toast.textContent, /2 fights won/);
+    await g.tick(10);
+    assert.equal(g.startTiers.filter(s => s[0] === 'mushroom').length, 2, 'the same dungeon again (next floor)');
+});
+
+test('a run whose first fight was lost is too hard', async () => {
+    const g = dungeonGame();
+    await g.tick(9);
+    g.window.gigaNoteBattleEnd({ won: false });
+    g.endRun();
+    await g.tick(2);
+    assert.match(g.toast.textContent, /too hard/);
+});
+
+test('with every tier-1 dungeon cooling down, a quest run does not take a fixed dungeon near the hero tier', async () => {
+    // Seen live: Beast Den (fixed T6, hero T7) taken as "easiest" and lost at once, again and again.
+    const g = dungeonGame({ available: { mushroom: false } });
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(0)]);
+    await g.tick(9);
+    assert.deepEqual(g.startTiers, []);
+});

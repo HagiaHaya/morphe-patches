@@ -145,3 +145,18 @@ test('a reload does not start another guild hunt within the hour', async () => {
     await again.tick(10);
     assert.doesNotMatch(again.toast.textContent, /Guild hunt/);
 });
+
+test('the guild hunt leaves out monsters of a tier 2+ below the hero (their regions hold only weak monsters)', async () => {
+    // Seen live: a hunt for a Drake (lv 100, hero 156) took the hero to a region of lv 8-40 monsters
+    // for 10 minutes at a tenth of the usual XP.
+    const g = guildGame();
+    Object.assign(g.window.currentUser, { level: 156, tier: 7 });
+    g.responses['GET codex'] = p => ({ success: true, result: [p.entry === 'drake' ? { uuid: 'drake', tier: 4, level_range: ['75', '100'] }
+        : { uuid: p.entry, tier: 7, level_range: ['150', '175'] }] });
+    const task = (id, done, total) => ({ key: 'monsters', subject_id: id, label: 'Defeat ' + id, progress: [done, total] });
+    g.setTracked([gq('d', [], { type_id: 'guild', tasks: [task('drake', 8, 10)] }), gq('y', [], { type_id: 'guild', tasks: [task('yeti', 0, 5)] })]);
+    g.window.autoGuildQuests = true;
+    g.window.syncUpkeep();
+    await g.tick(10);
+    assert.match(g.toast.textContent, /Guild hunt: yeti \(10 min\)/);
+});
