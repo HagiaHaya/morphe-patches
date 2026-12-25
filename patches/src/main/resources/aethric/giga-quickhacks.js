@@ -60,6 +60,7 @@
     ensureGlobal('autoBattleMinHpPercent', 20);
     ensureGlobal('autoBattleMinManaPercent', 0);
     ensureGlobal('inBattlePotions', false);
+    ensureGlobal('autoExpPotion', false);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
@@ -932,6 +933,9 @@
     // asked again until HP or mana fell below what it left, or HEAL_NOOP_HOLD_MS passed.
     var HEAL_NOOP_HOLD_MS = 300000;
     var healNoop = null;
+    // An Elixir use the server never answered is retried after this long.
+    var ELIXIR_PENDING_MS = 60000;
+    var elixirPendingAt = -Infinity;
 
     function isManaPotion(item) {
         return /mana_potion\.png$/.test(String((item && item.icon) || ''));
@@ -956,9 +960,18 @@
         }
         emptyBagNotified = false;
         // The server refills mana from mana potions only (never an Elixir for mana alone), so low
-        // mana with full HP and no mana potion is left alone instead of asking every few seconds.
+        // mana with full HP and no mana potion is not sent to the server's autoheal.
         var hpLow = hero.current_hp * 100 < hero.hp * 90;
-        if (!hpLow && !items.some(isManaPotion)) return;
+        if (!hpLow && !items.some(isManaPotion)) {
+            // Low mana, full HP, no mana potion: drink an Elixir directly (one at a time).
+            var elixir = chooseElixir(items, 'mana', hero.mana - hero.current_mana, true);
+            if (!elixir || typeof proxy.useItem !== 'function') return;
+            if (Date.now() - elixirPendingAt < ELIXIR_PENDING_MS) return;
+            lastHealAt = Date.now();
+            elixirPendingAt = lastHealAt;
+            proxy.useItem(elixir, function () { elixirPendingAt = -Infinity; });
+            return;
+        }
         if (healNoop && Date.now() - healNoop.at < HEAL_NOOP_HOLD_MS &&
             hero.current_hp >= healNoop.hp && hero.current_mana >= healNoop.mana) return;
         lastHealAt = Date.now();
@@ -968,6 +981,47 @@
             healNoop = after && after.current_hp <= before.hp && after.current_mana <= before.mana ?
                 { hp: after.current_hp, mana: after.current_mana, at: Date.now() } : null;
         });
+    }
+
+    /* ---- Use EXP Potions ------------------------------------------------ */
+    // A used EXP potion shows in the hero's active_items with its own exp_bonus (2 or 4) and
+    // `expires` in seconds (verified live); event bonuses (1.05) do not count. The hero object is
+    // not always refreshed, so a boost also ends at first-seen time + expires.
+    var EXP_POTION_RETRY_MS = 60000;
+    var expPotionAt = -Infinity;
+    var expBoostSeen = {};
+
+    function expBoostActive(hero, now) {
+        var list = (hero && hero.active_items) || [];
+        for (var i = 0; i < list.length; i++) {
+            var a = list[i];
+            if (!a || !(Number(a.exp_bonus) >= 2)) continue;
+            if (a.expires == null) return true;
+            var key = a.id + '|' + a.expires;
+            if (!(key in expBoostSeen)) expBoostSeen[key] = now;
+            if (expBoostSeen[key] + Number(a.expires) * 1000 > now) return true;
+        }
+        return false;
+    }
+
+    function performExpPotion(now) {
+        if (!window.autoExpPotion || window.inBattle || !(window.activateAutoBattle || window.autoQuest)) return;
+        if (now - expPotionAt < EXP_POTION_RETRY_MS) return;
+        var hero = liveHero();
+        if (!hero || expBoostActive(hero, now)) return;
+        var proxy = window.gigaPlayer;
+        if (!proxy || proxy.loading || typeof proxy.useItem !== 'function') return;
+        var bag = proxy.inventory || [], best = null;
+        for (var i = 0; i < bag.length; i++) {
+            var it = bag[i];
+            if (!it || !(it.count > 0) || !(Number(it.exp_bonus) > 1) ||
+                !/(?:^|\/)[a-z_]*exp_potion\.png(?:[?#].*)?$/i.test(String(it.icon || ''))) continue;
+            if (!best || Number(it.exp_bonus) > Number(best.exp_bonus)) best = it;
+        }
+        if (!best) return;
+        // Not reset on success: the hero's active_items can lag the drink by a few seconds.
+        expPotionAt = now;
+        proxy.useItem(best);
     }
 
     function autoHealTick() {
@@ -1975,6 +2029,7 @@
 
     if (typeof setInterval === 'function') {
         setInterval(function () { try { trackFights(Date.now()); } catch (e) { /* ignore */ } }, 1000);
+        setInterval(function () { try { performExpPotion(Date.now()); } catch (e) { /* ignore */ } }, 1000);
         setInterval(function () { try { freezeGuardCheck(Date.now()); } catch (e) { /* ignore */ } }, 30000);
     }
 
@@ -4885,6 +4940,32 @@
         return enough || largest;
     }
 
+    // Elixirs restore HP and mana together; the amounts by icon ([hp, mana]), names are localized.
+    // Panacea (no fixed amount, rare) is never picked.
+    var ELIXIR_AMOUNTS = { small: [100, 100], large: [250, 250], greater: [500, 500], 'super': [2500, 1000] };
+
+    function elixirAmount(item, kind) {
+        var m = /(?:^|\/)(small|large|greater|super)_elixir\.png(?:[?#].*)?$/i.exec(String((item && item.icon) || ''));
+        if (!m || !item.id || !(item.count > 0)) return 0;
+        return ELIXIR_AMOUNTS[m[1].toLowerCase()][kind === 'health' ? 0 : 1];
+    }
+
+    // In battle (a turn per drink): the smallest that covers the gap, else the largest. Outside
+    // battle (noWaste): the largest that does not overflow, else the smallest.
+    function chooseElixir(items, kind, missing, noWaste) {
+        var cover = null, coverAmt = Infinity, largest = null, largestAmt = 0;
+        var fit = null, fitAmt = 0, smallest = null, smallestAmt = Infinity;
+        for (var i = 0; i < (items || []).length; i++) {
+            var a = elixirAmount(items[i], kind);
+            if (!a) continue;
+            if (a >= missing && a < coverAmt) { cover = items[i]; coverAmt = a; }
+            if (a > largestAmt) { largest = items[i]; largestAmt = a; }
+            if (a <= missing && a > fitAmt) { fit = items[i]; fitAmt = a; }
+            if (a < smallestAmt) { smallest = items[i]; smallestAmt = a; }
+        }
+        return noWaste ? (fit || smallest) : (cover || largest);
+    }
+
     var lastPotionBattle = null, lastPotionState = null;
 
     function tryBattlePotion(view) {
@@ -4898,8 +4979,10 @@
         var manaLow = actor.has_mana && actor.mana * 100 < actor.total_mana * window.autoBattleMinManaPercent;
         if (!hpLow && !manaLow) return false;
         var items = view.availableItems;
-        var potion = hpLow && choosePotion(items, 'health', actor.total_hp - actor.hp);
-        if (!potion && manaLow) potion = choosePotion(items, 'mana', actor.total_mana - actor.mana);
+        var missingHp = actor.total_hp - actor.hp, missingMana = actor.total_mana - actor.mana;
+        // Elixirs (HP and mana together) only when no potion of that kind is in the bag.
+        var potion = hpLow && (choosePotion(items, 'health', missingHp) || chooseElixir(items, 'health', missingHp, false));
+        if (!potion && manaLow) potion = choosePotion(items, 'mana', missingMana) || chooseElixir(items, 'mana', missingMana, false);
         if (!potion) return false;
         view.queueItem(potion);
         lastPotionBattle = battle.uuid;
@@ -5382,9 +5465,13 @@
             syncAutoContinue();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle', window.autoRefresh, function (checked) {
+        wrap.appendChild(makeToggle('Auto Heal', 'Refill HP and mana below 90% outside battle (Elixirs for mana when no mana potion is left)', window.autoRefresh, function (checked) {
             window.autoRefresh = checked;
             syncAutoHeal();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Use EXP Potions', 'While Auto Battle or Auto Quests runs, drink the strongest EXP potion held whenever no EXP potion boost is active', window.autoExpPotion, function (checked) {
+            window.autoExpPotion = checked;
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Auto Junk', 'Mark weak spare gear as junk and sell all junk whenever a shop is open (keeps locked, equipped, ornate+, and spares for Quick Upgrade)', window.autoJunk, function (checked) {
