@@ -36515,7 +36515,8 @@ let Za = class extends ne {
             const gigaFoe = Object.values(this.battle.opponents).filter(go => go.hp > 0)[0]
             if (gigaFoe) window.battleEnemy = gigaFoe
         }
-        if (window.inBattle && window.autoBattle && window.autoExit && !this.replay && !this.finished) {
+        //GIGA: not in PvP (arena, spar): fleeing forfeits the match and Auto Rematch starts the next one
+        if (window.inBattle && window.autoBattle && window.autoExit && !this.replay && !this.finished && !this.battle.isArenaBattle && !this.battle.hasRematch) {
             if ((window.attackThisBattle || 0) > 2 && window.battleUser && window.battleUser.total_hp && window.startBattleEnemyHp > 0) {
                 let myHpDif = window.startBattleHpPercent - window.battleUser.hp / window.battleUser.total_hp
                 let enemyHp = Object.values(this.battle.opponents).reduce((gs, go) => gs + Math.max(go.hp || 0, 0), 0)
@@ -38625,6 +38626,7 @@ function IVe(e, t, s, i, r, l) {
                 key: 2
             }, [c(b, {
                 onOnClick: e.arenaRematch,
+                "extra-class": "giga-arena-rematch",
                 "is-large": "",
                 disabled: e.callbackLoading
             }, {
@@ -58745,6 +58747,7 @@ function o9t(e, t, s, i, r, l) {
         }, {
             solo: f(() => [c(R, {
                 key: "solo",
+                "extra-class": "giga-arena-battle",
                 time: 200,
                 disabled: e.matchmakingStore.matchmaking || e.tokens < 5,
                 "is-primary": "",
