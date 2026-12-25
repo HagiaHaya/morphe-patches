@@ -1,3 +1,9 @@
+## [1.6.0-dev.60](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.59...v1.6.0-dev.60) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Win Chance on the battle screen, from a model trained on the Battle Log ([df06763](https://github.com/HagiaHaya/morphe-patches/commit/df06763d77747b89bdbddb2f2d8ace7687514b23))
+
 ## [1.6.0-dev.59](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.58...v1.6.0-dev.59) (2026-12-25)
 
 ### 🐛 Bug Fixes
