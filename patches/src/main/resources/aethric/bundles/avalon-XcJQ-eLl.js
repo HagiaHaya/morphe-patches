@@ -6362,6 +6362,31 @@ var Ac = Ti((Kc, Ie) => {
                     return gn && typeof gn.getInteractionRange === "function" ? gn.getInteractionRange() : 0;
                 },
                 //GIGA: XP Region: every map region with its tier and the name the player sees
+                //GIGA: Battle Dungeons: dungeon (and other) points of interest, and opening one the
+                //GIGA: way Tap to enter does (openPoi mounts the dungeon screen)
+                pois: () => Object.entries(T).filter(([, p]) => p && p.type === "poi" && p.worldmap_tile)
+                    .map(([key, p]) => {
+                        let name = p.name;
+                        try {
+                            name = window.app && window.app.$t ? window.app.$t(p.name) : p.name
+                        } catch (e) {}
+                        return {
+                            uuid: key,
+                            name: name,
+                            tier: typeof p.tier === "number" ? p.tier : 0,
+                            poi_type: p.poi_type || null,
+                            mode: p.dungeon_info && p.dungeon_info.dungeon_mode || null,
+                            x: p.worldmap_tile.x,
+                            y: p.worldmap_tile.y
+                        };
+                    }),
+                enterPoi: uuid => {
+                    const place = T[uuid];
+                    if (!place || place.type !== "poi") return false;
+                    gigaSelf.stopDestination();
+                    gigaSelf.openPoi = place;
+                    return true;
+                },
                 regions: () => Object.entries(T).filter(([, p]) => p && p.type === "region" && Array.isArray(p.bounds) && p.bounds.length)
                     .map(([key, p]) => {
                         let name = p.name;
@@ -6984,13 +7009,15 @@ var Ac = Ti((Kc, Ie) => {
                 this.populations.areaGiverChests.update(t.data.areagiver_chests), this.populations.adventurers.update(t.data.adventurers), this.populations.memories.update(t.data.memories), t.data.updates.exp && (this.user.experience += t.data.updates.exp), t.data.updates.hp && (this.user.current_hp += t.data.updates.hp), t.data.updates.mana && (this.user.current_mana += t.data.updates.mana), t.data.updates.steps && (this.stepBuffer = Be.clamp(this.stepBuffer - t.data.updates.steps, 0)), this.riftbreaks = t.data.riftbreaks, this.riftbreaks.length > 0 && this.populations.interactables.update(this.riftbreaks[0].interactables), on.value = t.data.compass;
                 //GIGA: Add chests/npcs/raids/memories to left side
                 //GIGA: Clear the old entries once; clearing per kind left only the last kind (chests vanished)
-                ;
-                [...(document.getElementsByClassName('playerbar-top-left')[0] || {
+                //GIGA: No player bar (scene switching, e.g. into a dungeon): skip the list. Throwing here
+                //GIGA: also skipped refreshMobBar and the populate callback below.
+                const gigaLeftBar = document.getElementsByClassName('playerbar-top-left')[0];
+                [...(gigaLeftBar || {
                     children: []
                 }).children].forEach(ele => {
                     if (ele.getAttribute('giga')) ele.remove();
                 });;
-                ['chests', 'npcs', 'raids', 'memories'].forEach(kind => {
+                gigaLeftBar && ['chests', 'npcs', 'raids', 'memories'].forEach(kind => {
                     const dataset = t.data[kind];
                     if (dataset == null) return;
                     for (const key in dataset) {
@@ -7019,7 +7046,7 @@ var Ac = Ti((Kc, Ie) => {
                             const ele2 = document.querySelector(`div[uuid='${value.uuid}']`);
                             ele2 && ele2.getElementsByClassName('world-map-marker-bounds')[0].click();
                         });
-                        document.getElementsByClassName('playerbar-top-left')[0].appendChild(div);
+                        gigaLeftBar.appendChild(div);
                     }
                 });
                 this.refreshMobBar();

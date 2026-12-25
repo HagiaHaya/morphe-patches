@@ -64,6 +64,7 @@
     ensureGlobal('skipLosingMobs', true);
     ensureGlobal('autoDevelopHome', false);
     ensureGlobal('autoEventHouses', true);
+    ensureGlobal('autoDungeon', false);
     ensureGlobal('homeGoldReserve', 10000000);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
@@ -153,6 +154,8 @@
                     typeId: amount.thing, remaining: Number(amount.num_required) - Number(amount.num_acquired),
                     locations: locations, label: hint.hint_text || amount.monster_name || amount.thing
                 });
+            } else if (hint.req_key === 'dungeon') {
+                out.push({ kind: 'dungeon', source: 'story', key: 'story:dungeon:' + (hint.quest_id || ''), label: hint.hint_text || 'Enter a dungeon' });
             } else if (hint.req_key === 'meet_npc') {
                 var town = hint.town_hint && hint.town_hint.town_id;
                 var giver = hint.questgiver_hint && hint.questgiver_hint.questgiver_uuid;
@@ -835,7 +838,7 @@
     }
 
     function performGather() {
-        if (window.inBattle || window.gigaRefillActive || window.gigaTourActive || window.autoQuest) return;
+        if (window.inBattle || window.gigaRefillActive || window.gigaTourActive || window.autoQuest || window.gigaDungeonActive) return;
         var api = window.gigaSceneApi;
         if (!api || typeof api.chests !== 'function') return; // only on the world map
         var now = Date.now();
@@ -2325,7 +2328,7 @@
     }
 
     function performAutoFish() {
-        if (!window.autoFisher || window.gigaRefillActive || window.autoQuest) return;
+        if (!window.autoFisher || window.gigaRefillActive || window.autoQuest || window.gigaDungeonActive) return;
         // Fishing battles use the same turn automation; Auto Battle fights them when it is on.
         // Any other fight (one the player started, a monster ambush) is left to the player.
         if (window.inBattle) {
@@ -2748,6 +2751,11 @@
                                 if (buyItem.quantity != null) {
                                     buyItem.quantity = Math.max(0, Number(buyItem.quantity) - buyQty);
                                 }
+                            } else if (!refill.retried) {
+                                // One refusal can be the shop busy with another request (seen live:
+                                // Auto Junk's sale at the same shop a moment earlier): try once more.
+                                refill.retried = true;
+                                return;
                             } else {
                                 refill.short.push({ key: buyGoal.key, name: buyGoal.name, want: buyNeed });
                             }
@@ -4632,8 +4640,8 @@
             return;
         }
         var now = Date.now();
-        // A potion refill trip or a town tour owns the map (it travels to towns and back).
-        if (window.gigaRefillActive || window.gigaTourActive) { holdQuestTravel(now); return; }
+        // A potion refill trip, a town tour or a dungeon run owns the map.
+        if (window.gigaRefillActive || window.gigaTourActive || window.gigaDungeonActive) { holdQuestTravel(now); return; }
         if (questPendingEngage) {
             if (now - questPendingEngage.at <= QUEST_ENGAGE_TIMEOUT_MS) return;
             questPendingEngage.cancelled = true;
@@ -4741,6 +4749,10 @@
             performQuestItem(api, bridge, objective, now);
             return;
         }
+        if (objective.kind === 'dungeon') {
+            performStoryDungeon(objective, now);
+            return;
+        }
         if (objective.kind === 'kill') {
             if (objective.typeId && (objective.source === 'tracked' || !objective.locations || !objective.locations.length)) {
                 var codexLocations = questCodexLocations(objective.typeId, now);
@@ -4763,7 +4775,7 @@
     }
 
     function performWalk() {
-        if (!window.autoWalk || window.gigaRefillActive || window.gigaTourActive || window.autoQuest) return;
+        if (!window.autoWalk || window.gigaRefillActive || window.gigaTourActive || window.autoQuest || window.gigaDungeonActive) return;
         if (!ensureStartPosition()) return;
         var scene = findGameScene();
         if (!scene || typeof scene.setDestination !== 'function') return;
@@ -4799,6 +4811,210 @@
     function syncAutoWalk() {
         if (window.autoWalk && !walkTimer) autoWalkTick();
         if (!window.autoWalk && walkTimer) { clearTimeout(walkTimer); walkTimer = null; }
+    }
+
+    /* ---- Battle Dungeons ------------------------------------------------ */
+    // Gauntlet dungeons (world-map points of interest with dungeon_mode "gauntlet") are a chain of
+    // fights the game runs by itself once started: its gauntlet scene asks for the next battle after
+    // each one won and goes back to the map when the chain ends. Auto Battle plays the turns, Auto
+    // Continue closes the results. Verified live: GET /api/dungeon/ {shop_uuid} answers available /
+    // dungeon_mode from anywhere; the dungeon screen opens with the map's openPoi
+    // (gigaSceneApi.enterPoi) after a teleport to the dungeon, and its own startGauntlet() starts the
+    // run (one Skeleton Key). Deep dungeons (exploration floors) are left alone.
+    var DUNGEON_TICK_MS = 2000;
+    var DUNGEON_INFO_MS = 60000;      // availability answers are reused this long
+    var DUNGEON_REST_MS = 10 * 60000; // a dungeon that refused or failed is left alone this long
+    var DUNGEON_STEP_MS = 30000;      // opening the screen, starting the run
+    var DUNGEON_WALK_MS = 5 * 60000;  // walking there (Teleport off)
+    var DUNGEON_RUN_MS = 20 * 60000;  // a whole run
+    var DUNGEON_QUIET_MS = 15000;     // the dungeon scene with no fight this long is stuck
+    var DUNGEON_HARD_MS = 6 * 3600000; // a dungeon lost in its first fight is left alone this long
+    var DUNGEON_STORY_WAIT_MS = 60000;
+    var dungeonTimer = null;
+    var dungeonRun = null;            // {uuid, name, story, phase: travel|open|run, at, opened, sawScene, dest}
+    var dungeonInfo = {};             // uuid -> {at, loading, available, mode, tokens}
+    var dungeonRest = {};             // uuid -> time it may be tried again
+    var dungeonStoryWanted = 0;       // when Auto Quests asked for the story dungeon
+    window.gigaDungeonActive = false;
+
+    function dungeonPois(api) {
+        var tier = questHeroTier();
+        var list = typeof api.pois === 'function' ? api.pois() || [] : [];
+        return list.filter(function (p) {
+            if (!p || p.poi_type !== 'dungeon' || !(Number(p.tier) <= tier)) return false;
+            var info = dungeonInfo[p.uuid];
+            var mode = (info && info.mode) || p.mode;
+            return !mode || mode === 'gauntlet';
+        });
+    }
+
+    // The cached availability of one dungeon, or null while it is being asked.
+    function dungeonInfoFor(uuid, now) {
+        var info = dungeonInfo[uuid];
+        if (info && (info.loading ? now - info.at < DUNGEON_STEP_MS : now - info.at < DUNGEON_INFO_MS)) return info.loading ? null : info;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.get !== 'function') return null;
+        var entry = dungeonInfo[uuid] = { at: now, loading: true };
+        bridge.get(apiUrl('dungeon/'), { mode: 'default', tier: questHeroTier(), shop_uuid: uuid, events_enabled: true, events_selected: '' }).then(function (r) {
+            if (dungeonInfo[uuid] !== entry) return;
+            entry.loading = false;
+            entry.at = Date.now();
+            entry.available = !!(r && r.success !== false && r.available);
+            entry.mode = (r && r.dungeon_mode) || null;
+            entry.tokens = r && typeof r.tokens_available === 'number' ? r.tokens_available : null;
+        }, function () {
+            if (dungeonInfo[uuid] !== entry) return;
+            entry.loading = false;
+            entry.at = Date.now();
+            entry.available = false;
+        });
+        return null;
+    }
+
+    // The story takes the nearest usable dungeon; otherwise the highest tier (nearest among equals).
+    function pickDungeon(api, now, story) {
+        var me = api.origin();
+        var list = dungeonPois(api).filter(function (p) { return !(dungeonRest[p.uuid] > now); });
+        list.sort(function (a, b) {
+            var da = me ? tileDistance(me, a) : 0, db = me ? tileDistance(me, b) : 0;
+            return story ? da - db : (b.tier - a.tier) || (da - db);
+        });
+        for (var i = 0; i < list.length; i++) {
+            var info = dungeonInfoFor(list[i].uuid, now);
+            if (!info) return null; // wait for the answer before passing over a better dungeon
+            if (info.available && (!info.mode || info.mode === 'gauntlet') && info.tokens !== 0) return list[i];
+        }
+        return null;
+    }
+
+    function finishDungeon(message, rest) {
+        var run = dungeonRun;
+        dungeonRun = null;
+        window.gigaDungeonActive = false;
+        if (run) {
+            if (rest) dungeonRest[run.uuid] = Date.now() + DUNGEON_REST_MS;
+            delete dungeonInfo[run.uuid];
+            if (run.story) { dungeonStoryWanted = 0; questData.needRefresh = true; }
+            var screen = window.gigaDungeon;
+            if (screen && typeof screen.closeDungeon === 'function') {
+                try { screen.closeDungeon(); } catch (e) { /* ignore */ }
+            }
+        }
+        if (message) notify(message);
+    }
+
+    function startDungeonRun(api, p, story, now) {
+        dungeonRun = { uuid: p.uuid, name: p.name, story: !!story, phase: 'open', at: now, opened: false, sawScene: false, dest: null };
+        window.gigaDungeonActive = true;
+        xpState = null;
+        var to = (typeof api.nearestWalkable === 'function' && api.nearestWalkable({ x: p.x, y: p.y }, 6)) || { x: p.x, y: p.y };
+        if (questTeleports()) {
+            api.teleportTo(to);
+        } else {
+            dungeonRun.phase = 'travel';
+            dungeonRun.dest = to;
+            dungeonRun.walkAt = now;
+            if (api.walkTo(to) === false) { finishDungeon('No path to ' + p.name, true); return; }
+        }
+        notify('Dungeon: ' + p.name);
+    }
+
+    function advanceDungeon(api, now) {
+        var run = dungeonRun;
+        if (run.phase === 'run') {
+            // Without Auto Battle (and no other loop playing turns) the run plays its own fights.
+            if (window.inBattle && !window.activateAutoBattle && !window.autoQuest && !window.autoFisher) doBattleTurn();
+            var fight = window.gigaBattle && window.gigaBattle.battle;
+            if (fight && fight.uuid && run.lastBattle !== fight.uuid) { run.lastBattle = fight.uuid; run.battles = (run.battles || 0) + 1; }
+            if (window.gigaGauntletScene || window.inBattle) {
+                run.sawScene = true;
+                if (now - run.at > DUNGEON_RUN_MS) finishDungeon(run.name + ': the run took too long; stopped watching it', true);
+                // The scene with no fight for a while is stuck (seen live: an empty black screen after
+                // a lost fight): leave it the way the game itself does.
+                var fighting = window.inBattle || !!(window.gigaBattle && window.gigaBattle.battle);
+                if (fighting) run.quietAt = 0;
+                else if (!run.quietAt) run.quietAt = now;
+                else if (now - run.quietAt > DUNGEON_QUIET_MS && window.gigaGauntletScene && typeof window.gigaGauntletScene.unload === 'function') {
+                    run.quietAt = 0;
+                    try { window.gigaGauntletScene.unload(); } catch (e) { /* ignore */ }
+                }
+                return;
+            }
+            if (!run.sawScene) {
+                if (now - run.at > DUNGEON_STEP_MS) finishDungeon(run.name + ' did not start; trying later', true);
+                return;
+            }
+            if (!api) return; // the map is still coming back
+            // Over in its first fight (lost or fled): too hard at this tier, try a lower one.
+            if ((run.battles || 0) <= 1) {
+                finishDungeon(run.name + ' is too hard for now (lost the first fight); trying an easier one', false);
+                dungeonRest[run.uuid] = Date.now() + DUNGEON_HARD_MS;
+                return;
+            }
+            finishDungeon(run.name + ': dungeon run over after ' + run.battles + ' fights', false);
+            return;
+        }
+        var limit = run.phase === 'travel' ? DUNGEON_WALK_MS : DUNGEON_STEP_MS;
+        if (now - run.at > limit) { finishDungeon(run.name + ' did not open; trying later', true); return; }
+        if (!api || window.inBattle) return;
+        if (run.phase === 'travel') {
+            var me = api.origin();
+            if (me && tileDistance(me, run.dest) <= 3) { run.phase = 'open'; run.at = now; return; }
+            if (now - run.walkAt > 10000 && !(typeof api.moving === 'function' && api.moving())) {
+                run.walkAt = now;
+                if (api.walkTo(run.dest) === false) finishDungeon('No path to ' + run.name, true);
+            }
+            return;
+        }
+        if (!run.opened) {
+            if (now - run.at < 1500) return; // let the teleport settle
+            run.opened = true;
+            run.at = now;
+            if (typeof api.enterPoi !== 'function' || api.enterPoi(run.uuid) === false) finishDungeon(run.name + ' cannot be opened', true);
+            return;
+        }
+        var screen = window.gigaDungeon;
+        if (!screen || screen.scope !== run.uuid || screen.loading || !screen.modes_available || !screen.modes_available.length) return;
+        if (!screen.gauntletAvailable) { finishDungeon(run.name + ' is not available right now', true); return; }
+        run.phase = 'run';
+        run.at = now;
+        screen.startGauntlet();
+    }
+
+    function performDungeon(now) {
+        var api = window.gigaSceneApi;
+        if (dungeonRun) { advanceDungeon(api, now); return; }
+        var story = dungeonStoryWanted > 0 && now - dungeonStoryWanted < DUNGEON_STORY_WAIT_MS;
+        if (!window.autoDungeon && !story) return;
+        if (!api || window.inBattle || window.gigaRefillActive || window.gigaTourActive || window.gigaTownApi || window.autoFisher) return;
+        // Auto Quests owns the map while it works; the story dungeon is its own request.
+        if (!story && window.autoQuest && !questIsIdle(now)) return;
+        if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
+        var p = pickDungeon(api, now, story);
+        if (p) startDungeonRun(api, p, story, now);
+    }
+
+    function dungeonTick() {
+        dungeonTimer = null;
+        try { performDungeon(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] dungeon error:', e); }
+        if (window.autoDungeon || dungeonRun || dungeonStoryWanted) dungeonTimer = setTimeout(dungeonTick, DUNGEON_TICK_MS);
+    }
+
+    function syncDungeon() {
+        if ((window.autoDungeon || dungeonRun || dungeonStoryWanted) && !dungeonTimer) dungeonTick();
+    }
+
+    // Auto Quests: the story step "Enter a dungeon (N)" runs a battle dungeon (the nearest one).
+    function performStoryDungeon(objective, now) {
+        if (dungeonRun) return;
+        if (!dungeonStoryWanted) {
+            dungeonStoryWanted = now;
+            syncDungeon();
+        } else if (now - dungeonStoryWanted > DUNGEON_STORY_WAIT_MS) {
+            dungeonStoryWanted = 0;
+            questSkipTried.add(objective.key);
+            notify('No battle dungeon available for the story right now; trying again later');
+        }
     }
 
     /* ---- Auto Battle ---------------------------------------------------- */
@@ -5246,6 +5462,7 @@
         if (now < battleReadyAt) return;
         if (window.autoFisher) return; // Auto Fisher owns the map while it is on
         if (window.autoQuest && !questIsIdle(now)) return; // Auto Quests owns the map while it works
+        if (window.gigaDungeonActive) return; // a dungeon run owns the hero
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
@@ -5446,6 +5663,7 @@
         syncAutoEquip();
         syncAutoJunk();
         syncUpkeep();
+        syncDungeon();
         syncAutoBattle();
     }
 
@@ -5887,6 +6105,11 @@
             window.autoBuildHome = checked;
             upkeepNext.build = 0;
             syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Battle Dungeons', 'Run the highest-tier battle dungeon at or below your tier whenever one is available (one Skeleton Key each): teleports there, starts it, Auto Battle plays the fights. Waits while Auto Quests works. Auto Quests also does the story step Enter a dungeon', window.autoDungeon, function (checked) {
+            window.autoDungeon = checked;
+            syncDungeon();
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Event Houses', 'During events, fill the stocking (or trick-or-treat) at every event house in view, once per house every 2 hours. Claim Rewards opens the full loot bag', window.autoEventHouses, function (checked) {

@@ -23809,12 +23809,23 @@ var s4e = Object.defineProperty,
     };
 let rg = class extends ne {
     mounted() {
+        //GIGA: Battle Dungeons: a dungeon run (its battle chain) is in progress while this is set
+        window.gigaGauntletScene = this;
         this.startNextBattle()
+    }
+    unmounted() {
+        window.gigaGauntletScene === this && (window.gigaGauntletScene = null)
     }
     startNextBattle() {
         const t = {};
         Jt.session.dungeon.scope && (t.scope = Jt.session.dungeon.scope);
         const s = () => {
+            //GIGA: The run already ended (a failed battle request retries a second later): leave
+            //GIGA: cleanly instead of throwing on the cleared session and leaving an empty scene.
+            if (!Jt.session || !Jt.session.dungeon) {
+                We.scene == "gauntlet" && this.unload();
+                return
+            }
             vt.requestBattle({
                 type: Jt.session.dungeon.battletype,
                 uuid: Jt.session.dungeon.uuid,
@@ -23832,7 +23843,9 @@ let rg = class extends ne {
         s()
     }
     unload() {
-        bt.battle = null, Jt.session = null, We.scene = We.lastScene
+        //GIGA: A second unload found lastScene = "gauntlet" (set by the first) and switched back into
+        //GIGA: an empty dungeon scene (black screen, seen live); go to the world map instead.
+        bt.battle = null, Jt.session = null, We.scene = We.lastScene && We.lastScene != "gauntlet" ? We.lastScene : "world"
     }
 };
 gO([j()], rg.prototype, "user", 2);
@@ -48704,7 +48717,12 @@ let Yl = class extends ne {
         return Fn.getMembersInPlace(`${this.scope}:${t}`)
     }
     mounted() {
-        this.statusString = this.$i18n.t("Hold to start"), this.checkAvailability(), ue.play("dungeon")
+        this.statusString = this.$i18n.t("Hold to start"), this.checkAvailability(), ue.play("dungeon");
+        //GIGA: Battle Dungeons: the open dungeon screen (availability, startGauntlet) for Quick Hacks
+        window.gigaDungeon = this
+    }
+    unmounted() {
+        window.gigaDungeon === this && (window.gigaDungeon = null)
     }
     tierChanged(t) {
         this.tierValue = t
