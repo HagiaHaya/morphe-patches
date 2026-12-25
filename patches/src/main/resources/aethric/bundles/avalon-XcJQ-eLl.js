@@ -6119,7 +6119,12 @@ var Ac = Ti((Kc, Ie) => {
                         return
                     }
                     // Same request as the Battle button (an ambush makes the server send a whole pack)
-                    gigaSelf.populate(() => {
+                    //GIGA: the server refuses about 1 in 9 position refreshes (success: false, seen live):
+                    //GIGA: populate then never calls back, so the battle request also goes out after 1 s
+                    let gigaSent = !1;
+                    const gigaFight = () => {
+                        if (gigaSent) return;
+                        gigaSent = !0;
                         // The refresh may be the first snapshot reflecting the last kill.
                         if (window.autoBattleQuestOnly && !gigaNode(id)?.needsQuestKill()) return;
                         Ks({
@@ -6132,7 +6137,9 @@ var Ac = Ti((Kc, Ie) => {
                         }, () => {
                             St.battleLoading = !1, fail && fail()
                         })
-                    })
+                    };
+                    gigaSelf.populate(gigaFight);
+                    setTimeout(gigaFight, 1e3)
                 },
                 questNeeds: id => !!gigaNode(id)?.needsQuestKill(),
                 chests: () => {

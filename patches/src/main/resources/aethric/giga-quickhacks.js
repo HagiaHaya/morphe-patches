@@ -70,6 +70,8 @@
     ensureGlobal('preferLevelMatched', true);
     ensureGlobal('teleportToMobs', true);
     ensureGlobal('showWinChance', true);
+    ensureGlobal('trustWinChance', true);
+    ensureGlobal('winChanceKeep', 0.75);
     ensureGlobal('skipArisenMobs', true);
     ensureGlobal('raidRange', 40);
     ensureGlobal('raidEvery', 0);
@@ -2535,6 +2537,22 @@
         for (var i = 0; i < m.features.length; i++) z += (Number(m.weights[i]) || 0) * (Number(x[m.features[i]]) || 0);
         return 1 / (1 + Math.exp(-z));
     }
+
+    // Trust Win Chance: Auto Exit (in the battle view) asks before it leaves a fight; while the
+    // live chance is at least winChanceKeep the hero fights on. One toast per fight.
+    var keepToldFor = null;
+    window.gigaKeepFighting = function (view) {
+        if (!window.trustWinChance) return false;
+        var p = winChance(view);
+        var keep = Number(window.winChanceKeep) || 0.75;
+        if (p == null || p < keep) return false;
+        var key = view && view.battle ? view.battle.uuid + ':' + foeKey(view.battle) : null;
+        if (key !== keepToldFor) {
+            keepToldFor = key;
+            notify('Win ' + Math.round(p * 100) + '%: fighting on (Auto Exit would have fled)');
+        }
+        return true;
+    };
 
     function updateWinChance() {
         var el = document.getElementById('giga-win-chance');
@@ -6755,6 +6773,13 @@
             window.autoExit = checked;
             saveSettings();
         }));
+        wrap.appendChild(makeToggle('Trust Win Chance', 'Auto Exit does not flee while the Win Chance model gives you at least the chance below (Battle Log: it fled from 15 of 664 fights the model rated 90%+)', window.trustWinChance, function (checked) {
+            window.trustWinChance = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Keep Fighting From', 'Win chance from which Trust Win Chance keeps fighting', [
+            { label: '60%', value: 0.6 }, { label: '70%', value: 0.7 }, { label: '75%', value: 0.75 }, { label: '80%', value: 0.8 }, { label: '90%', value: 0.9 }
+        ], function () { return Number(window.winChanceKeep) || 0.75; }, function (v) { window.winChanceKeep = v; }));
         wrap.appendChild(makeToggle('Run When Out Of Mana', 'Flee when the Slot 1 spell runs out of mana (off: attack instead)', window.runOutOfMana, function (checked) {
             window.runOutOfMana = checked;
             saveSettings();
