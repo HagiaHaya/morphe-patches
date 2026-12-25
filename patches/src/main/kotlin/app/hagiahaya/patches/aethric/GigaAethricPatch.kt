@@ -142,6 +142,7 @@ window.autoClaimRewards = false;
 window.autoClassUpgrade = false;
 window.autoBuildHome = false;
 window.autoDevelopHome = false;
+window.autoEventHouses = true;
 window.homeGoldReserve = 10000000;
 window.autoWorldRaid = false;
 window.autoGuildQuests = false;
@@ -250,6 +251,7 @@ window.saveProfile = function() {
         autoClassUpgrade: window.autoClassUpgrade,
         autoBuildHome: window.autoBuildHome,
         autoDevelopHome: window.autoDevelopHome,
+        autoEventHouses: window.autoEventHouses,
         homeGoldReserve: window.homeGoldReserve,
         autoWorldRaid: window.autoWorldRaid,
         autoGuildQuests: window.autoGuildQuests,
@@ -320,6 +322,7 @@ window.loadProfile = function() {
         if (config.autoClassUpgrade != null) window.autoClassUpgrade = config.autoClassUpgrade;
         if (config.autoBuildHome != null) window.autoBuildHome = config.autoBuildHome;
         if (config.autoDevelopHome != null) window.autoDevelopHome = config.autoDevelopHome;
+        if (config.autoEventHouses != null) window.autoEventHouses = config.autoEventHouses;
         if (config.homeGoldReserve != null) window.homeGoldReserve = config.homeGoldReserve;
         if (config.autoWorldRaid != null) window.autoWorldRaid = config.autoWorldRaid;
         if (config.autoGuildQuests != null) window.autoGuildQuests = config.autoGuildQuests;
