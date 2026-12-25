@@ -2751,6 +2751,11 @@
                                 if (buyItem.quantity != null) {
                                     buyItem.quantity = Math.max(0, Number(buyItem.quantity) - buyQty);
                                 }
+                            } else if (!refill.retried) {
+                                // One refusal can be the shop busy with another request (seen live:
+                                // Auto Junk's sale at the same shop a moment earlier): try once more.
+                                refill.retried = true;
+                                return;
                             } else {
                                 refill.short.push({ key: buyGoal.key, name: buyGoal.name, want: buyNeed });
                             }

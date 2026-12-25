@@ -87,6 +87,7 @@ function refillWorld(options = {}) {
         gigaBuy(item, qty, cb) {
             calls.push(['buy', item.id, qty]);
             if (options.failBuy) { cb(false); return; }
+            if (options.failFirstBuys > 0) { options.failFirstBuys--; cb(false); return; }
             market.user.gold -= qty * Number(item.price || 0);
             if (options.updateInventory) options.updateInventory(player.inventory, item, qty);
             cb(true);
@@ -812,4 +813,20 @@ test('an Origin Town shop that does not sell the potion sends the trip to a know
     assert.ok(state.calls.some(c => c[0] === 'goToTown' && c[1] === 'suddun') || state.calls.some(c => c[0] === 'enterTown' && c[1] === 'suddun'), JSON.stringify(state.calls));
     assert.ok(state.calls.some(c => c[0] === 'buy' && c[1] === 'p-s'));
     assert.equal(state.window.gigaRefillActive, false);
+});
+
+test('a buy the shop refused once (seen live right after Auto Junk sold at the same shop) is tried again', () => {
+    const state = refillWorld({
+        startTown: 'home', healthLow: 10, healthKeep: 30, failFirstBuys: 1,
+        inventory: [{ icon: X_HEALTH, count: 5 }],
+        marketInventory: [healthPotionItem('i1', 30, 5)],
+        marketGold: 200
+    });
+    const { window, toast, calls, runTicks } = state;
+    state.clock.now += 1000;
+    state.hooks.tick();
+    runTicks();
+    assert.equal(window.gigaRefillActive, false);
+    assert.deepEqual(calls.filter(c => c[0] === 'buy'), [['buy', 'i1', 25], ['buy', 'i1', 25]]);
+    assert.equal(toast.textContent, 'Refilled 25 X Health Potion');
 });
