@@ -1,3 +1,9 @@
+## [1.6.0-dev.54](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.53...v1.6.0-dev.54) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Battle Log for a fight model, and a monster search on Filters ([e9e6201](https://github.com/HagiaHaya/morphe-patches/commit/e9e6201da9a1c7197ac389eb6bb4573fdfa4f5c3))
+
 ## [1.6.0-dev.53](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.52...v1.6.0-dev.53) (2026-12-25)
 
 ### 🐛 Bug Fixes
