@@ -1,3 +1,15 @@
+## [1.6.0-dev.47](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.46...v1.6.0-dev.47) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Heal, Auto Continue and session stats fixes from a play test ([2f296af](https://github.com/HagiaHaya/morphe-patches/commit/2f296afe75df6a95ceee01fc7255a7529f8a073d))
+* **Aethric:** Stop sending the hero and session id to a third-party server ([93c7224](https://github.com/HagiaHaya/morphe-patches/commit/93c7224e807de5fe63d5d1b1d74e70bb2d171124))
+
+### ✨ New Features
+
+* **Aethric:** Skip Losing Monsters ([74d1950](https://github.com/HagiaHaya/morphe-patches/commit/74d19509162b1be16294711912af9146178851c6))
+* **Aethric:** Use EXP Potions, and Elixirs for mana and in battle ([bab3061](https://github.com/HagiaHaya/morphe-patches/commit/bab3061218a1fe8c828c70d1b7f14b9226f72a94))
+
 ## [1.6.0-dev.46](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.45...v1.6.0-dev.46) (2026-12-25)
 
 ### 🐛 Bug Fixes
