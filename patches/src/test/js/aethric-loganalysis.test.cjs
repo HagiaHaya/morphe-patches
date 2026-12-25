@@ -52,6 +52,7 @@ function raidGame(raids) {
     const { window, api, bridge } = g;
     window.autoQuest = false;
     window.activateAutoBattle = true;
+    window.teleportToMobs = false; // these cases check the walking behavior
     window.autoWorldRaid = true;
     window.currentUser.tier = 5;
     api.raids = () => raids;
