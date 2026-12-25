@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T13:37:53",
-  "description": "## [1.6.0-dev.51](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.50...v1.6.0-dev.51) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Potion Refill tries a refused buy once more ([889d187](https://github.com/HagiaHaya/morphe-patches/commit/889d187952f6ea24400845f2e64731fd7109a9de))\n\n### ✨ New Features\n\n* **Aethric:** Battle Dungeons ([c05e746](https://github.com/HagiaHaya/morphe-patches/commit/c05e746d28d41b8e5053b02e218b37b17c8dc077))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.51/patches-1.6.0-dev.51.mpp",
+  "created_at": "2026-12-25T14:15:42",
+  "description": "## [1.6.0-dev.52](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.51...v1.6.0-dev.52) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Third play test: Origin Town upgrade order, guild hunt focus, manual moves ([9ffe543](https://github.com/HagiaHaya/morphe-patches/commit/9ffe543e23d077841ba197ac8b4322e27a416c4e))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.52/patches-1.6.0-dev.52.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.51"
+  "version": "1.6.0-dev.52"
 }
