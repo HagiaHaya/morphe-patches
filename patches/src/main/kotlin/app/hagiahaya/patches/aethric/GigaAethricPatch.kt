@@ -134,6 +134,7 @@ window.autoBattle = false;
 window.autoContinue = false;
 window.autoRefresh = false;
 window.autoExpPotion = false;
+window.skipLosingMobs = true;
 window.autoEquip = false;
 window.autoJunk = false;
 window.astralBranch = "off";
@@ -269,6 +270,7 @@ window.saveProfile = function() {
         autoContinue: window.autoContinue,
         autoRefresh: window.autoRefresh,
         autoExpPotion: window.autoExpPotion,
+        skipLosingMobs: window.skipLosingMobs,
         autoGather: window.autoGather,
         autoArena: window.autoArena,
         autoWalk: window.autoWalk,
@@ -334,7 +336,7 @@ window.loadProfile = function() {
         window.alwaysAllowFlee = config.alwaysAllowFlee;
         // Loops and display settings (older profiles lack them: the defaults stay).
         if (config.activateAutoBattle != null) { window.activateAutoBattle = config.activateAutoBattle; window.autoBattle = config.activateAutoBattle; }
-        ['autoContinue', 'autoRefresh', 'autoExpPotion', 'autoGather', 'autoArena', 'autoWalk', 'walkFrequency', 'walkDelay',
+        ['autoContinue', 'autoRefresh', 'autoExpPotion', 'skipLosingMobs', 'autoGather', 'autoArena', 'autoWalk', 'walkFrequency', 'walkDelay',
             'partyBattleType', 'shouldPartyBattle', 'hideMobs', 'currentZoom'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });

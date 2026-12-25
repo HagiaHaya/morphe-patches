@@ -61,6 +61,7 @@
     ensureGlobal('autoBattleMinManaPercent', 0);
     ensureGlobal('inBattlePotions', false);
     ensureGlobal('autoExpPotion', false);
+    ensureGlobal('skipLosingMobs', true);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
@@ -650,6 +651,15 @@
             return !isMobSkipped(id) && (!accept || accept(id));
         });
         if (!mobs.length) return null;
+        var losing = losingNameSet();
+        if (losing) {
+            var barApi = window.gigaSceneApi;
+            var known = barApi && typeof barApi.mobs === 'function' ? barApi.mobs() || [] : [];
+            var nameById = {};
+            for (var n = 0; n < known.length; n++) if (known[n] && known[n].id) nameById[known[n].id] = known[n].name;
+            mobs = mobs.filter(function (el) { return !losing[nameById[el.getAttribute('id')]]; });
+            if (!mobs.length) return null;
+        }
         // Keep walking to the mob we already chose.
         if (walkTarget) {
             for (var w = 0; w < mobs.length; w++) {
@@ -1747,8 +1757,12 @@
 
     function pickGuildAccepts(board, heroTier, slots) {
         if (!(slots > 0)) return [];
-        return guildQuestActions(board, heroTier).filter(function (a) { return a.action === 'accept'; })
-            .map(function (a) { return a.quest; }).slice(0, slots);
+        var losing = losingNameSet() || {};
+        return guildQuestActions(board, heroTier).filter(function (a) {
+            return a.action === 'accept' && !(a.quest.tasks || []).some(function (t) {
+                return t && t.key === 'monsters' && losing[killTaskMonster(t)];
+            });
+        }).map(function (a) { return a.quest; }).slice(0, slots);
     }
 
     function questProgressSum(q) {
@@ -1803,10 +1817,11 @@
             chain = chain.then(function () {
                 if (now < guildHuntNext) return;
                 var names = {};
+                var losingKinds = losingNameSet() || {};
                 quests.forEach(function (q) {
                     if (q.allComplete) return;
                     (q.tasks || []).forEach(function (t) {
-                        if (t && t.key === 'monsters' && t.subjectId && t.done < t.total) names[t.subjectId] = String(t.label || t.subjectId).replace(/^Defeat\s+/, '');
+                        if (t && t.key === 'monsters' && t.subjectId && t.done < t.total && !losingKinds[killTaskMonster(t)]) names[t.subjectId] = killTaskMonster(t);
                     });
                 });
                 var ids = Object.keys(names);
@@ -1956,6 +1971,10 @@
         var s = all[fight.name] || { fights: 0, wins: 0, flees: 0, losses: 0, xp: 0, ms: 0 };
         s.fights++;
         s[kind]++;
+        var tierNow = questHeroTier();
+        if (s.rt !== tierNow) s.r = '';
+        s.r = ((s.r || '') + (kind === 'wins' ? 'w' : kind === 'flees' ? 'f' : 'l')).slice(-LOSING_MOB_RECENT);
+        s.rt = tierNow;
         s.xp += r && r.won ? Number(r.exp) || 0 : 0;
         s.ms += Math.max(0, now - fight.at);
         all[fight.name] = s;
@@ -1965,6 +1984,56 @@
             for (var i = 0; i < names.length - MOB_STATS_MAX; i++) delete all[names[i]];
         }
         writeStored(MOB_STATS_KEY, all);
+    }
+
+    // Skip Losing Monsters: a kind whose last LOSING_MOB_MIN_FIGHTS+ fights at the hero's current
+    // tier were won under LOSING_MOB_MAX_WIN of the time (fled from or lost to the rest) is not
+    // fought, hunted or taken as a guild quest any more. Only the last LOSING_MOB_RECENT results
+    // count (`r`, reset when the hero's tier changes: `rt`), so old fights from weaker days do not,
+    // and a tier-up gives every kind another chance. Filters > Retry forgets one kind's record.
+    var LOSING_MOB_MIN_FIGHTS = 5;
+    var LOSING_MOB_MAX_WIN = 0.2;
+    var LOSING_MOB_RECENT = 10;
+
+    function isLosingRecord(s, tier) {
+        var r = s && typeof s.r === 'string' ? s.r : '';
+        if (r.length < LOSING_MOB_MIN_FIGHTS) return false;
+        if (s.rt != null && tier > s.rt) return false;
+        return r.split('w').length - 1 < r.length * LOSING_MOB_MAX_WIN;
+    }
+
+    function losingMobs() {
+        var all = readStored(MOB_STATS_KEY) || {};
+        var tier = questHeroTier();
+        return Object.keys(all).filter(function (n) { return isLosingRecord(all[n], tier); }).sort()
+            .map(function (n) {
+                var r = all[n].r;
+                var count = function (c) { return r.split(c).length - 1; };
+                return { name: n, recent: r.length, wins: count('w'), flees: count('f'), losses: count('l') };
+            });
+    }
+
+    // {name: true} of the kinds to skip, or null when the switch is off or none qualify.
+    function losingNameSet() {
+        if (!window.skipLosingMobs) return null;
+        var list = losingMobs();
+        if (!list.length) return null;
+        var out = {};
+        for (var i = 0; i < list.length; i++) out[list[i].name] = true;
+        return out;
+    }
+
+    // Retry: forget the recent results only (the XP record stays for Prefer Best Monsters).
+    function forgetMobStats(name) {
+        var all = readStored(MOB_STATS_KEY) || {};
+        if (!all[name]) return;
+        all[name].r = '';
+        writeStored(MOB_STATS_KEY, all);
+    }
+
+    // The monster a guild/tracker kill task names ("Defeat Gheist" -> "Gheist").
+    function killTaskMonster(t) {
+        return String((t && (t.label || t.subjectId || t.subject_id)) || '').replace(/^Defeat\s+/, '').trim();
     }
 
     // Among the mobs in reach, the name with the most XP per minute; monsters fought 3+ times and
@@ -2946,10 +3015,11 @@
 
     function pickQuestTarget(api, search, objective) {
         var allMobs = typeof api.mobs === 'function' ? api.mobs() : [];
+        var losing = losingNameSet() || {};
         var mobs = [];
         for (var m = 0; m < allMobs.length; m++) {
             var candidate = allMobs[m];
-            if (!candidate || questSkippedMobs.has(candidate.id)) continue;
+            if (!candidate || questSkippedMobs.has(candidate.id) || losing[candidate.name]) continue;
             if ((search.fails[candidate.id] || 0) >= 3) continue;
             mobs.push(candidate);
         }
@@ -4702,7 +4772,8 @@
         return n;
     }
 
-    // Auto Exit flees from enemies that hurt more than they get hurt and ignores them for an hour:
+    // Auto Exit flees from enemies that hurt more than they get hurt and ignores them for an hour
+    // (and Skip Losing Monsters never fights some kinds at all):
     // when most mobs in the region are on that list and nothing else is left, the tier is too hard.
     function xpRegionTooHard(api, uuid, now) {
         var ignored = {};
@@ -4712,11 +4783,12 @@
             if (e && e.uuid && now - (Number(e.timestamp) || 0) < 3600000) ignored[e.uuid] = true;
         }
         var mobs = typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var losing = losingNameSet() || {};
         var inside = 0, fled = 0;
         for (var m = 0; m < mobs.length; m++) {
             if (!mobs[m] || !inRegionBounds(api, uuid, mobs[m])) continue;
             inside++;
-            if (ignored[mobs[m].id]) fled++;
+            if (ignored[mobs[m].id] || losing[mobs[m].name]) fled++;
         }
         return inside >= XP_REGION_HARD_MIN_MOBS && fled * 2 >= inside;
     }
@@ -5754,6 +5826,31 @@
             refreshMobs();
             saveSettings();
         }));
+        wrap.appendChild(makeToggle('Skip Losing Monsters', 'Never fight, hunt or take guild quests for a monster kind won under 20% of its last 5-10 fights at your tier (fled or lost); a tier-up or Retry gives it another chance', window.skipLosingMobs, function (checked) {
+            window.skipLosingMobs = checked;
+            saveSettings();
+            renderTab();
+        }));
+        var losingList = losingMobs();
+        if (window.skipLosingMobs && losingList.length) {
+            losingList.forEach(function (m) {
+                var row = document.createElement('div');
+                row.className = 'giga-qh-results';
+                row.textContent = m.name + ': won ' + m.wins + ' of last ' + m.recent + ' (' + m.flees + ' fled, ' + m.losses + ' lost) ';
+                var retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'giga-qh-reset';
+                retry.style.cssText = 'display:inline-block;width:auto;margin:0 0 0 .4rem;padding:.1rem .6rem;font-size:.65rem;';
+                retry.textContent = 'Retry';
+                retry.addEventListener('click', function () {
+                    forgetMobStats(m.name);
+                    notify(m.name + ' will be fought again');
+                    renderTab();
+                });
+                row.appendChild(retry);
+                wrap.appendChild(row);
+            });
+        }
 
         wrap.appendChild(makeStepper('Show Below Level', 'Include monsters this many levels below you', function () {
             return Number(window.minBelow) || 0;
