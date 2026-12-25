@@ -863,13 +863,34 @@
     }
 
     /* ---- Auto Rematch (arena) ------------------------------------------ */
+    // The result card's Rematch, or the Arena of Blades' Hold to Battle once back on the guild
+    // screen (after Exit, a fled fight, or the first fight). Both are marked by the bundle.
     function performArena() {
         try {
-            var btn = findClickableByText('Rematch');
-            if (btn) btn.click();
+            var rematch = document.querySelector('.giga-arena-rematch') || findClickableByText('Rematch');
+            if (rematch) {
+                // Disabled while the game is already matching: a second click starts a second
+                // matchmaking and leaks its poll timer.
+                if (isUsableElement(rematch) && !isDisabledButton(rematch)) rematch.click();
+                return;
+            }
+            // The guild screen stays mounted under the battle.
+            if (window.inBattle) return;
+            var hold = document.querySelector('.giga-arena-battle');
+            if (!hold || !isUsableElement(hold) || isDisabledButton(hold)) return; // no tokens or matching
+            pressHold(hold);
         } catch (e) {
             console.warn('[GigaQuickHacks] autoArena error:', e);
         }
+    }
+
+    // A hold button fires after its hold time from mousedown; mouseup or mouseout before that
+    // cancels it, so press without releasing.
+    function pressHold(el) {
+        var ev;
+        if (typeof MouseEvent === 'function') ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        else { ev = document.createEvent('MouseEvents'); ev.initEvent('mousedown', true, true); }
+        el.dispatchEvent(ev);
     }
 
     function autoArenaTick() {
@@ -5298,7 +5319,7 @@
         wrap.appendChild(makeCycle('XP Region', 'Farm inside one region: travel there, patrol it, fight only mobs in it. Best for my tier follows the hero up', xpOptions,
             function () { return window.xpRegion || 'off'; },
             function (v) { window.xpRegion = v; xpState = null; xpAutoPick = null; }));
-        wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them', window.autoExit, function (checked) {
+        wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them (not in arena PvP)', window.autoExit, function (checked) {
             window.autoExit = checked;
             saveSettings();
         }));
@@ -5318,7 +5339,7 @@
             syncAutoFisher();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Rematch', 'Click Rematch in the Arena automatically', window.autoArena, function (checked) {
+        wrap.appendChild(makeToggle('Auto Rematch', 'Rematch in the Arena, or hold Hold to Battle again at the Arena of Blades', window.autoArena, function (checked) {
             window.autoArena = checked;
             syncAutoArena();
             saveSettings();

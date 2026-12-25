@@ -18,7 +18,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // Names inside the Quick Hacks closure the tests call directly.
 const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'itemTaskName', 'parseItemObjectives',
     'dropSources', 'shopBuyRequest', 'findShopOffer', 'chooseQuestObjective', 'makeQuestTravel', 'questTravelStep',
-    'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText', 'chooseJunk', 'pickAstralNode', 'pickNextJob', 'pickBuildable', 'pickGuildAccepts', 'trackFights', 'mobScore', 'freezeGuardCheck', 'buildFiltersTab'];
+    'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText', 'chooseJunk', 'pickAstralNode', 'pickNextJob', 'pickBuildable', 'pickGuildAccepts', 'trackFights', 'mobScore', 'freezeGuardCheck', 'buildFiltersTab', 'performArena'];
 
 function element() {
     return {
