@@ -1949,7 +1949,10 @@
                 var foe = null;
                 var opp = gb.opponents || {};
                 for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].name) { foe = opp[k].name; break; }
-                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null };
+                // World raids end without a kill by design and arena foes are other players: their
+                // fights count in the stats but never for Skip Losing Monsters.
+                var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
+                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special };
             }
             return;
         }
@@ -1971,10 +1974,12 @@
         var s = all[fight.name] || { fights: 0, wins: 0, flees: 0, losses: 0, xp: 0, ms: 0 };
         s.fights++;
         s[kind]++;
-        var tierNow = questHeroTier();
-        if (s.rt !== tierNow) s.r = '';
-        s.r = ((s.r || '') + (kind === 'wins' ? 'w' : kind === 'flees' ? 'f' : 'l')).slice(-LOSING_MOB_RECENT);
-        s.rt = tierNow;
+        if (!fight.special) {
+            var tierNow = questHeroTier();
+            if (s.rt !== tierNow) s.r = '';
+            s.r = ((s.r || '') + (kind === 'wins' ? 'w' : kind === 'flees' ? 'f' : 'l')).slice(-LOSING_MOB_RECENT);
+            s.rt = tierNow;
+        }
         s.xp += r && r.won ? Number(r.exp) || 0 : 0;
         s.ms += Math.max(0, now - fight.at);
         all[fight.name] = s;
