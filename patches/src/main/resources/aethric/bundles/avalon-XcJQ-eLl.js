@@ -6230,7 +6230,13 @@ var Ac = Ti((Kc, Ie) => {
                                 type_id: gn.entity.type_id,
                                 is_quest: !!gn.entity.is_quest,
                                 needsQuest: !!gn.needsQuestKill(),
-                                name: gn.entity.name
+                                name: gn.entity.name,
+                                //GIGA: Prefer Level-Matched Monsters / Skip Arisen Mobs
+                                level: gn.entity.level,
+                                tier: gn.entity.tier,
+                                is_arisen: !!gn.entity.is_arisen,
+                                is_berserk: !!gn.entity.is_berserk,
+                                is_boss: !!gn.entity.is_boss
                             });
                         }
                     }
