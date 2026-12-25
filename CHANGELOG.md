@@ -1,3 +1,9 @@
+## [1.6.0-dev.62](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.61...v1.6.0-dev.62) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Dungeon fights share one battle id: per-foe fight memory and log rows ([55d859b](https://github.com/HagiaHaya/morphe-patches/commit/55d859b12d95b1c1844dfd458b9aafed3203ceec))
+
 ## [1.6.0-dev.61](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.60...v1.6.0-dev.61) (2026-12-25)
 
 ### 🐛 Bug Fixes
