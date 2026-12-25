@@ -1,3 +1,10 @@
+## [1.6.0-dev.49](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.48...v1.6.0-dev.49) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Auto Quests dismantles items when the story asks ([c140f48](https://github.com/HagiaHaya/morphe-patches/commit/c140f48d5259fc8baa802043dcb27ea0f5a73f15))
+* **Aethric:** Develop Origin Town ([cd35a36](https://github.com/HagiaHaya/morphe-patches/commit/cd35a3641e4696b9746a82ef31f559c4b08f77b1))
+
 ## [1.6.0-dev.48](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.47...v1.6.0-dev.48) (2026-12-25)
 
 ### 🐛 Bug Fixes
