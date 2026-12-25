@@ -1,3 +1,13 @@
+## [1.6.0-dev.51](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.50...v1.6.0-dev.51) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Potion Refill tries a refused buy once more ([889d187](https://github.com/HagiaHaya/morphe-patches/commit/889d187952f6ea24400845f2e64731fd7109a9de))
+
+### ✨ New Features
+
+* **Aethric:** Battle Dungeons ([c05e746](https://github.com/HagiaHaya/morphe-patches/commit/c05e746d28d41b8e5053b02e218b37b17c8dc077))
+
 ## [1.6.0-dev.50](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.49...v1.6.0-dev.50) (2026-12-25)
 
 ### 🐛 Bug Fixes
