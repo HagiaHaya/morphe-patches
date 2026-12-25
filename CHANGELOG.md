@@ -1,3 +1,9 @@
+## [1.6.0-dev.52](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.51...v1.6.0-dev.52) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Third play test: Origin Town upgrade order, guild hunt focus, manual moves ([9ffe543](https://github.com/HagiaHaya/morphe-patches/commit/9ffe543e23d077841ba197ac8b4322e27a416c4e))
+
 ## [1.6.0-dev.51](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.50...v1.6.0-dev.51) (2026-12-25)
 
 ### 🐛 Bug Fixes
