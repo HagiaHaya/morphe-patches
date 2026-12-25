@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T15:55:27",
-  "description": "## [1.6.0-dev.56](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.55...v1.6.0-dev.56) (2026-12-25)\n\n### ✨ New Features\n\n* **Aethric:** Raid rewards in the Battle Log, raid limits, level-matched monsters, skip Arisen ([dda92a8](https://github.com/HagiaHaya/morphe-patches/commit/dda92a8ddf5b6929335aa10d3a6f27d9262be344))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.56/patches-1.6.0-dev.56.mpp",
+  "created_at": "2026-12-25T16:36:06",
+  "description": "## [1.6.0-dev.57](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.56...v1.6.0-dev.57) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Fourth play test: dungeon floor breaks, easy runs, guild hunt tiers ([de7b19e](https://github.com/HagiaHaya/morphe-patches/commit/de7b19eb4caa2860c76981da4e6070200a3424f6))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.57/patches-1.6.0-dev.57.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.56"
+  "version": "1.6.0-dev.57"
 }
