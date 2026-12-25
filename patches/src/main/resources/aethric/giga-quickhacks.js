@@ -62,6 +62,8 @@
     ensureGlobal('inBattlePotions', false);
     ensureGlobal('autoExpPotion', false);
     ensureGlobal('skipLosingMobs', true);
+    ensureGlobal('autoDevelopHome', false);
+    ensureGlobal('homeGoldReserve', 10000000);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
     ensureGlobal('autoBattleTargets', []);
@@ -1619,6 +1621,21 @@
             return bridge.get(apiUrl('context/'), {}).then(function (r) {
                 var paths = (r && r.result && r.result.archpaths) || [];
                 var jobs = Promise.resolve();
+                // The Citadel's offering: the Citadel screen shows Claim while its inventory holds
+                // the offering (context gift_available is something else, the client never reads it).
+                if (bridge.endpoints && bridge.endpoints.shopkeeper) {
+                    jobs = jobs.then(function () {
+                        return homeBuildings(bridge).then(function (list) {
+                            var citadel = (list || []).filter(function (bd) { return bd && bd.shop_type === 16; })[0];
+                            if (!citadel) return;
+                            return bridge.get(bridge.endpoints.shopkeeper, { uuid: citadel.uuid }).then(function (c) {
+                                var offer = c && c.result && c.result.inventory;
+                                if (!Array.isArray(offer) || !offer.length) return;
+                                return bridge.post(bridge.endpoints.shopkeeper, { action: 'claim-gift', uuid: citadel.uuid }).then(function (g) { if (g && g.success) claimed++; }, function () {});
+                            });
+                        });
+                    }, function () {});
+                }
                 paths.forEach(function (uuid) {
                     jobs = jobs.then(function () {
                         return bridge.get(apiUrl('archpaths/'), { uuid: uuid }).then(function (a) {
@@ -1657,19 +1674,51 @@
 
     // Origin Town builder: the building a story "build" hint wants (any affordable price), else a
     // building that costs nothing. One trip: teleport into Origin Town, build, leave again.
+    // Develop Origin Town (opts.develop) also builds the next useful building not built yet
+    // (DEVELOP_ORDER) whose gold price leaves the gold reserve untouched, and with nothing to
+    // build upgrades the buildings (UPGRADE_ORDER first) from anywhere on the map.
     var BUILD_TRIP_TIMEOUT_MS = 20000;
     var buildTrip = null; // { item, phase: 'enter'|'build'|'leave', at, entered }
+    // Citadel, Residence, Town Hall, Blacksmith, Bestiary, Herbalist, Grand Market, Trading Post,
+    // Jeweller, Refinery, Appraiser, Spelunking Guild, Wayvessel, Blades of Finesse.
+    var DEVELOP_ORDER = [16, 20, 15, 1, 2, 17, 40, 24, 11, 13, 22, 33, 18, 32];
+    // Citadel (offering chance), Residence (quests, income), Shop (stock), Town Hall; then the rest,
+    // the Home (keep_type 23) last.
+    var UPGRADE_ORDER = [16, 20, 0, 15];
+    var DEVELOP_MAX_UPGRADES = 10;
+    var DEVELOP_REFUSED_MS = 24 * 3600000;
+    var buildRefused = {}; // shop_type -> when the town refused to build it
 
-    function pickBuildable(catalog, metaHints, wallet) {
+    // Gold, orns and the building materials held (inventory stacks by icon; names are localized).
+    function homeWallet(hero, bag) {
+        var w = { gold: Number(hero && hero.gold) || 0, orns: Number(hero && hero.orns) || 0, wood: 0, stone: 0, hide: 0, runestone: 0 };
+        (bag || []).forEach(function (it) {
+            var m = it && /(?:^|\/)materials\/(wood|stone|hide|runestone)\.png$/.exec(String(it.icon || ''));
+            if (m) w[m[1]] += Number(it.count) || 0;
+        });
+        return w;
+    }
+
+    // The reserve is a fixed amount of gold (a share of the current gold would shrink after every
+    // purchase and let a long run spend nearly everything).
+    function spendableGold(gold, reserve) {
+        return (Number(gold) || 0) - Math.max(0, Number(reserve) || 0);
+    }
+
+    function pickBuildable(catalog, metaHints, wallet, opts) {
+        opts = opts || {};
         var wanted = {};
         (metaHints || []).forEach(function (h) {
             var m = h && h.req_key === 'build' && h.req_meta_hint;
             var a = m && m.cls_key === 'build' && m.amount;
             if (a && !(Number(a.num_acquired) >= Number(a.num_required))) wanted[a.thing] = true;
         });
-        var affordable = function (b) {
+        var affordable = function (b, goldCap) {
             var price = b.price || {};
-            return Object.keys(price).every(function (k) { return !(Number(price[k]) > 0) || Number(wallet[k]) >= Number(price[k]); });
+            return Object.keys(price).every(function (k) {
+                var have = k === 'gold' && goldCap != null ? goldCap : Number(wallet[k]);
+                return !(Number(price[k]) > 0) || have >= Number(price[k]);
+            });
         };
         var free = function (b) {
             var price = b.price || {};
@@ -1678,17 +1727,86 @@
         var list = (catalog || []).filter(function (b) { return b && b.id && affordable(b); });
         for (var i = 0; i < list.length; i++) if (wanted[list[i].shop_type]) return list[i];
         for (var j = 0; j < list.length; j++) if (free(list[j])) return list[j];
+        if (!opts.develop) return null;
+        var cap = spendableGold(wallet.gold, opts.reserve);
+        var built = opts.built || {}, refused = opts.refused || {};
+        for (var o = 0; o < DEVELOP_ORDER.length; o++) {
+            var type = DEVELOP_ORDER[o];
+            if (built[type] || refused[type]) continue;
+            for (var c = 0; c < list.length; c++) {
+                if (list[c].type === 'building' && list[c].shop_type === type && affordable(list[c], cap)) return list[c];
+            }
+        }
         return null;
+    }
+
+    // Origin Town's buildings (townState), readable from anywhere: [{uuid, shop_type | keep_type}].
+    function homeBuildings(bridge) {
+        if (!bridge.endpoints || !bridge.endpoints.towns || typeof bridge.post !== 'function') return Promise.resolve(null);
+        return bridge.post(bridge.endpoints.towns, { town_uuid: 'home' }).then(function (r) {
+            return r && r.result && Array.isArray(r.result.buildings) ? r.result.buildings : null;
+        }, function () { return null; });
+    }
+
+    function upgradeRank(bd) {
+        var t = bd.shop_type != null ? bd.shop_type : bd.keep_type;
+        var i = UPGRADE_ORDER.indexOf(t);
+        return i !== -1 ? i : (t === 23 ? 999 : 100);
+    }
+
+    // One level at a time in UPGRADE_ORDER, at most DEVELOP_MAX_UPGRADES per run; the first
+    // building whose next level would cut into the gold reserve stops the run (it saves for it).
+    function upgradeHomeBuildings(bridge, buildings) {
+        var list = buildings.filter(function (bd) { return bd && bd.uuid; })
+            .sort(function (a, b) { return upgradeRank(a) - upgradeRank(b); });
+        var done = {};
+        var step = function (left) {
+            if (left <= 0) return Promise.resolve();
+            var i = 0;
+            var next = function () {
+                if (i >= list.length) return Promise.resolve(false);
+                var bd = list[i];
+                return bridge.get(bridge.endpoints.shopkeeper, { uuid: bd.uuid }).then(function (r) {
+                    var s = r && r.result;
+                    var cost = Number(s && s.upgrade_cost);
+                    if (!s || !s.upgradable || !(Number(s.level) < Number(s.maximum_level || 10)) || !(cost > 0)) { i++; return next(); }
+                    var hero = window.currentUser || {};
+                    if (cost > spendableGold(hero.gold, window.homeGoldReserve)) return false;
+                    return bridge.post(apiUrl('shops/'), { uuid: bd.uuid, action: 'upgrade' }).then(function (res) {
+                        if (!res || res.success === false) { i++; return next(); }
+                        // The game's own upgrade button lowers the hero's gold the same way.
+                        hero.gold = (Number(hero.gold) || 0) - cost;
+                        var live = liveHero();
+                        if (live && live !== hero) live.gold = (Number(live.gold) || 0) - cost;
+                        done[s.name || bd.name || bd.uuid] = Number(s.level) + 1;
+                        return true;
+                    }, function () { i++; return next(); });
+                }, function () { i++; return next(); });
+            };
+            return next().then(function (did) { if (did) return step(left - 1); });
+        };
+        return step(DEVELOP_MAX_UPGRADES).then(function () {
+            var names = Object.keys(done);
+            if (names.length) notify('Origin Town: upgraded ' + names.map(function (n) { return n + ' to ' + done[n]; }).join(', '));
+        });
     }
 
     function upkeepBuild(bridge, now) {
         upkeepNext.build = now + UPKEEP_EVERY_MS;
         if (window.gigaRefillActive || window.gigaTourActive) { upkeepNext.build = now + 60000; return Promise.resolve(); }
-        return bridge.get(apiUrl('build/'), {}).then(function (r) {
+        var develop = !!window.autoDevelopHome;
+        return Promise.all([bridge.get(apiUrl('build/'), {}), fetchInventory(), develop ? homeBuildings(bridge) : null]).then(function (got) {
             var hero = window.currentUser || {};
             var store = bridge.storyStore || {};
-            var item = pickBuildable(r && r.result, store.metaHints, { gold: hero.gold, orns: hero.orns });
-            if (item) buildTrip = { item: item, phase: 'enter', at: Date.now(), entered: false };
+            var buildings = got[2];
+            var built = {};
+            (buildings || []).forEach(function (bd) { if (bd && bd.shop_type != null) built[bd.shop_type] = true; });
+            var refused = {};
+            Object.keys(buildRefused).forEach(function (k) { if (Date.now() - buildRefused[k] < DEVELOP_REFUSED_MS) refused[k] = true; });
+            var item = pickBuildable(got[0] && got[0].result, store.metaHints, homeWallet(hero, got[1]),
+                { develop: develop && !!buildings, built: built, refused: refused, reserve: window.homeGoldReserve });
+            if (item) { buildTrip = { item: item, phase: 'enter', at: Date.now(), entered: false }; return; }
+            if (develop && buildings) return upgradeHomeBuildings(bridge, buildings);
         });
     }
 
@@ -1713,7 +1831,11 @@
             trip.at = now;
             townApi.build(trip.item.id, trip.item.type, function (ok, data) {
                 notify(ok ? 'Built ' + trip.item.name + ' in Origin Town' : 'Could not build ' + trip.item.name + ((data && data.message) ? ': ' + data.message : ''));
-                if (!ok) upkeepNext.build = Date.now() + UPKEEP_REFUSED_MS;
+                if (!ok) {
+                    upkeepNext.build = Date.now() + (window.autoDevelopHome ? 60000 : UPKEEP_REFUSED_MS);
+                    buildRefused[trip.item.shop_type] = Date.now(); // Develop tries the next building
+                }
+                trip.ok = ok;
                 trip.phase = 'leave';
                 trip.at = Date.now();
             });
@@ -1723,7 +1845,8 @@
         if (trip.phase === 'leave') {
             if (trip.entered && townApi && typeof townApi.leave === 'function') townApi.leave();
             buildTrip = null;
-            upkeepNext.build = Math.max(upkeepNext.build, now + 5000);
+            // Develop builds the next one soon after a success instead of in 10 minutes.
+            upkeepNext.build = trip.ok && window.autoDevelopHome ? now + 60000 : Math.max(upkeepNext.build, now + 5000);
         }
     }
 
@@ -1884,7 +2007,7 @@
     function upkeepTick() {
         upkeepTimer = null;
         var astral = window.astralBranch && window.astralBranch !== 'off';
-        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoGuildQuests) return;
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoDevelopHome && !window.autoGuildQuests) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
         // A request that never answered (seen live: upkeep stood still for hours) is given up.
@@ -1895,7 +2018,7 @@
             if (astral && now >= upkeepNext.astral) job = upkeepAstral;
             else if (window.autoClaimRewards && now >= upkeepNext.claim) job = upkeepClaim;
             else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
-            else if (window.autoBuildHome && now >= upkeepNext.build) job = upkeepBuild;
+            else if ((window.autoBuildHome || window.autoDevelopHome) && now >= upkeepNext.build) job = upkeepBuild;
             else if (window.autoGuildQuests && now >= upkeepNext.guild) job = upkeepGuild;
             if (job) {
                 var run = upkeepBusy = { at: now };
@@ -1908,7 +2031,7 @@
     }
 
     function syncUpkeep() {
-        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoGuildQuests;
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoDevelopHome || window.autoGuildQuests;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
@@ -5600,6 +5723,17 @@
             syncUpkeep();
             saveSettings();
         }));
+        wrap.appendChild(makeToggle('Develop Origin Town', 'Also build every useful building you can pay (gold, wood, stone, hide, runestone), Citadel first, then upgrade them (Citadel, Residence, Shop first), never spending the Gold Reserve. Claim Rewards takes the Citadel offering', window.autoDevelopHome, function (checked) {
+            window.autoDevelopHome = checked;
+            upkeepNext.build = 0;
+            syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Gold Reserve', 'Gold Develop Origin Town never spends', [
+            { label: '0', value: 0 }, { label: '1M', value: 1000000 }, { label: '5M', value: 5000000 },
+            { label: '10M', value: 10000000 }, { label: '25M', value: 25000000 }, { label: '50M', value: 50000000 },
+            { label: '100M', value: 100000000 }
+        ], function () { return Number(window.homeGoldReserve) || 0; }, function (v) { window.homeGoldReserve = v; }));
         wrap.appendChild(makeToggle('Auto Equip Best Gear', 'Press the game\'s Optimize after new gear from fights, chests and quest shop buys (at most every 30 s)', window.autoEquip, function (checked) {
             window.autoEquip = checked;
             syncAutoEquip();
