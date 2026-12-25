@@ -147,6 +147,7 @@ window.autoDungeon = false;
 window.recordBattles = true;
 window.healBeforeFights = true;
 window.preferLevelMatched = true;
+window.teleportToMobs = true;
 window.skipArisenMobs = true;
 window.raidRange = 40;
 window.raidEvery = 0;
@@ -264,6 +265,7 @@ window.saveProfile = function() {
         recordBattles: window.recordBattles,
         healBeforeFights: window.healBeforeFights,
         preferLevelMatched: window.preferLevelMatched,
+        teleportToMobs: window.teleportToMobs,
         skipArisenMobs: window.skipArisenMobs,
         raidRange: window.raidRange,
         raidEvery: window.raidEvery,
@@ -342,7 +344,7 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
-        ['preferLevelMatched', 'skipArisenMobs', 'raidRange', 'raidEvery'].forEach(function (k) {
+        ['preferLevelMatched', 'teleportToMobs', 'skipArisenMobs', 'raidRange', 'raidEvery'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;

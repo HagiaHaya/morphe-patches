@@ -68,6 +68,7 @@
     ensureGlobal('recordBattles', true);
     ensureGlobal('healBeforeFights', true);
     ensureGlobal('preferLevelMatched', true);
+    ensureGlobal('teleportToMobs', true);
     ensureGlobal('skipArisenMobs', true);
     ensureGlobal('raidRange', 40);
     ensureGlobal('raidEvery', 0);
@@ -801,7 +802,8 @@
 
     // Returns 'arrived', 'walking', 'timeout' or 'unreachable'. nearRange (optional): when the hero
     // stalls within this many tiles, count it as arrived (the server allows fights from there).
-    function walkTowards(walker, api, id, pos, now, nearRange) {
+    // teleport (optional): jump next to the target instead of walking (Teleport to Monsters).
+    function walkTowards(walker, api, id, pos, now, nearRange, teleport) {
         var me = api.origin();
         if (me && tileDistance(me, pos) <= ARRIVE_RANGE) {
             walker.target = null;
@@ -832,7 +834,7 @@
             walker.dest = { x: pos.x, y: pos.y };
             walker.walkAt = now;
             walker.from = me ? { x: me.x, y: me.y } : null;
-            if (window.alwaysTeleport) api.teleportTo(pos);
+            if (window.alwaysTeleport || teleport) api.teleportTo(pos);
             else if (api.walkTo(pos) === false) {
                 // The game refuses a path there (water, cliffs): give up now, not after the timeout.
                 walker.target = null;
@@ -5875,7 +5877,7 @@
         var every = Number(window.raidEvery) || 0;
         if (every > 0 && now - raidJoinedAt < every * 60000) return false;
         if (bestD > (Number(best.range) || 15)) {
-            var state = walkTowards(raidWalker, api, 'raid:' + best.uuid, best, now);
+            var state = walkTowards(raidWalker, api, 'raid:' + best.uuid, best, now, null, !!window.teleportToMobs);
             if (state === 'timeout' || state === 'unreachable') raidNextTry[best.uuid] = now + RAID_RETRY_MS;
             return state === 'walking';
         }
@@ -5967,8 +5969,13 @@
         walkTarget = id;
         var here = api.origin();
         var state = here && tileDistance(here, mob) <= fightReach(api, id) ? 'arrived'
-            : walkTowards(battleWalker, api, id, mob, now, BATTLE_NEAR_RANGE);
+            : walkTowards(battleWalker, api, id, mob, now, BATTLE_NEAR_RANGE, !!window.teleportToMobs);
         if (state === 'timeout' || state === 'unreachable') { skipMob(id); return; }
+        // A teleport put the hero in reach: fight now (the engage sends the new position first).
+        if (state === 'walking' && window.teleportToMobs) {
+            var there = api.origin();
+            if (there && tileDistance(there, mob) <= fightReach(api, id)) state = 'arrived';
+        }
         if (state === 'walking') { battleReadyAt = now + 1000; return; }
         walkTarget = null;
         battleReadyAt = now + 5000;
@@ -6648,6 +6655,10 @@
             window.autoClassUpgrade = checked;
             upkeepNext.job = 0;
             syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Teleport to Monsters', 'Auto Battle teleports next to a monster or world raid out of reach instead of walking there (walking took half the time on the test hero)', window.teleportToMobs, function (checked) {
+            window.teleportToMobs = checked;
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Prefer Level-Matched Monsters', 'Never fight monsters 40+ levels above you, and pass over ones 60+ levels below while a closer level is in reach (Battle Log: they paid a fraction of the XP per minute)', window.preferLevelMatched, function (checked) {

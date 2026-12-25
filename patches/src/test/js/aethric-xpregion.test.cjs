@@ -11,6 +11,7 @@ function xpGame(opts = {}) {
     const { window, api } = g;
     window.autoQuest = false;
     window.activateAutoBattle = true;
+    window.teleportToMobs = false; // these cases check the walking behavior
     window.autoBattleQuestOnly = false;
     window.currentUser.tier = 2;
     const regions = {

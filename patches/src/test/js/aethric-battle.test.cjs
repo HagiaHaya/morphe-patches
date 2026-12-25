@@ -63,6 +63,7 @@ function timedMap() {
         requests.push({ accepted, failed });
     };
     window.gigaSceneApi.walkTo = () => events.push('walk');
+    window.teleportToMobs = false; // checks the walk to the next mob
     return { ...state, requests };
 }
 
