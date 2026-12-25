@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T11:02:32",
-  "description": "## [1.6.0-dev.48](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.47...v1.6.0-dev.48) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Skip Losing Monsters ignores world raid and arena fights ([72fac4b](https://github.com/HagiaHaya/morphe-patches/commit/72fac4ba11583b671c0bb1f03f979a1ec69c02f4))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.48/patches-1.6.0-dev.48.mpp",
+  "created_at": "2026-12-25T11:53:39",
+  "description": "## [1.6.0-dev.49](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.48...v1.6.0-dev.49) (2026-12-25)\n\n### ✨ New Features\n\n* **Aethric:** Auto Quests dismantles items when the story asks ([c140f48](https://github.com/HagiaHaya/morphe-patches/commit/c140f48d5259fc8baa802043dcb27ea0f5a73f15))\n* **Aethric:** Develop Origin Town ([cd35a36](https://github.com/HagiaHaya/morphe-patches/commit/cd35a3641e4696b9746a82ef31f559c4b08f77b1))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.49/patches-1.6.0-dev.49.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.48"
+  "version": "1.6.0-dev.49"
 }
