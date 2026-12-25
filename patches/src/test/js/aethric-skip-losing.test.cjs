@@ -122,3 +122,19 @@ test('finished fights record the last 10 results and the hero tier', () => {
     assert.equal(s.rt, 10);
     assert.deepEqual(plain(window.__qm.losingMobs()).map(m => m.name), ['Griffin']);
 });
+
+test('world raid and arena fights never make a kind losing (raids end without a kill by design)', () => {
+    const storage = {};
+    const { window } = questGame(storage);
+    const types = [['Age-Old Mimic', { battleType: 'worldraid' }], ['Swordbearer of Finesse', { battleType: 'arena', isArenaBattle: true }]];
+    let n = 0;
+    for (const [name, extra] of types) for (let i = 0; i < 6; i++) {
+        window.inBattle = true;
+        window.gigaBattle = { battle: Object.assign({ uuid: 'b' + n++, opponents: { x: { name } } }, extra) };
+        window.__qm.trackFights(20000 + n * 10);
+        window.inBattle = false;
+        window.__qm.trackFights(20005 + n * 10);
+    }
+    assert.deepEqual(plain(window.__qm.losingMobs()), []);
+    assert.equal(JSON.parse(storage.gigaMobStats)['Age-Old Mimic'].fights, 6); // still counted for stats
+});
