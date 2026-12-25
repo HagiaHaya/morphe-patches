@@ -11,10 +11,12 @@ const POIS = [
     { uuid: 'votg', name: 'Valley of the Gods', tier: 10, poi_type: 'dungeon', mode: 'gauntlet', x: 158, y: 126 },
     { uuid: 'goblin_patch', name: 'Goblin Fortress', tier: 2, poi_type: 'dungeon', mode: 'deep_dungeon', x: 345, y: 291 },
     { uuid: 'mushroom', name: 'A Mushroom', tier: 2, poi_type: 'dungeon', mode: null, x: 194, y: 189 },
+    { uuid: 'the_depths', name: 'The Depths', tier: 7, poi_type: 'dungeon', mode: null, x: 600, y: 600 },
     { uuid: 'tower1', name: 'Tower', tier: 9, poi_type: 'tower', mode: null, x: 1, y: 1 }
 ];
 
-function dungeonGame({ available = {}, modes = {}, story = false } = {}) {
+function dungeonGame({ available = {}, modes = {}, story = false, cont = {} } = {}) {
+    available = Object.assign({ the_depths: false }, available); // only the Tier-choice test uses it
     const g = questGame();
     const { window, api, responses } = g;
     window.SERVER_URI = 'https://srv';
@@ -27,14 +29,20 @@ function dungeonGame({ available = {}, modes = {}, story = false } = {}) {
     api.pois = () => POIS;
     api.nearestWalkable = loc => loc;
     g.dungeonCalls = [];
+    g.startTiers = [];
     api.enterPoi = uuid => {
         g.dungeonCalls.push(['open', uuid]);
-        window.gigaDungeon = { scope: uuid, loading: false, gauntletAvailable: available[uuid] !== false, modes_available: [{ uuid: 'default' }],
-            startGauntlet() { g.dungeonCalls.push(['start', uuid]); window.gigaDungeon = null; window.gigaGauntletScene = {}; window.gigaSceneApi = null; },
+        // The screen offers a Tier choice only for dungeons without fixed dungeon_info (game rule).
+        const fixed = !['mushroom', 'giant_abyss', 'the_depths'].includes(uuid);
+        window.gigaDungeon = { scope: uuid, loading: false, gauntletAvailable: available[uuid] !== false && !cont[uuid], continueAvailable: !!cont[uuid], modes_available: [{ uuid: 'default' }],
+            mode: { uuid: 'default', tier_enabled: true }, dungeon_info: fixed ? { tier: 6 } : undefined, user: window.currentUser, tierValue: 7,
+            tierChanged(v) { this.tierValue = v; },
+            startGauntlet() { g.dungeonCalls.push(['start', uuid]); g.startTiers.push([uuid, this.tierValue]); window.gigaDungeon = null; window.gigaGauntletScene = {}; window.gigaSceneApi = null; },
             closeDungeon() { g.dungeonCalls.push(['close', uuid]); window.gigaDungeon = null; } };
         return true;
     };
-    responses['GET https://srv/api/dungeon/'] = p => ({ success: true, available: available[p.shop_uuid] !== false,
+    responses['GET https://srv/api/dungeon/'] = p => ({ success: true, available: available[p.shop_uuid] !== false && !cont[p.shop_uuid],
+        continue_available: !!cont[p.shop_uuid], cost_to_continue: 0,
         dungeon_mode: modes[p.shop_uuid] || (POIS.find(x => x.uuid === p.shop_uuid) || {}).mode || 'gauntlet', tokens_available: 10, delta_from_now: 0 });
     // The map scene comes back when the game unloads the dungeon scene.
     g.endRun = () => { window.gigaGauntletScene = null; window.gigaSceneApi = api; };
@@ -50,7 +58,7 @@ function dungeonGame({ available = {}, modes = {}, story = false } = {}) {
 
 test('Battle Dungeons runs the highest-tier gauntlet at or below the hero tier: travels, opens, starts', async () => {
     const g = dungeonGame();
-    await g.tick(6);
+    await g.tick(9);
     assert.deepEqual(g.calls.filter(c => c[0] === 'tp').map(c => [c[1], c[2]])[0], [203, 315], 'Dragon Roost (T7), not the T10 Valley or deep dungeons');
     assert.deepEqual(g.dungeonCalls, [['open', 'dragon_roost'], ['start', 'dragon_roost']]);
     assert.equal(g.window.gigaDungeonActive, true);
@@ -58,7 +66,7 @@ test('Battle Dungeons runs the highest-tier gauntlet at or below the hero tier: 
 
 test('during a dungeon run Auto Battle starts no world fight; afterwards it does', async () => {
     const g = dungeonGame();
-    await g.tick(6);
+    await g.tick(9);
     g.window.gigaSceneApi = g.api; // even with a map bridge around, the run owns the hero
     g.window.battleTick();
     assert.equal(g.calls.filter(c => c[0] === 'engage').length, 0);
@@ -74,7 +82,7 @@ test('during a dungeon run Auto Battle starts no world fight; afterwards it does
 
 test('an unavailable dungeon (cooldown) is skipped for the next one', async () => {
     const g = dungeonGame({ available: { dragon_roost: false } });
-    await g.tick(6);
+    await g.tick(9);
     assert.deepEqual(g.dungeonCalls.filter(c => c[0] === 'start'), [['start', 'beast_den']]);
 });
 
@@ -115,14 +123,14 @@ test('nothing starts with the switch off, in a fight, during a refill, or while 
     assert.deepEqual(g.dungeonCalls, []);
 });
 
-test('Auto Quests does the story step "Enter a dungeon" with the nearest gauntlet, Battle Dungeons off', async () => {
+test('Auto Quests does the story step "Enter a dungeon" with the lowest battle dungeon, Battle Dungeons off', async () => {
     const g = dungeonGame({ story: true, modes: { mushroom: 'deep_dungeon' } }); // the server says what the mushroom is
     g.window.autoQuest = true;
     g.store.metaHints = [{ quest_id: 'q', req_key: 'dungeon', hint_text: 'Enter a dungeon (1)', req_meta_hint: 1, town_hint: { town_id: 'fenhalls' } }];
     g.api.moveHero = null;
     for (let i = 0; i < 8; i++) { g.clock.now += 2000; g.window.questTick(); g.window.dungeonTick(); await g.flush(); }
     const started = g.dungeonCalls.filter(c => c[0] === "start").map(c => c[1]);
-    assert.deepEqual(started, ['dragon_roost'], 'the nearest gauntlet to the hero at (0, 0)');
+    assert.deepEqual(started, ['beast_den'], 'the lowest battle dungeon (T6; the T2 Mushroom is a deep dungeon here)');
 });
 
 test('Battle Dungeons is saved and on the Automation tab', () => {
@@ -147,7 +155,7 @@ test('the map refresh does not throw when the player bar is gone (scene switchin
 
 test('a dungeon scene left empty (no fight for 15 s) is unloaded and the run ends', async () => {
     const g = dungeonGame();
-    await g.tick(6);
+    await g.tick(9);
     let unloads = 0;
     g.window.gigaGauntletScene = { unload() { unloads++; g.endRun(); } };
     g.window.inBattle = false;
@@ -170,7 +178,7 @@ test('the game unload never switches back into the dungeon scene (black screen a
 
 test('a dungeon whose run ended in its first fight is too hard for now: the next run takes a lower one', async () => {
     const g = dungeonGame();
-    await g.tick(6);
+    await g.tick(9);
     g.window.inBattle = true;
     g.window.gigaBattle = { battle: { uuid: 'b1' } };
     await g.tick(1);
@@ -186,6 +194,82 @@ test('a dungeon whose run ended in its first fight is too hard for now: the next
 test('no dungeon trip right after the player moved the hero (Teleport tab, map tap)', async () => {
     const g = dungeonGame();
     g.window.gigaManualMoveAt = g.clock.now;
-    await g.tick(6);
+    await g.tick(9);
     assert.deepEqual(g.dungeonCalls, []);
+});
+
+const syncWith = quests => ({ success: true, result: { quests: [{ heading: 'Side Quests', quests: quests.map(q => ({ type: 'quest', quest: q })) }] } });
+const dungeonJob = (done = 0) => ({ uuid: 'job1', type_id: 'shop', name: 'Job #1', can_complete: true,
+    tasks: [{ key: 'gauntlet', label: 'Complete dungeons', progress: [done, 5] }] });
+
+test('an open "Complete dungeons" quest task runs the lowest dungeon at tier 1 (Battle Dungeons on)', async () => {
+    const g = dungeonGame();
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(0)]);
+    await g.tick(8);
+    assert.deepEqual(g.startTiers, [['mushroom', 1]], 'the T2 Mushroom, its fights at tier 1');
+});
+
+test('Auto Quests takes "Complete dungeons" tasks as an objective and runs the easy dungeon', async () => {
+    const g = dungeonGame({ story: true });
+    g.window.autoQuest = true;
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(2)]);
+    for (let i = 0; i < 10; i++) { g.clock.now += 2000; g.window.questTick(); g.window.dungeonTick(); await g.flush(); }
+    assert.deepEqual(g.startTiers, [['mushroom', 1]]);
+});
+
+test('with no dungeon task left, runs go back to the highest dungeon at the hero tier', async () => {
+    const g = dungeonGame();
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(5)]);
+    await g.tick(8);
+    assert.deepEqual(g.startTiers, [['dragon_roost', 7]]);
+});
+
+test('an XP run of a dungeon with a Tier choice uses the hero tier, not a tier 1 left from a quest run', async () => {
+    const g = dungeonGame({ available: { dragon_roost: false, beast_den: false, the_depths: true } });
+    const open = g.api.enterPoi;
+    g.api.enterPoi = uuid => { const r = open(uuid); if (g.window.gigaDungeon) g.window.gigaDungeon.tierValue = 1; return r; }; // saved setting from an easy run
+    await g.tick(8);
+    assert.deepEqual(g.startTiers, [['the_depths', 7]]);
+});
+
+test('a dungeon run left between floors ("Continue Floor 3") is continued, keeping its tier', async () => {
+    // Seen live: every dungeon showed "Continue Floor 3" (available false, continue_available true).
+    const g = dungeonGame({ available: { beast_den: false }, cont: { dragon_roost: true } });
+    await g.tick(9);
+    assert.deepEqual(g.startTiers, [['dragon_roost', 7]]);
+});
+
+test('for quest tasks a run that can be continued is not preferred over a tier 1 run', async () => {
+    const g = dungeonGame({ cont: { dragon_roost: true } });
+    g.responses['POST tracker sync'] = syncWith([dungeonJob(0)]);
+    await g.tick(9);
+    assert.deepEqual(g.startTiers, [['mushroom', 1]]);
+});
+
+test('a run another click started (Auto Continue pressing "Continue Floor 3") is followed as our run', async () => {
+    // Seen live: the toast said "did not open" while the dungeon fights were going on.
+    const g = dungeonGame({ cont: { dragon_roost: true }, available: { beast_den: false } });
+    g.api.enterPoi = uuid => { g.dungeonCalls.push(['open', uuid]); g.window.gigaGauntletScene = {}; g.window.gigaSceneApi = null; return true; };
+    await g.tick(9);
+    g.window.inBattle = true; g.window.gigaBattle = { battle: { uuid: 'f1' } }; await g.tick(1);
+    g.window.inBattle = false; g.window.gigaBattle = null; await g.tick(1);
+    g.window.inBattle = true; g.window.gigaBattle = { battle: { uuid: 'f2' } }; await g.tick(1);
+    g.window.inBattle = false; g.window.gigaBattle = null;
+    g.endRun();
+    await g.tick(2);
+    assert.match(g.toast.textContent, /Dragon Roost: dungeon run over after 2 fights/);
+});
+
+test('a run lost in its first fight between two ticks counts as a run, not as "did not start"', async () => {
+    const g = dungeonGame();
+    g.api.enterPoi = uuid => {
+        g.dungeonCalls.push(['open', uuid]);
+        g.window.gigaDungeon = { scope: uuid, loading: false, gauntletAvailable: true, modes_available: [{}], mode: {}, user: g.window.currentUser,
+            startGauntlet() { g.dungeonCalls.push(['start', uuid]); g.window.gigaDungeon = null; g.window.gigaBattle = { battle: { uuid: 'x' } }; }, closeDungeon() {} };
+        return true;
+    };
+    await g.tick(9);
+    g.window.gigaBattle = null; // the scene came and went between ticks
+    await g.tick(3);
+    assert.match(g.toast.textContent, /too hard/);
 });

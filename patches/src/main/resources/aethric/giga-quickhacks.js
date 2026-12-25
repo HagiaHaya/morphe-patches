@@ -247,6 +247,9 @@
                 } else if (task.key === 'monsterslayer') {
                     out.push({ kind: 'kill', source: 'tracked', key: 'tracked:kill:' + quest.uuid + ':*:' + t,
                         typeId: null, remaining: task.total - task.done, locations: regionLocations.slice(), label: quest.name });
+                } else if (task.key === 'gauntlet') {
+                    // "Complete dungeons": Battle Dungeons runs the easiest one (see dungeonTasksOpen).
+                    out.push({ kind: 'dungeon', source: 'tracked', key: 'tracked:dungeon:' + quest.uuid + ':' + t, label: quest.name });
                 }
             }
         }
@@ -4864,6 +4867,9 @@
     var DUNGEON_RUN_MS = 20 * 60000;  // a whole run
     var DUNGEON_QUIET_MS = 15000;     // the dungeon scene with no fight this long is stuck
     var DUNGEON_HARD_MS = 6 * 3600000; // a dungeon lost in its first fight is left alone this long
+    var DUNGEON_TASKS_MS = 5 * 60000;  // how often the quest tracker is read for dungeon tasks
+    var dungeonHard = {};              // uuid -> until (XP runs only: lost in the first fight)
+    var dungeonTasks = null;           // {at, loading, open}: open "Complete dungeons" quest tasks
     var DUNGEON_STORY_WAIT_MS = 60000;
     var dungeonTimer = null;
     var dungeonRun = null;            // {uuid, name, story, phase: travel|open|run, at, opened, sawScene, dest}
@@ -4895,6 +4901,9 @@
             entry.loading = false;
             entry.at = Date.now();
             entry.available = !!(r && r.success !== false && r.available);
+            // A run left between floors ("Continue Floor 3") goes on with the same button.
+            entry.cont = !!(r && r.success !== false && r.continue_available);
+            entry.contCost = Number(r && r.cost_to_continue) || 0;
             entry.mode = (r && r.dungeon_mode) || null;
             entry.tokens = r && typeof r.tokens_available === 'number' ? r.tokens_available : null;
         }, function () {
@@ -4906,18 +4915,60 @@
         return null;
     }
 
-    // The story takes the nearest usable dungeon; otherwise the highest tier (nearest among equals).
-    function pickDungeon(api, now, story) {
+    // Open quest tasks "Complete dungeons" (tracker task key gauntlet), read every DUNGEON_TASKS_MS;
+    // null while the first answer is pending.
+    function dungeonTasksOpen(now) {
+        if (dungeonTasks && (dungeonTasks.loading ? now - dungeonTasks.at < DUNGEON_STEP_MS : now - dungeonTasks.at < DUNGEON_TASKS_MS)) {
+            return dungeonTasks.open;
+        }
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || !bridge.endpoints || !bridge.endpoints.tracker || typeof bridge.post !== 'function') return 0;
+        var prev = dungeonTasks;
+        var entry = dungeonTasks = { at: now, loading: true, open: prev ? prev.open : null };
+        bridge.post(bridge.endpoints.tracker, { action: 'sync' }).then(function (sync) {
+            if (dungeonTasks !== entry) return;
+            var open = 0;
+            parseTrackedQuests(sync, null).forEach(function (q) {
+                (q.tasks || []).forEach(function (t) { if (t && t.key === 'gauntlet' && t.done < t.total) open += t.total - t.done; });
+            });
+            entry.loading = false;
+            entry.at = Date.now();
+            entry.open = open;
+        }, function () {
+            if (dungeonTasks !== entry) return;
+            entry.loading = false;
+            entry.at = Date.now();
+            entry.open = entry.open || 0;
+        });
+        return entry.open;
+    }
+
+    // A dungeon whose screen offers a Tier choice (no fixed dungeon_info): an easy run takes tier 1.
+    function dungeonTierChoice(p) {
+        return p.fixed === false || (p.fixed == null && !p.mode);
+    }
+
+    // Easy runs (quest tasks, the story) take the lowest dungeon (tier 1 where it can be chosen),
+    // the nearest among equals; XP runs the highest tier, nearest among equals.
+    function pickDungeon(api, now, easy) {
         var me = api.origin();
-        var list = dungeonPois(api).filter(function (p) { return !(dungeonRest[p.uuid] > now); });
+        var list = dungeonPois(api).filter(function (p) { return !(dungeonRest[p.uuid] > now) && (easy || !(dungeonHard[p.uuid] > now)); });
+        // A run left between floors goes on at the tier it started at (assumed the hero's).
+        var heroTier = questHeroTier();
+        var low = function (p) {
+            var info = dungeonInfo[p.uuid];
+            if (info && !info.loading && info.cont && !info.available) return Math.max(p.tier, heroTier);
+            return dungeonTierChoice(p) ? 1 : p.tier;
+        };
         list.sort(function (a, b) {
             var da = me ? tileDistance(me, a) : 0, db = me ? tileDistance(me, b) : 0;
-            return story ? da - db : (b.tier - a.tier) || (da - db);
+            return easy ? (low(a) - low(b)) || (da - db) : (b.tier - a.tier) || (da - db);
         });
         for (var i = 0; i < list.length; i++) {
             var info = dungeonInfoFor(list[i].uuid, now);
             if (!info) return null; // wait for the answer before passing over a better dungeon
-            if (info.available && (!info.mode || info.mode === 'gauntlet') && info.tokens !== 0) return list[i];
+            var usable = info.available || (info.cont && !(info.contCost > 0 && info.tokens != null && info.tokens < info.contCost));
+            if (usable && (!info.mode || info.mode === 'gauntlet') && info.tokens !== 0) return list[i];
         }
         return null;
     }
@@ -4930,6 +4981,7 @@
             if (rest) dungeonRest[run.uuid] = Date.now() + DUNGEON_REST_MS;
             delete dungeonInfo[run.uuid];
             if (run.story) { dungeonStoryWanted = 0; questData.needRefresh = true; }
+            if (run.easy) { dungeonTasks = null; questData.needRefresh = true; }
             var screen = window.gigaDungeon;
             if (screen && typeof screen.closeDungeon === 'function') {
                 try { screen.closeDungeon(); } catch (e) { /* ignore */ }
@@ -4938,8 +4990,8 @@
         if (message) notify(message);
     }
 
-    function startDungeonRun(api, p, story, now) {
-        dungeonRun = { uuid: p.uuid, name: p.name, story: !!story, phase: 'open', at: now, opened: false, sawScene: false, dest: null };
+    function startDungeonRun(api, p, story, now, easy) {
+        dungeonRun = { uuid: p.uuid, name: p.name, story: !!story, easy: !!easy, phase: 'open', at: now, opened: false, sawScene: false, dest: null };
         window.gigaDungeonActive = true;
         xpState = null;
         var to = (typeof api.nearestWalkable === 'function' && api.nearestWalkable({ x: p.x, y: p.y }, 6)) || { x: p.x, y: p.y };
@@ -4951,7 +5003,7 @@
             dungeonRun.walkAt = now;
             if (api.walkTo(to) === false) { finishDungeon('No path to ' + p.name, true); return; }
         }
-        notify('Dungeon: ' + p.name);
+        notify('Dungeon: ' + p.name + (easy ? ' (easiest, for quests)' : ''));
     }
 
     function advanceDungeon(api, now) {
@@ -4975,7 +5027,8 @@
                 }
                 return;
             }
-            if (!run.sawScene) {
+            // A fight already seen means it started (a quick loss can end it between two ticks).
+            if (!run.sawScene && !run.battles) {
                 if (now - run.at > DUNGEON_STEP_MS) finishDungeon(run.name + ' did not start; trying later', true);
                 return;
             }
@@ -4983,12 +5036,15 @@
             // Over in its first fight (lost or fled): too hard at this tier, try a lower one.
             if ((run.battles || 0) <= 1) {
                 finishDungeon(run.name + ' is too hard for now (lost the first fight); trying an easier one', false);
-                dungeonRest[run.uuid] = Date.now() + DUNGEON_HARD_MS;
+                if (run.easy) dungeonRest[run.uuid] = Date.now() + DUNGEON_REST_MS;
+                else dungeonHard[run.uuid] = Date.now() + DUNGEON_HARD_MS;
                 return;
             }
             finishDungeon(run.name + ': dungeon run over after ' + run.battles + ' fights', false);
             return;
         }
+        // Someone else started it (Auto Continue presses the screen's "Continue Floor N"): follow it.
+        if (run.opened && window.gigaGauntletScene) { run.phase = 'run'; run.at = now; run.sawScene = true; return; }
         var limit = run.phase === 'travel' ? DUNGEON_WALK_MS : DUNGEON_STEP_MS;
         if (now - run.at > limit) { finishDungeon(run.name + ' did not open; trying later', true); return; }
         if (!api || window.inBattle) return;
@@ -5010,7 +5066,15 @@
         }
         var screen = window.gigaDungeon;
         if (!screen || screen.scope !== run.uuid || screen.loading || !screen.modes_available || !screen.modes_available.length) return;
-        if (!screen.gauntletAvailable) { finishDungeon(run.name + ' is not available right now', true); return; }
+        if (!screen.gauntletAvailable && !screen.continueAvailable) { finishDungeon(run.name + ' is not available right now', true); return; }
+        // Dungeons without a fixed tier offer a Tier choice (the screen's own rule): tier 1 for an
+        // easy run, the hero's tier otherwise (the screen keeps the last choice between runs).
+        var heroTier = screen.user && Number(screen.user.tier) || questHeroTier();
+        if (!screen.continueAvailable && heroTier > 3 && !screen.partyEnabled && !screen.dungeon_info && screen.mode && screen.mode.tier_enabled &&
+            typeof screen.tierChanged === 'function') {
+            var wantTier = run.easy ? 1 : heroTier;
+            if (Number(screen.tierValue) !== wantTier) screen.tierChanged(wantTier);
+        }
         run.phase = 'run';
         run.at = now;
         screen.startGauntlet();
@@ -5021,13 +5085,16 @@
         if (dungeonRun) { advanceDungeon(api, now); return; }
         var story = dungeonStoryWanted > 0 && now - dungeonStoryWanted < DUNGEON_STORY_WAIT_MS;
         if (!window.autoDungeon && !story) return;
+        var tasks = window.autoDungeon ? dungeonTasksOpen(now) : 0;
+        if (tasks === null) return; // the quest tracker answers first
         if (!api || window.inBattle || window.gigaRefillActive || window.gigaTourActive || window.gigaTownApi || window.autoFisher) return;
         // Auto Quests owns the map while it works; the story dungeon is its own request.
         if (!story && window.autoQuest && !questIsIdle(now)) return;
         if (!story && manualMoveHeld(now)) return; // the player just moved the hero somewhere
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
-        var p = pickDungeon(api, now, story);
-        if (p) startDungeonRun(api, p, story, now);
+        var easy = story || tasks > 0;
+        var p = pickDungeon(api, now, easy);
+        if (p) startDungeonRun(api, p, story, now, easy);
     }
 
     function dungeonTick() {
@@ -5602,6 +5669,67 @@
 
     var lastPotionBattle = null, lastPotionState = null;
 
+    // Fight memory for In-Battle Potions, one opponent at a time: on each of our turns the HP+ward
+    // both sides lost since our last turn. maxHit = the hardest the foe hit us, minDealt = our
+    // smallest hit on it. What a monster kind hits for is kept for later fights (FOE_HITS_KEY).
+    var FOE_HITS_KEY = 'gigaFoeHits';
+    var FOE_HITS_MAX = 300;
+    var fightMemory = null; // {uuid, last: {state, mine, foe, potion}, maxHit, minDealt, typeId, told}
+
+    function soleFoe(view) {
+        var opp = (view.battle && view.battle.opponents) || {};
+        var alive = [];
+        for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].hp > 0) alive.push(opp[k]);
+        if (alive.length !== 1) return null;
+        var t = view.target;
+        return t && t.uuid === alive[0].uuid ? t : alive[0];
+    }
+
+    function noteBattleTurn(view) {
+        var battle = view && view.battle;
+        var actor = view && view.actor;
+        if (!battle || !actor || !view.user || battle.turn !== view.user.uuid) return;
+        if (!fightMemory || fightMemory.uuid !== battle.uuid) fightMemory = { uuid: battle.uuid, last: null, maxHit: 0, minDealt: 0 };
+        var mem = fightMemory;
+        var foe = soleFoe(view);
+        if (!foe) { mem.last = null; return; }
+        if (mem.last && mem.last.state === battle.stateId) return;
+        var mine = (Number(actor.hp) || 0) + (Number(actor.current_ward) || 0);
+        var theirs = (Number(foe.hp) || 0) + (Number(foe.current_ward) || 0);
+        if (mem.last && mem.last.foeId === foe.uuid) {
+            var taken = mem.last.mine - mine;
+            if (!mem.last.potion && taken > mem.maxHit) {
+                mem.maxHit = taken;
+                var hits = readStored(FOE_HITS_KEY) || {};
+                if (foe.type_id) {
+                    hits[foe.type_id] = taken;
+                    var keys = Object.keys(hits);
+                    if (keys.length > FOE_HITS_MAX) delete hits[keys[0]];
+                    writeStored(FOE_HITS_KEY, hits);
+                }
+            }
+            var dealt = mem.last.foe - theirs;
+            if (!mem.last.potion && dealt > 0 && (!mem.minDealt || dealt < mem.minDealt)) mem.minDealt = dealt;
+        }
+        mem.typeId = foe.type_id || null;
+        mem.last = { state: battle.stateId, mine: mine, foe: theirs, foeId: foe.uuid, potion: false };
+    }
+
+    // Why a health potion is pointless now, or null: our smallest hit kills the foe first (it is
+    // our move), or HP + ward + the potion still do not outlast its hardest hit.
+    function potionPointless(view, heal) {
+        var mem = fightMemory;
+        var foe = soleFoe(view);
+        if (!mem || !foe || mem.uuid !== (view.battle && view.battle.uuid)) return null;
+        var theirs = (Number(foe.hp) || 0) + (Number(foe.current_ward) || 0);
+        if (mem.minDealt > 0 && mem.minDealt >= theirs) return 'kill';
+        var hit = mem.maxHit || (foe.type_id && (readStored(FOE_HITS_KEY) || {})[foe.type_id]) || 0;
+        var actor = view.actor;
+        var after = (Number(actor.hp) || 0) + (Number(actor.current_ward) || 0) + (Number(heal) || 0);
+        if (hit > 0 && after <= hit) return 'futile';
+        return null;
+    }
+
     function tryBattlePotion(view) {
         var battle = view.battle;
         if (!battle || !view.user || battle.turn !== view.user.uuid || !battle.itemsEnabled ||
@@ -5616,8 +5744,21 @@
         var missingHp = actor.total_hp - actor.hp, missingMana = actor.total_mana - actor.mana;
         // Elixirs (HP and mana together) only when no potion of that kind is in the bag.
         var potion = hpLow && (choosePotion(items, 'health', missingHp) || chooseElixir(items, 'health', missingHp, false));
+        if (potion) {
+            var heal = elixirAmount(potion, 'health') || Number(potion.power) || 0;
+            var why = potionPointless(view, heal);
+            if (why) {
+                // Attack instead: the hit either wins the fight or is the only chance left.
+                if (fightMemory && fightMemory.told !== battle.uuid) {
+                    fightMemory.told = battle.uuid;
+                    notify(why === 'kill' ? 'No potion: our next hit kills it first' : 'No potion: it could not outlast the next hit; attacking');
+                }
+                return false;
+            }
+        }
         if (!potion && manaLow) potion = choosePotion(items, 'mana', missingMana) || chooseElixir(items, 'mana', missingMana, false);
         if (!potion) return false;
+        if (fightMemory && fightMemory.last) fightMemory.last.potion = true;
         view.queueItem(potion);
         lastPotionBattle = battle.uuid;
         lastPotionState = battle.stateId;
@@ -5646,6 +5787,7 @@
         // A potion is the entire turn, including ticks while waiting for the next state.
         if (view && view.battle && view.battle.stateId != null &&
             lastPotionBattle === view.battle.uuid && lastPotionState === view.battle.stateId) return;
+        if (view) noteBattleTurn(view);
         if (window.inBattlePotions && view && tryBattlePotion(view)) return;
         var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
         if (!action) {

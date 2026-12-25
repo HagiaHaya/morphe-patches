@@ -6376,6 +6376,7 @@ var Ac = Ti((Kc, Ie) => {
                             tier: typeof p.tier === "number" ? p.tier : 0,
                             poi_type: p.poi_type || null,
                             mode: p.dungeon_info && p.dungeon_info.dungeon_mode || null,
+                            fixed: !!p.dungeon_info,
                             x: p.worldmap_tile.x,
                             y: p.worldmap_tile.y
                         };
