@@ -1,3 +1,9 @@
+## [1.6.0-dev.48](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.47...v1.6.0-dev.48) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Skip Losing Monsters ignores world raid and arena fights ([72fac4b](https://github.com/HagiaHaya/morphe-patches/commit/72fac4ba11583b671c0bb1f03f979a1ec69c02f4))
+
 ## [1.6.0-dev.47](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.46...v1.6.0-dev.47) (2026-12-25)
 
 ### 🐛 Bug Fixes
