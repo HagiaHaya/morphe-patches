@@ -507,6 +507,7 @@ test('map automation and healing pause while a refill trip is active', () => {
     window.autoBattle = true;
     window.activateAutoBattle = true;
     window.autoBattleMinHpPercent = 20;
+    window.healBeforeFights = false; // the hero stands at 50% HP here: no waiting for Auto Heal
     window.autoBattleMinManaPercent = 0;
     window.autoBattleQuestOnly = false;
     window.partyBattleType = 0;
