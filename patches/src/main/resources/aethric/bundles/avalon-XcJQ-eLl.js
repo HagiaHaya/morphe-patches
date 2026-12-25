@@ -7259,6 +7259,8 @@ var Ac = Ti((Kc, Ie) => {
             })
         }
         mapClicked(e, t = !1) {
+            //GIGA: XP Region: a tap on the map is the player's own move; hold XP Region travel for a while
+            window.gigaManualMoveAt = Date.now();
             const s = B.DEBUG && (e.ctrlKey || e.metaKey);
             te.pushIntent("map_clicked");
             let i;

@@ -1782,38 +1782,58 @@
         return i !== -1 ? i : (t === 23 ? 999 : 100);
     }
 
-    // One level at a time in UPGRADE_ORDER, at most DEVELOP_MAX_UPGRADES per run; the first
-    // building whose next level would cut into the gold reserve stops the run (it saves for it).
+    // Which building gets the next level: UPGRADE_ORDER buildings below level 10 first, then every
+    // other building below 10, lowest level first (the Home last), and only then levels past 10
+    // (the Grand Market goes to 100 at 100k x level: seen live, it took 10 -> 46 while six buildings
+    // sat at level 1). info: {uuid: {level, max, cost}}.
+    function nextHomeUpgrade(buildings, info) {
+        var best = null, bestKey = null;
+        for (var i = 0; i < buildings.length; i++) {
+            var bd = buildings[i], s = bd && info[bd.uuid];
+            if (!s || !(s.level < s.max) || !(s.cost > 0)) continue;
+            var rank = upgradeRank(bd);
+            var key = [s.level >= 10 ? 2 : (rank < 100 ? 0 : rank === 999 ? 1.5 : 1), s.level >= 10 || rank >= 100 ? s.level : 0, rank, s.cost];
+            var better = !bestKey;
+            for (var k = 0; !better && k < key.length; k++) {
+                if (key[k] !== bestKey[k]) { better = key[k] < bestKey[k]; break; }
+            }
+            if (better) { best = bd; bestKey = key; }
+        }
+        return best;
+    }
+
+    // One level at a time (nextHomeUpgrade), at most DEVELOP_MAX_UPGRADES per run; a next level that
+    // would cut into the gold reserve stops the run (it saves for it).
     function upgradeHomeBuildings(bridge, buildings) {
-        var list = buildings.filter(function (bd) { return bd && bd.uuid; })
-            .sort(function (a, b) { return upgradeRank(a) - upgradeRank(b); });
+        var list = buildings.filter(function (bd) { return bd && bd.uuid; });
+        var info = {};
         var done = {};
+        var read = function (bd) {
+            return bridge.get(bridge.endpoints.shopkeeper, { uuid: bd.uuid }).then(function (r) {
+                var s = r && r.result;
+                info[bd.uuid] = s && s.upgradable ? { level: Number(s.level) || 0, max: Number(s.maximum_level || 10), cost: Number(s.upgrade_cost), name: String(s.name || bd.name || bd.uuid).replace(/^.*'s /, '') } : null;
+            }, function () { info[bd.uuid] = null; });
+        };
+        var chain = Promise.resolve();
+        list.forEach(function (bd) { chain = chain.then(function () { return read(bd); }); });
         var step = function (left) {
             if (left <= 0) return Promise.resolve();
-            var i = 0;
-            var next = function () {
-                if (i >= list.length) return Promise.resolve(false);
-                var bd = list[i];
-                return bridge.get(bridge.endpoints.shopkeeper, { uuid: bd.uuid }).then(function (r) {
-                    var s = r && r.result;
-                    var cost = Number(s && s.upgrade_cost);
-                    if (!s || !s.upgradable || !(Number(s.level) < Number(s.maximum_level || 10)) || !(cost > 0)) { i++; return next(); }
-                    var hero = window.currentUser || {};
-                    if (cost > spendableGold(hero.gold, window.homeGoldReserve)) return false;
-                    return bridge.post(apiUrl('shops/'), { uuid: bd.uuid, action: 'upgrade' }).then(function (res) {
-                        if (!res || res.success === false) { i++; return next(); }
-                        // The game's own upgrade button lowers the hero's gold the same way.
-                        hero.gold = (Number(hero.gold) || 0) - cost;
-                        var live = liveHero();
-                        if (live && live !== hero) live.gold = (Number(live.gold) || 0) - cost;
-                        done[s.name || bd.name || bd.uuid] = Number(s.level) + 1;
-                        return true;
-                    }, function () { i++; return next(); });
-                }, function () { i++; return next(); });
-            };
-            return next().then(function (did) { if (did) return step(left - 1); });
+            var bd = nextHomeUpgrade(list, info);
+            if (!bd) return Promise.resolve();
+            var s = info[bd.uuid];
+            var hero = window.currentUser || {};
+            if (s.cost > spendableGold(hero.gold, window.homeGoldReserve)) return Promise.resolve();
+            return bridge.post(apiUrl('shops/'), { uuid: bd.uuid, action: 'upgrade' }).then(function (res) {
+                if (!res || res.success === false) { info[bd.uuid] = null; return step(left); }
+                // The game's own upgrade button lowers the hero's gold the same way.
+                hero.gold = (Number(hero.gold) || 0) - s.cost;
+                var live = liveHero();
+                if (live && live !== hero) live.gold = (Number(live.gold) || 0) - s.cost;
+                done[s.name] = s.level + 1;
+                return read(bd).then(function () { return step(left - 1); });
+            }, function () { info[bd.uuid] = null; return step(left); });
         };
-        return step(DEVELOP_MAX_UPGRADES).then(function () {
+        return chain.then(function () { return step(DEVELOP_MAX_UPGRADES); }).then(function () {
             var names = Object.keys(done);
             if (names.length) notify('Origin Town: upgraded ' + names.map(function (n) { return n + ' to ' + done[n]; }).join(', '));
         });
@@ -1887,8 +1907,10 @@
     var guildQuestRegions = {}; // region uuid -> open guild quest kill tasks living there
     var GUILD_HUNT_EVERY_MS = 60 * 60000;
     var GUILD_HUNT_MS = 10 * 60000;
+    var GUILD_HUNT_MAX_KINDS = 6;
     var guildHunt = null;   // { until, types: {typeId: name} }
     var guildHuntNext = 0;
+    var GUILD_HUNT_NEXT_KEY = 'gigaGuildHuntNext';
     var bossCache = {};     // monster type -> true/false (codex is_boss)
 
     function monsterIsBoss(bridge, typeId) {
@@ -1966,15 +1988,27 @@
             });
             // Once an hour a 10-minute guild hunt for the open quests' (non-boss) monsters.
             chain = chain.then(function () {
-                if (now < guildHuntNext) return;
+                if (now < guildHuntNext || now < (Number(readStored(GUILD_HUNT_NEXT_KEY)) || 0)) return;
                 var names = {};
                 var losingKinds = losingNameSet() || {};
-                quests.forEach(function (q) {
-                    if (q.allComplete) return;
+                // The quests closest to done first (fewest kills left), at most GUILD_HUNT_MAX_KINDS
+                // monster kinds: a hunt for every open quest at once (27 kinds, seen live) finished none.
+                var huntQuests = quests.filter(function (q) { return !q.allComplete; }).map(function (q) {
+                    var left = 0, kinds = [];
                     (q.tasks || []).forEach(function (t) {
-                        if (t && t.key === 'monsters' && t.subjectId && t.done < t.total && !losingKinds[killTaskMonster(t)]) names[t.subjectId] = killTaskMonster(t);
+                        if (t && t.key === 'monsters' && t.subjectId && t.done < t.total && !losingKinds[killTaskMonster(t)]) {
+                            left += t.total - t.done;
+                            kinds.push(t);
+                        }
                     });
-                });
+                    return { left: left, kinds: kinds };
+                }).filter(function (q) { return q.kinds.length; });
+                huntQuests.sort(function (a, b) { return a.left - b.left; });
+                for (var qi = 0; qi < huntQuests.length && Object.keys(names).length < GUILD_HUNT_MAX_KINDS; qi++) {
+                    huntQuests[qi].kinds.forEach(function (t) {
+                        if (Object.keys(names).length < GUILD_HUNT_MAX_KINDS) names[t.subjectId] = killTaskMonster(t);
+                    });
+                }
                 var ids = Object.keys(names);
                 var keep = {};
                 var checks = ids.map(function (id) {
@@ -1984,6 +2018,7 @@
                     var kept = Object.keys(keep);
                     if (!kept.length) return;
                     guildHuntNext = now + GUILD_HUNT_EVERY_MS;
+                    writeStored(GUILD_HUNT_NEXT_KEY, guildHuntNext); // a reload must not start the next hunt at once
                     guildHunt = { until: now + GUILD_HUNT_MS, types: keep };
                     huntMsg = 'Guild hunt: ' + kept.map(function (k) { return keep[k]; }).join(', ') + ' (10 min)';
                 });
@@ -4989,6 +5024,7 @@
         if (!api || window.inBattle || window.gigaRefillActive || window.gigaTourActive || window.gigaTownApi || window.autoFisher) return;
         // Auto Quests owns the map while it works; the story dungeon is its own request.
         if (!story && window.autoQuest && !questIsIdle(now)) return;
+        if (!story && manualMoveHeld(now)) return; // the player just moved the hero somewhere
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
         var p = pickDungeon(api, now, story);
         if (p) startDungeonRun(api, p, story, now);
@@ -5303,9 +5339,21 @@
         return inside >= XP_REGION_HARD_MIN_MOBS && fled * 2 >= inside;
     }
 
+    // A move the player made (Teleport tab, a tap on the map) holds XP Region this long: Auto Battle
+    // fights where the hero went instead of travelling straight back (seen live: a Teleport tab
+    // jump undone within seconds).
+    var MANUAL_MOVE_HOLD_MS = 10 * 60000;
+
+    function noteManualMove() { window.gigaManualMoveAt = Date.now(); }
+
+    function manualMoveHeld(now) {
+        return window.gigaManualMoveAt > 0 && now - window.gigaManualMoveAt < MANUAL_MOVE_HOLD_MS;
+    }
+
     function activeXpRegion(api, now) {
         var choice = window.xpRegion;
         if (!choice || choice === 'off') return null;
+        if (manualMoveHeld(now)) return null;
         if (choice === 'auto') return chooseXpRegion(api, now);
         return xpSkipped[choice] > now ? null : choice;
     }
@@ -5469,7 +5517,9 @@
         if (!battleTargets().length && tryWorldRaid(api, now)) return; // raids before mobs
         var wanted = battleWantedTypes(now);
         if (wanted === null) endBattleHunt();
-        if (battleHuntBusy()) { performBattleHunt(api, wanted, now); return; }
+        // The player moved the hero (Teleport tab, map tap): fight around there, no travel.
+        var hold = manualMoveHeld(now);
+        if (battleHuntBusy() && !hold) { performBattleHunt(api, wanted, now); return; }
         var id = null;
         var xpUuid = wanted === null ? activeXpRegion(api, now) : null;
         if (!xpUuid) xpState = null;
@@ -5483,6 +5533,7 @@
         }
         if (!id) {
             walkTarget = null;
+            if (hold) return;
             if (wanted !== null) performBattleHunt(api, wanted, now);
             else if (xpUuid) performXpRegion(api, xpUuid, now);
             return;
@@ -5952,6 +6003,7 @@
             btn.appendChild(img);
             btn.appendChild(name);
             btn.addEventListener('click', function () {
+                noteManualMove(); // XP Region stays put for a while instead of taking the hero back
                 if (teleportTo(city.x, city.y)) window.gigaQuickhacksOpen = false;
             });
             grid.appendChild(btn);

@@ -45,7 +45,7 @@ test('without Develop the builder still only builds story and free buildings', (
     assert.equal(window.__qm.pickBuildable(CATALOG, [], window.__qm.homeWallet({ gold: 1e9 }, BAG)), null);
 });
 
-function devGame(levels) {
+function devGame(levels, maxLevel = {}) {
     const g = questGame();
     const { window, responses } = g;
     window.autoQuest = false;
@@ -53,11 +53,12 @@ function devGame(levels) {
     window.currentUser.gold = 10000000;
     window.autoDevelopHome = true;
     window.homeGoldReserve = 2000000;
-    const buildings = [{ uuid: 'home:house', keep_type: 23, type: 'building' }, { uuid: 'shop1', shop_type: 0, type: 'building' }, { uuid: 'cit1', shop_type: 16, type: 'building' }];
+    const buildings = [{ uuid: 'home:house', keep_type: 23, type: 'building' }, { uuid: 'shop1', shop_type: 0, type: 'building' }, { uuid: 'cit1', shop_type: 16, type: 'building' }]
+        .concat(Object.keys(levels).filter(u => !['home:house', 'shop1', 'cit1'].includes(u)).map(u => ({ uuid: u, shop_type: maxLevel[u] ? 40 : 24, type: 'building' })));
     responses['POST towns undefined'] = () => ({ success: true, result: { buildings } });
     responses['GET https://srv/api/build/'] = () => ({ success: true, result: [] });
     responses['GET https://srv/api/inventory/'] = () => ({ success: true, result: BAG });
-    responses['GET shopkeeper'] = p => ({ success: true, result: Object.assign({ uuid: p.uuid, upgradable: levels[p.uuid] < 10, maximum_level: 10, level: levels[p.uuid], upgrade_cost: 100000 * levels[p.uuid] }) });
+    responses['GET shopkeeper'] = p => ({ success: true, result: Object.assign({ uuid: p.uuid, upgradable: levels[p.uuid] < (maxLevel[p.uuid] || 10), maximum_level: maxLevel[p.uuid] || 10, level: levels[p.uuid], upgrade_cost: 100000 * levels[p.uuid] }) });
     responses['POST https://srv/api/shops/ upgrade'] = p => { levels[p.uuid]++; return { success: true }; };
     g.upgrades = () => g.calls.filter(c => c[0] === 'post' && c[2] && c[2].action === 'upgrade').map(c => c[2].uuid);
     g.tick = async (n, step = 1000) => { for (let i = 0; i < n; i++) { g.clock.now += step; window.upkeepTick(); await g.flush(); } };
@@ -134,4 +135,22 @@ test('the gold reserve is a fixed amount: many upgrades in a row never go below 
 
 test('the gold reserve defaults to 10 million', () => {
     assert.equal(questGame().window.homeGoldReserve, 10000000);
+});
+
+test('buildings that go past level 10 (Grand Market, up to 100) wait until every other building is at 10', async () => {
+    // Seen live: the Grand Market went 10 -> 46 (4.6M a level by then) while six buildings sat at level 1.
+    const levels = { 'home:house': 10, shop1: 10, cit1: 10, gm: 46, tp: 1, ref: 1 };
+    const g = devGame(levels, { gm: 100 });
+    g.window.syncUpkeep();
+    await g.tick(10);
+    assert.deepEqual(g.upgrades().slice(0, 4), ['tp', 'ref', 'tp', 'ref'], 'the lowest level first');
+    assert.ok(!g.upgrades().includes('gm'));
+});
+
+test('the Grand Market past 10 is upgraded once everything else is done', async () => {
+    const levels = { 'home:house': 10, shop1: 10, cit1: 10, gm: 46 };
+    const g = devGame(levels, { gm: 100 });
+    g.window.syncUpkeep();
+    await g.tick(5);
+    assert.ok(g.upgrades().includes('gm'));
 });

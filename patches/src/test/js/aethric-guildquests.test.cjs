@@ -15,8 +15,8 @@ test('pick: kill quests only, up to the free slots', () => {
     assert.deepEqual(plain(window.__qm.pickGuildAccepts(board, 5, 1)).map(q => q.uuid), ['a']);
 });
 
-function guildGame() {
-    const g = questGame();
+function guildGame(storage) {
+    const g = questGame(storage);
     const { window, responses } = g;
     window.autoQuest = false;
     window.currentUser.tier = 5;
@@ -104,4 +104,44 @@ test('with guild quests open, Best for my tier farms a region where their monste
     await g.tick(5);
     for (let i = 0; i < 4; i++) { g.clock.now += 1000; window.battleTick(); await g.flush(); }
     assert.deepEqual(g.calls.filter(c => c[0] === 'tp').map(c => [c[1], c[2]])[0], [320, 10], 'the bridge, not the nearer lagoon');
+});
+
+test('the hourly guild hunt goes for the quests closest to done, at most 6 monster kinds', async () => {
+    // Seen live: 18 open guild quests, 0 finished, and a hunt for 27 kinds at once.
+    const g = guildGame();
+    const task = (id, done, total) => ({ key: 'monsters', subject_id: id, label: 'Defeat ' + id, progress: [done, total] });
+    g.setTracked([
+        gq('big', [], { type_id: 'guild', tasks: ['a', 'b', 'c', 'd', 'e'].map(id => task(id, 0, 10)) }),
+        gq('almost', [], { type_id: 'guild', tasks: [task('lich', 1, 1), task('yeti', 0, 1)] }),
+        gq('mid', [], { type_id: 'guild', tasks: [task('orc', 2, 5), task('troll', 3, 5)] })
+    ]);
+    g.window.autoGuildQuests = true;
+    g.window.syncUpkeep();
+    await g.tick(10);
+    const m = /Guild hunt: (.*) \(10 min\)/.exec(g.toast.textContent) || /Guild hunt: (.*) \(10 min\)/.exec(g.calls.map(String).join(' '));
+    const toasts = g.window.__toasts || [];
+    assert.ok(m, g.toast.textContent);
+    const kinds = m[1].split(', ');
+    assert.equal(kinds[0], 'yeti', 'the quest one kill from done first');
+    assert.deepEqual(kinds.slice(1, 3).sort(), ['orc', 'troll']);
+    assert.ok(kinds.length <= 6, kinds.join(','));
+});
+
+test('a reload does not start another guild hunt within the hour', async () => {
+    const storage = {};
+    const task = (id, done, total) => ({ key: 'monsters', subject_id: id, label: 'Defeat ' + id, progress: [done, total] });
+    const quests = [gq('q', [], { type_id: 'guild', tasks: [task('yeti', 0, 1)] })];
+    const first = guildGame(storage);
+    first.setTracked(quests);
+    first.window.autoGuildQuests = true;
+    first.window.syncUpkeep();
+    await first.tick(10);
+    assert.match(first.toast.textContent, /Guild hunt/);
+    const again = guildGame(storage); // the page reloaded a few minutes later
+    again.clock.now = first.clock.now + 5 * 60000;
+    again.setTracked(quests);
+    again.window.autoGuildQuests = true;
+    again.window.syncUpkeep();
+    await again.tick(10);
+    assert.doesNotMatch(again.toast.textContent, /Guild hunt/);
 });
