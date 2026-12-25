@@ -1952,14 +1952,31 @@
     var GUILD_HUNT_NEXT_KEY = 'gigaGuildHuntNext';
     var bossCache = {};     // monster type -> true/false (codex is_boss)
 
+    var levelCache = {};   // monster type -> highest level it spawns at (codex level_range)
+    var tierCache = {};    // monster type -> codex tier
+
     function monsterIsBoss(bridge, typeId) {
         if (bossCache[typeId] != null) return Promise.resolve(bossCache[typeId]);
         if (!bridge.endpoints.codex) return Promise.resolve(false);
         return bridge.get(bridge.endpoints.codex, { entry: typeId }).then(function (r) {
             var e = r && Array.isArray(r.result) ? r.result[0] : null;
             bossCache[typeId] = !!(e && (e.is_boss || e.superboss));
+            var range = e && Array.isArray(e.level_range) ? e.level_range.map(Number).filter(function (n) { return n > 0; }) : [];
+            if (range.length) levelCache[typeId] = Math.max.apply(null, range);
+            if (e && typeof e.tier === 'number') tierCache[typeId] = e.tier;
             return bossCache[typeId];
         }, function () { return false; });
+    }
+
+    // A monster of a tier 2+ below the hero's, or spawning only 60+ levels below him: hunting it
+    // means its regions, full of weak monsters (seen live: a hunt for a T4 Drake took the tier-7
+    // hero to lv 8-40 monsters for 10 minutes at a tenth of the usual XP).
+    function monsterTooLow(typeId) {
+        var u = window.currentUser || {};
+        var hero = Number(u.level) || 0, heroTier = Number(u.tier) || 0;
+        if (heroTier && typeof tierCache[typeId] === 'number' && tierCache[typeId] < heroTier - 1) return true;
+        var top = levelCache[typeId];
+        return !!(hero && top && top - hero <= LEVEL_LOW_GAP);
     }
 
     function questHasBoss(bridge, quest) {
@@ -2051,7 +2068,7 @@
                 var ids = Object.keys(names);
                 var keep = {};
                 var checks = ids.map(function (id) {
-                    return monsterIsBoss(bridge, id).then(function (boss) { if (!boss) keep[id] = names[id]; });
+                    return monsterIsBoss(bridge, id).then(function (boss) { if (!boss && !monsterTooLow(id)) keep[id] = names[id]; });
                 });
                 return Promise.all(checks).then(function () {
                     var kept = Object.keys(keep);
@@ -2190,6 +2207,8 @@
 
     window.gigaNoteBattleEnd = function (result) {
         if (currentFight && result) currentFight.result = result;
+        // Battle Dungeons counts every result of its run (fights are ~1 s, shorter than its tick).
+        if (dungeonRun && dungeonRun.phase === 'run' && result) (dungeonRun.results = dungeonRun.results || []).push(!!result.won);
     };
 
     /* ---- Battle Log ---------------------------------------------------- */
@@ -5235,9 +5254,16 @@
 
     // Easy runs (quest tasks, the story) take the lowest dungeon (tier 1 where it can be chosen),
     // the nearest among equals; XP runs the highest tier, nearest among equals.
-    function pickDungeon(api, now, easy) {
+    function pickDungeon(api, now, easy, story) {
         var me = api.origin();
-        var list = dungeonPois(api).filter(function (p) { return !(dungeonRest[p.uuid] > now) && (easy || !(dungeonHard[p.uuid] > now)); });
+        // Easy runs: only tier-1 runs (a Tier choice) or fixed dungeons 2+ tiers below the hero; a
+        // fixed one near his tier was lost at once every time (Beast Den T6 for a T7 hero, live).
+        var heroTierNow = questHeroTier();
+        var list = dungeonPois(api).filter(function (p) {
+            if (dungeonRest[p.uuid] > now || (!easy && dungeonHard[p.uuid] > now)) return false;
+            // The story only asks to enter one: any dungeon will do.
+            return !easy || story || dungeonTierChoice(p) || p.tier <= heroTierNow - 2;
+        });
         // A run left between floors goes on at the tier it started at (assumed the hero's).
         var heroTier = questHeroTier();
         var low = function (p) {
@@ -5318,14 +5344,22 @@
                 return;
             }
             if (!api) return; // the map is still coming back
+            var results = run.results || [];
+            if (results.length && results[results.length - 1]) {
+                // Every fight won and the run stopped: a floor break ("Continue Floor N"). Not too
+                // hard; the same dungeon goes on at the next tick (its answer is asked afresh).
+                var won = results.filter(Boolean).length;
+                finishDungeon(run.name + ': ' + won + ' fights won; next floor', false);
+                return;
+            }
             // Over in its first fight (lost or fled): too hard at this tier, try a lower one.
-            if ((run.battles || 0) <= 1) {
+            if (results.length ? results.length <= 1 : (run.battles || 0) <= 1) {
                 finishDungeon(run.name + ' is too hard for now (lost the first fight); trying an easier one', false);
                 if (run.easy) dungeonRest[run.uuid] = Date.now() + DUNGEON_REST_MS;
                 else dungeonHard[run.uuid] = Date.now() + DUNGEON_HARD_MS;
                 return;
             }
-            finishDungeon(run.name + ': dungeon run over after ' + run.battles + ' fights', false);
+            finishDungeon(run.name + ': dungeon run over after ' + (results.length || run.battles) + ' fights', false);
             return;
         }
         // Someone else started it (Auto Continue presses the screen's "Continue Floor N"): follow it.
@@ -5378,7 +5412,7 @@
         if (!story && manualMoveHeld(now)) return; // the player just moved the hero somewhere
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
         var easy = story || tasks > 0;
-        var p = pickDungeon(api, now, easy);
+        var p = pickDungeon(api, now, easy, story);
         if (p) startDungeonRun(api, p, story, now, easy);
     }
 
