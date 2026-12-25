@@ -4454,6 +4454,69 @@
             locations: locations, label: objective.label }, now);
     }
 
+    /* ---- Auto Quests: story "Dismantle items (N)" ---------------------- */
+    // The story metaHint {req_key: 'dismantleitems', req_meta_hint: N} (verified live) is done by
+    // dismantling the N weakest spares Auto Junk would sell anyway (or ones already marked junk):
+    // never equipped, loadout, locked or ornate+ gear. Once per STORY_DISMANTLE_GAP_MS.
+    var STORY_DISMANTLE_GAP_MS = 10 * 60000;
+    var STORY_DISMANTLE_MAX = 10;
+    var storyDismantleAt = -Infinity;
+    var storyDismantleBusy = 0;
+
+    function storyDismantleCount(metaHints) {
+        for (var i = 0; i < (metaHints || []).length; i++) {
+            var h = metaHints[i];
+            if (!h || h.req_key !== 'dismantleitems') continue;
+            var m = h.req_meta_hint;
+            var n = m && typeof m === 'object' && m.amount ? Number(m.amount.num_required) - Number(m.amount.num_acquired) : Number(m);
+            return Math.min(STORY_DISMANTLE_MAX, n > 0 ? n : 1);
+        }
+        return 0;
+    }
+
+    function pickStoryDismantle(inventory, equipment, heroTier, n) {
+        var keep = protectedUuids(equipment);
+        var seen = {};
+        var list = chooseJunk(inventory, equipment, heroTier).concat(inventory.filter(function (it) {
+            return it && it.junk && !it.locked && (it.type === 'weapon' || it.type === 'armor') && !keep[it.uuid] &&
+                qualityRank(it) < QUALITY_RANK.ornate;
+        })).filter(function (it) { if (seen[it.uuid]) return false; seen[it.uuid] = true; return true; });
+        list.sort(function (a, b) { return ((a.tier || 0) - (b.tier || 0)) || (qualityRank(a) - qualityRank(b)) || ((a.level || 0) - (b.level || 0)); });
+        return list.slice(0, n);
+    }
+
+    function performStoryDismantle(bridge, store, now) {
+        var n = storyDismantleCount(store && store.metaHints);
+        if (!n || now - storyDismantleAt < STORY_DISMANTLE_GAP_MS) return;
+        if (storyDismantleBusy && now - storyDismantleBusy < UPKEEP_JOB_TIMEOUT_MS) return;
+        storyDismantleAt = now;
+        var run = storyDismantleBusy = now;
+        var free = function () { if (storyDismantleBusy === run) storyDismantleBusy = 0; };
+        fetchInventory().then(function (inventory) {
+            var picks = inventory ? pickStoryDismantle(inventory, (window.currentUser && window.currentUser.equipment) || {}, questHeroTier(), n) : [];
+            if (!picks.length) {
+                free();
+                if (inventory) notify('The story wants items dismantled, but no spare gear is weak enough');
+                return;
+            }
+            var done = 0;
+            var chain = Promise.resolve();
+            picks.forEach(function (it) {
+                chain = chain.then(function () {
+                    return bridge.post(String(window.SERVER_URI || '') + '/api/inventory/', { uuid: it.uuid, quantity: 1, action: 'dismantle' })
+                        .then(function (r) { if (r && r.success !== false) done++; }, function () {});
+                });
+            });
+            return chain.then(function () {
+                free();
+                if (!done) return;
+                notify('Story: dismantled ' + done + ' spare item' + (done === 1 ? '' : 's'));
+                questData.needRefresh = true;
+                if (typeof bridge.refreshStory === 'function') bridge.refreshStory();
+            });
+        }, free);
+    }
+
     function performAutoQuest() {
         if (!window.autoQuest) return;
         if (window.inBattle) {
@@ -4497,6 +4560,8 @@
             advanceQuestConversation(now);
             return;
         }
+        // Needs no map or town: runs beside whatever the quest loop does next.
+        performStoryDismantle(bridge, store, now);
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) {
             holdQuestTravel(now);
             if (!questLowNotified) {
