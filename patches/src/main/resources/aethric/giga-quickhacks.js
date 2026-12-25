@@ -67,6 +67,10 @@
     ensureGlobal('autoDungeon', false);
     ensureGlobal('recordBattles', true);
     ensureGlobal('healBeforeFights', true);
+    ensureGlobal('preferLevelMatched', true);
+    ensureGlobal('skipArisenMobs', true);
+    ensureGlobal('raidRange', 40);
+    ensureGlobal('raidEvery', 0);
     ensureGlobal('autoBattleWatchNames', []);
     ensureGlobal('homeGoldReserve', 10000000);
     ensureGlobal('autoBattleMaxDistance', 0);
@@ -660,6 +664,33 @@
         return u && (u.current_hp * 100 < u.hp * hp || u.current_mana * 100 < u.mana * mana);
     }
 
+    // From the Battle Log (317 fights, hero level ~153): monsters 0-30 levels below or up to 29
+    // above paid 8-11M XP per minute of fighting, ones 60+ below at most 3.4M (under 1M at 100+
+    // below), and none 40+ above was beaten; Arisen ones never (0 of 9).
+    var LEVEL_LOW_GAP = -60;
+    var LEVEL_HIGH_GAP = 40;
+
+    function levelMatchedMobs(mobs) {
+        var api = window.gigaSceneApi;
+        var known = api && typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var byId = {};
+        for (var i = 0; i < known.length; i++) if (known[i] && known[i].id) byId[known[i].id] = known[i];
+        var hero = Number((window.currentUser || {}).level) || 0;
+        var keep = mobs.filter(function (el) {
+            var m = byId[el.getAttribute('id')];
+            if (!m) return true;
+            if (window.skipArisenMobs && m.is_arisen) return false;
+            if (window.preferLevelMatched && hero && typeof m.level === 'number' && m.level - hero >= LEVEL_HIGH_GAP) return false;
+            return true;
+        });
+        if (!window.preferLevelMatched || !hero) return keep;
+        var matched = keep.filter(function (el) {
+            var m = byId[el.getAttribute('id')];
+            return !m || typeof m.level !== 'number' || m.level - hero > LEVEL_LOW_GAP;
+        });
+        return matched.length ? matched : keep;
+    }
+
     // accept(id) optionally limits which mobs may be picked (Quest Kills Only).
     function pickMobElement(accept) {
         var bar = getRightBar();
@@ -678,6 +709,8 @@
             mobs = mobs.filter(function (el) { return !losing[nameById[el.getAttribute('id')]]; });
             if (!mobs.length) return null;
         }
+        mobs = levelMatchedMobs(mobs);
+        if (!mobs.length) return null;
         // Keep walking to the mob we already chose.
         if (walkTarget) {
             for (var w = 0; w < mobs.length; w++) {
@@ -2296,7 +2329,8 @@
         var mem = fightMemory && fightMemory.uuid === fight.uuid ? fightMemory : null;
         log.end = now;
         log.ms = Math.max(0, now - fight.at);
-        log.outcome = kind === 'wins' ? 'won' : kind === 'losses' ? 'lost' : 'fled';
+        // A world raid fight ends at its damage limit without a result: not a flee.
+        log.outcome = kind === 'wins' ? 'won' : kind === 'losses' ? 'lost' : log.type === 'worldraid' || log.raid ? 'raid' : 'fled';
         log.turns = mem ? mem.turns || 0 : null;
         log.potions = mem ? mem.potions || 0 : null;
         log.max_hit = mem ? mem.maxHit || null : null;
@@ -2319,7 +2353,7 @@
         .concat(HERO_LOG_FIELDS.concat(['hp', 'total_hp', 'mana', 'total_mana', 'ward', 'total_ward', 'exp_bonus']).map(function (f) { return 'hero_' + f; }))
         .concat(['hero_hp_end', 'hero_mana_end', 'foe_count'])
         .concat(FOE_LOG_FIELDS.map(function (f) { return 'foe1_' + f; }))
-        .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items']);
+        .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items', 'title', 'subtitle']);
 
     function csvCell(v) {
         if (v == null) return '';
@@ -2346,6 +2380,21 @@
             return lines.join('\n') + '\n';
         });
     }
+
+    // Reward notifications (World Raid Complete, achievements, ...) carry what a raid or goal paid;
+    // raid fights themselves pay nothing, so these rows are how raid value can be measured.
+    window.gigaNoteNotifications = function (list) {
+        if (!window.recordBattles || !Array.isArray(list)) return;
+        var now = Date.now();
+        list.forEach(function (n) {
+            if (!n) return;
+            var gold = Number(n.gold) || 0, orns = Number(n.orns) || 0, exp = Number(n.exp) || 0;
+            var items = Array.isArray(n.items) ? n.items : [];
+            if (!gold && !orns && !exp && !items.length) return;
+            battleLogAdd({ ts: now, type: 'reward', title: n.title || null, subtitle: n.subtitle || null, gold: gold, orns: orns, exp: exp,
+                items: items.map(function (it) { return String(it && it.name || '?'); }) });
+        });
+    };
 
     /* ---- Monster search and watched names ------------------------------- */
     // The Codex answers a name search (GET codex {q}) for monsters the hero has met; a name it does
@@ -5756,6 +5805,14 @@
     // "Hold to battle" starts. Auto Battle plays the turns like any other fight.
     var RAID_RETRY_MS = 10 * 60000;
     var RAID_SEEK_RANGE = 40;
+    var raidJoinedAt = -Infinity;
+
+    // Raid Range: how far (tiles) Auto Battle goes for a world raid. The Battle Log showed a 128 s
+    // walk to a raid and raids halving XP per minute.
+    function raidRange() {
+        var r = Number(window.raidRange);
+        return r > 0 ? r : RAID_SEEK_RANGE;
+    }
     var raidNextTry = {};
     var raidPending = null;
     var raidWalker = makeWalker();
@@ -5777,9 +5834,12 @@
             var r = raids[i];
             if (!r || !r.uuid || raidNextTry[r.uuid] > now || r.is_berserk || (Number(r.tier) || 0) > tier || typeof r.x !== 'number') continue;
             var d = tileDistance(me, r);
-            if (d <= RAID_SEEK_RANGE && d < bestD) { best = r; bestD = d; }
+            if (d <= raidRange() && d < bestD) { best = r; bestD = d; }
         }
         if (!best) return false;
+        // Raids Every: the next raid waits this many minutes after the last one was joined.
+        var every = Number(window.raidEvery) || 0;
+        if (every > 0 && now - raidJoinedAt < every * 60000) return false;
         if (bestD > (Number(best.range) || 15)) {
             var state = walkTowards(raidWalker, api, 'raid:' + best.uuid, best, now);
             if (state === 'timeout' || state === 'unreachable') raidNextTry[best.uuid] = now + RAID_RETRY_MS;
@@ -5797,6 +5857,7 @@
             }
             bridge.startRaid(raid, function () {
                 clear();
+                raidJoinedAt = Date.now();
                 notify('Raid: fighting ' + (raid.name || 'world raid'));
             }, clear);
         }, clear);
@@ -6467,6 +6528,12 @@
             window.autoWorldRaid = checked;
             saveSettings();
         }));
+        wrap.appendChild(makeCycle('Raid Range', 'How far Auto Battle goes for a world raid (raid fights pay at raid completion; see Battle Log reward rows)', [
+            { label: '15 tiles', value: 15 }, { label: '40 tiles', value: 40 }, { label: '80 tiles', value: 80 }, { label: '150 tiles', value: 150 }
+        ], function () { return Number(window.raidRange) || 40; }, function (v) { window.raidRange = v; }));
+        wrap.appendChild(makeCycle('Raids Every', 'Join a new world raid at most this often', [
+            { label: 'Always', value: 0 }, { label: '10 min', value: 10 }, { label: '20 min', value: 20 }, { label: '30 min', value: 30 }, { label: '60 min', value: 60 }
+        ], function () { return Number(window.raidEvery) || 0; }, function (v) { window.raidEvery = v; }));
         var xpOptions = [{ label: 'Off', value: 'off' }, { label: 'Best for my tier', value: 'auto' }];
         var heroTier = questHeroTier();
         var enterable = xpRegions(window.gigaSceneApi).filter(function (r) { return (typeof r.tier === 'number' ? r.tier : 0) <= heroTier; });
@@ -6547,6 +6614,10 @@
             window.autoClassUpgrade = checked;
             upkeepNext.job = 0;
             syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Prefer Level-Matched Monsters', 'Never fight monsters 40+ levels above you, and pass over ones 60+ levels below while a closer level is in reach (Battle Log: they paid a fraction of the XP per minute)', window.preferLevelMatched, function (checked) {
+            window.preferLevelMatched = checked;
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Prefer Best Monsters', 'Among monsters in reach, fight the kinds that gave the most XP per minute so far, and avoid ones you lose to or flee from', window.preferBestMobs, function (checked) {
@@ -6809,6 +6880,10 @@
         wrap.appendChild(makeToggle('Hide Berserk Mobs', 'Ignore berserk monsters in the mob bar', window.ignoreBerserk, function (checked) {
             window.ignoreBerserk = checked;
             refreshMobs();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Skip Arisen Mobs', 'Auto Battle never picks Arisen monsters (Battle Log: 0 of 9 beaten)', window.skipArisenMobs, function (checked) {
+            window.skipArisenMobs = checked;
             saveSettings();
         }));
         wrap.appendChild(makeToggle('Show Immune Mobs', 'Show monsters that are immune to melee', window.showImmuneMobs, function (checked) {

@@ -146,6 +146,10 @@ window.autoEventHouses = true;
 window.autoDungeon = false;
 window.recordBattles = true;
 window.healBeforeFights = true;
+window.preferLevelMatched = true;
+window.skipArisenMobs = true;
+window.raidRange = 40;
+window.raidEvery = 0;
 window.autoBattleWatchNames = [];
 window.homeGoldReserve = 10000000;
 window.autoWorldRaid = false;
@@ -259,6 +263,10 @@ window.saveProfile = function() {
         autoDungeon: window.autoDungeon,
         recordBattles: window.recordBattles,
         healBeforeFights: window.healBeforeFights,
+        preferLevelMatched: window.preferLevelMatched,
+        skipArisenMobs: window.skipArisenMobs,
+        raidRange: window.raidRange,
+        raidEvery: window.raidEvery,
         autoBattleWatchNames: window.autoBattleWatchNames,
         homeGoldReserve: window.homeGoldReserve,
         autoWorldRaid: window.autoWorldRaid,
@@ -334,6 +342,9 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
+        ['preferLevelMatched', 'skipArisenMobs', 'raidRange', 'raidEvery'].forEach(function (k) {
+            if (config[k] != null) window[k] = config[k];
+        });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;
         if (config.homeGoldReserve != null) window.homeGoldReserve = config.homeGoldReserve;
         if (config.autoWorldRaid != null) window.autoWorldRaid = config.autoWorldRaid;

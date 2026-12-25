@@ -2824,6 +2824,8 @@ let Nv = class extends ne {
     }
     load() {
         this.user && K(PE).then(t => {
+            //GIGA: Battle Log: reward notifications (World Raid Complete, achievements) and what they paid
+            t.data.success && t.data.result && typeof window.gigaNoteNotifications === "function" && window.gigaNoteNotifications(t.data.result);
             t.data.success && (t.data.quests_completed && this.signals.send(Dl), t.data.result && (this.notificationStack = this.notificationStack.concat(t.data.result)), this.notify(), this.interval || (this.interval = window.setInterval(() => {
                 this.load()
             }, 6e4)), t.data.result.length > 0 && (this.signals.send(Pe), this.signals.send(lt)), bv.sync({

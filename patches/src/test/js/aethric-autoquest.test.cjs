@@ -163,8 +163,8 @@ test('map bridge lists live quest mobs, enters towns and resolves region centers
     runInNewContext(bridge, context);
     const api = context.window.gigaSceneApi;
     assert.deepEqual(plain(api.mobs()), [
-        { id: 'm1', x: 7, y: 5, type_id: 'rat', is_quest: true, needsQuest: true, name: 'Rat' },
-        { id: 'b1', x: 3, y: 2, type_id: 'ogre', is_quest: false, needsQuest: false, name: 'Ogre' }
+        { id: 'm1', x: 7, y: 5, type_id: 'rat', is_quest: true, needsQuest: true, name: 'Rat', is_arisen: false, is_berserk: false, is_boss: false },
+        { id: 'b1', x: 3, y: 2, type_id: 'ogre', is_quest: false, needsQuest: false, name: 'Ogre', is_arisen: false, is_berserk: false, is_boss: false }
     ]);
     assert.equal(api.enterTown('loton'), true);
     assert.deepEqual(calls, [['force', { x: 194, y: 260 }], ['town']]);
