@@ -63,6 +63,7 @@
     ensureGlobal('autoExpPotion', false);
     ensureGlobal('skipLosingMobs', true);
     ensureGlobal('autoDevelopHome', false);
+    ensureGlobal('autoEventHouses', true);
     ensureGlobal('homeGoldReserve', 10000000);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
@@ -1519,13 +1520,14 @@
     // and buy the next class once the hero qualifies. Each part runs every UPKEEP_EVERY_MS at most.
     var UPKEEP_TICK_MS = 5000;
     var UPKEEP_EVERY_MS = 10 * 60000;
+    var LOOT_BAG_LAST_CALL_S = 2 * 3600; // event loot bags: open what is there this close to the end
     var UPKEEP_REFUSED_MS = 60 * 60000;
     var UPKEEP_MAX_UNLOCKS = 20;
     var UPKEEP_JOB_TIMEOUT_MS = 2 * 60000;
     var ASTRAL_SETTLE_MS = 15000;
     var upkeepTimer = null;
     var upkeepBusy = false;
-    var upkeepNext = { astral: 0, claim: 0, job: 0, build: 0, guild: 0 };
+    var upkeepNext = { astral: 0, claim: 0, job: 0, build: 0, guild: 0, houses: 0 };
 
     function apiUrl(path) { return String(window.SERVER_URI || '') + '/api/' + path; }
 
@@ -1608,7 +1610,12 @@
                     rewards.forEach(function (rw) {
                         if (rw && rw.id && rw.available && !rw.unlocked) jobs = jobs.then(function () { return post('eventhub/', { action: 'event-reward', uuid: ev.uuid, reward: rw.id }); });
                     });
-                    if (ev.loot_bag && ev.loot_bag.can_open) jobs = jobs.then(function () { return post('eventhub/', { action: 'open-loot-bag', uuid: ev.uuid }); });
+                    // The bag opens from 5% on ("A Little Joy") but pays more the fuller it is: open it
+                    // full, or with whatever it holds in the event's last LOOT_BAG_LAST_CALL_S.
+                    var bag = ev.loot_bag;
+                    var bagReady = bag && bag.can_open && (bag.full || (bag.max_treats > 0 && bag.treats >= bag.max_treats) ||
+                        (Number(ev.expires) > 0 && Number(ev.expires) < LOOT_BAG_LAST_CALL_S));
+                    if (bagReady) jobs = jobs.then(function () { return post('eventhub/', { action: 'open-loot-bag', uuid: ev.uuid }); });
                 });
                 return jobs;
             });
@@ -2022,10 +2029,50 @@
         });
     }
 
+    /* ---- Event Houses --------------------------------------------------- */
+    // Seasonal houses in the map's ephemeral shop layer (Frostfallen "Fill Stocking", Halloween
+    // trick-or-treat: shop type 36, `trick_or_treat`) add a treat to the event loot bag per visit.
+    // Verified live: the visit works from any distance, each house then cools for 2 hours, and Claim
+    // Rewards opens the full loot bag. Shops that are no event house (traders) are not asked again.
+    var HOUSE_EVERY_MS = 5 * 60000;
+    var HOUSE_VISIT_MS = 2 * 3600000;
+    var HOUSE_MAX_PER_RUN = 30;
+    var houseNext = {}; // shop uuid -> earliest next look (Infinity: not an event house)
+
+    function upkeepHouses(bridge, now) {
+        upkeepNext.houses = now + HOUSE_EVERY_MS;
+        var api = window.gigaSceneApi;
+        var shopUrl = bridge.endpoints && bridge.endpoints.shopkeeper;
+        if (!api || typeof api.traders !== 'function' || !shopUrl) return Promise.resolve();
+        var list = (api.traders() || []).filter(function (t) { return t && t.id && !(houseNext[t.id] > now); }).slice(0, HOUSE_MAX_PER_RUN);
+        var added = 0, treats = null, max = null;
+        var chain = Promise.resolve();
+        list.forEach(function (t) {
+            chain = chain.then(function () {
+                return bridge.get(shopUrl, { uuid: t.id }).then(function (r) {
+                    var s = r && r.result;
+                    if (!s) return;
+                    if (!s.trick_or_treat) { houseNext[t.id] = Infinity; return; }
+                    var cooling = Number(s.trick_or_treat_cooldown);
+                    if (cooling > 0) { houseNext[t.id] = Date.now() + cooling * 1000; return; }
+                    houseNext[t.id] = Date.now() + HOUSE_VISIT_MS;
+                    return bridge.post(shopUrl, { action: 'trickortreat', uuid: t.id }).then(function (res) {
+                        if (!res || !res.success) return;
+                        added += Number(res.treats_added) || 1;
+                        if (res.treats != null) { treats = res.treats; max = res.max_treats; }
+                    }, function () {});
+                }, function () {});
+            });
+        });
+        return chain.then(function () {
+            if (added) notify('Event houses: +' + added + (treats != null ? ' (' + treats + '/' + max + ')' : ''));
+        });
+    }
+
     function upkeepTick() {
         upkeepTimer = null;
         var astral = window.astralBranch && window.astralBranch !== 'off';
-        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoDevelopHome && !window.autoGuildQuests) return;
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoDevelopHome && !window.autoGuildQuests && !window.autoEventHouses) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
         // A request that never answered (seen live: upkeep stood still for hours) is given up.
@@ -2038,6 +2085,7 @@
             else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
             else if ((window.autoBuildHome || window.autoDevelopHome) && now >= upkeepNext.build) job = upkeepBuild;
             else if (window.autoGuildQuests && now >= upkeepNext.guild) job = upkeepGuild;
+            else if (window.autoEventHouses && now >= upkeepNext.houses) job = upkeepHouses;
             if (job) {
                 var run = upkeepBusy = { at: now };
                 // Only this run may clear the flag: a late answer after the timeout changes nothing.
@@ -2049,7 +2097,7 @@
     }
 
     function syncUpkeep() {
-        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoDevelopHome || window.autoGuildQuests;
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoDevelopHome || window.autoGuildQuests || window.autoEventHouses;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
@@ -5809,7 +5857,7 @@
             // Spend only once the button has settled: cycling passes through other branches.
             window.astralBranch = v; upkeepNext.astral = Date.now() + ASTRAL_SETTLE_MS; syncUpkeep();
         }));
-        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished goals, event rank rewards and loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
+        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished goals, event rank rewards and full loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
             window.autoClaimRewards = checked;
             upkeepNext.claim = 0;
             syncUpkeep();
@@ -5838,6 +5886,12 @@
         wrap.appendChild(makeToggle('Origin Town Builder', 'Build what the story asks for in your Origin Town (and free buildings): teleports there, builds, leaves. Gives Potion Refill its shop', window.autoBuildHome, function (checked) {
             window.autoBuildHome = checked;
             upkeepNext.build = 0;
+            syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Event Houses', 'During events, fill the stocking (or trick-or-treat) at every event house in view, once per house every 2 hours. Claim Rewards opens the full loot bag', window.autoEventHouses, function (checked) {
+            window.autoEventHouses = checked;
+            upkeepNext.houses = 0;
             syncUpkeep();
             saveSettings();
         }));
