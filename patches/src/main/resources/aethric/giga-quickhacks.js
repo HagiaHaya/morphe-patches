@@ -330,7 +330,13 @@
         var story = parseStoryObjectives(data.metaHints);
         for (var s = 0; s < story.length; s++) if (!skipped(story[s])) return story[s];
         var tracked = parseTrackedObjectives(data.trackedQuests || [], data.mapData);
-        for (var t = 0; t < tracked.length; t++) if (!skipped(tracked[t])) return tracked[t];
+        for (var t = 0; t < tracked.length; t++) {
+            // With Auto Battle on, tracked (guild, shop) kills are left to it: it prefers quest
+            // monsters in reach and Guild Quests hunts them hourly, while a region search for rare
+            // monsters left the hero patrolling without a fight (0 XP for minutes, seen live).
+            if (data.trackedKillsByBattle && tracked[t].kind === 'kill') continue;
+            if (!skipped(tracked[t])) return tracked[t];
+        }
         var items = parseItemObjectives(data.metaHints, data.trackedQuests || []);
         for (var it = 0; it < items.length; it++) if (!skipped(items[it])) return items[it];
         if (data.autoQuestAccept) {
@@ -1655,11 +1661,23 @@
         return chain.then(function () { if (claimed) notify('Claimed ' + claimed + ' reward' + (claimed === 1 ? '' : 's')); });
     }
 
+    var jobWaitNotified = null;
+
     function upkeepJob(bridge, now) {
         upkeepNext.job = now + UPKEEP_EVERY_MS;
         return bridge.get(apiUrl('me/job/'), {}).then(function (r) {
-            var next = pickNextJob(r && r.jobs, window.currentUser || {});
+            var hero = window.currentUser || {};
+            var next = pickNextJob(r && r.jobs, hero);
             if (!next) return;
+            // Classes cost orns: asking without them only earns a red "Insufficient orns".
+            var cost = Number(next.cost);
+            if (cost > 0 && typeof hero.orns === 'number' && hero.orns < cost) {
+                if (jobWaitNotified !== next.id) {
+                    jobWaitNotified = next.id;
+                    notify('Next class ' + next.name + ' at ' + formatNumber(cost) + ' orns (' + formatNumber(hero.orns) + ' now)');
+                }
+                return;
+            }
             return bridge.post(apiUrl('me/job/'), { job_id: next.id }).then(function (res) {
                 if (res && res.success) {
                     notify('Class upgraded to ' + next.name);
@@ -2797,6 +2815,11 @@
     var questAcceptTried = makeSkipList(QUEST_TALK_TRIED_MS);
     var questCompleteTried = makeSkipList(QUEST_COMPLETE_TRIED_MS);
     var questSkipTried = makeSkipList(60000);
+    var QUEST_TRACKED_REST_MS = 30 * 60000;
+    var QUEST_TRACKED_SEARCH_MS = 3 * 60000;
+    var questTrackedRest = makeSkipList(QUEST_TRACKED_REST_MS);
+    // What chooseQuestObjective skips: either list.
+    var questSkipAny = { has: function (key) { return questSkipTried.has(key) || questTrackedRest.has(key); } };
     var questSkippedMobs = makeSkipList(60000);
     var questCodexCache = {};
     var questNeeded = {};
@@ -3115,8 +3138,12 @@
     }
 
     // A full pass over every location found nothing: rest this objective so the others get a turn.
+    // Tracked (guild, shop) kill quests are often for rare monsters: they rest QUEST_TRACKED_REST_MS,
+    // so with all of them resting Auto Quests goes idle and Auto Battle fights instead of the hero
+    // patrolling empty regions for hours (seen live: 0 XP for 4 minutes and counting).
     function restQuestObjective(objective) {
         questSkipTried.add(objective.key);
+        if (objective.source === 'tracked') questTrackedRest.add(objective.key);
         questSearch = null;
         questData.needRefresh = true;
     }
@@ -3125,6 +3152,7 @@
     // scan once the map has settled, then the patrol carries on from the point it was walking to.
     // fought: the hero just came out of a battle, which is not a stalled walk.
     function resumeQuestSearch(search, now, fought) {
+        if (fought) search.contactAt = now;
         search.mobId = null;
         search.mobDest = null;
         if (search.travel) {
@@ -3209,6 +3237,7 @@
     }
 
     function startQuestApproach(api, search, mob, now) {
+        search.contactAt = now;
         search.phase = 'approach';
         search.mobId = mob.id;
         search.mobAt = now;
@@ -3305,10 +3334,17 @@
     function performQuestKill(api, objective, now) {
         if (!questSearch || questSearch.key !== objective.key) {
             questSearch = { key: objective.key, locationIndex: 0, phase: 'teleport', teleportAt: 0, mobId: null, mobAt: 0,
-                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0, travel: null };
+                mobDest: null, fails: {}, region: null, patrol: null, patrolIndex: 0, waypointAt: 0, scanAt: 0, travel: null,
+                contactAt: now };
         }
         var search = questSearch;
         if (questPendingEngage) return;
+        // A tracked (guild, shop) kill search that has met no target for a while gives up early:
+        // codex regions of common monsters are many and wide, and one full sweep took 10+ minutes.
+        if (objective.source === 'tracked' && search.phase !== 'approach' && now - (search.contactAt || now) > QUEST_TRACKED_SEARCH_MS) {
+            restQuestObjective(objective);
+            return;
+        }
         if (search.phase === 'approach') {
             approachQuestMob(api, search, now);
             return;
@@ -4517,8 +4553,21 @@
         }, free);
     }
 
+    // Auto Quests is idle (no objective it can work on, no town tour) as of its last tick: Auto
+    // Battle fights meanwhile instead of leaving the hero standing (0 XP while Auto Quests is on).
+    // The state is trusted only while Auto Quests keeps ticking.
+    var QUEST_IDLE_FRESH_MS = 10000;
+    var questIdleSeenAt = 0;
+
+    function questIsIdle(now) {
+        return !!window.autoQuest && questIdleSeenAt > 0 && now - questIdleSeenAt <= QUEST_IDLE_FRESH_MS;
+    }
+
     function performAutoQuest() {
         if (!window.autoQuest) return;
+        // Any tick that does not end in the idle branch below ends the hand-over (in-battle ticks
+        // keep it: Auto Battle's own fight is running).
+        if (!window.inBattle) questIdleSeenAt = 0;
         if (window.inBattle) {
             questWasInBattle = true;
             if (!window.activateAutoBattle) doBattleTurn();
@@ -4594,7 +4643,8 @@
             mapData: questData.mapData,
             questgivers: store.questgivers,
             autoQuestAccept: window.autoQuestAccept,
-            skipTried: questSkipTried,
+            trackedKillsByBattle: !!window.activateAutoBattle,
+            skipTried: questSkipAny,
             completeTried: questCompleteTried,
             acceptTried: function (key) { return questAcceptTried.has(key); }
         };
@@ -4602,10 +4652,13 @@
         var objective = chooseQuestObjective(choice);
         if (!objective) {
             if (startTownTour(api, now)) return;
+            // Nothing Auto Quests can do: Auto Battle may fight meanwhile (see questIsIdle).
+            questIdleSeenAt = now;
             if (!questIdleNotified) {
                 questIdleNotified = true;
                 choice.skipTried = null;
-                notify(chooseQuestObjective(choice) ? 'No quest targets found nearby; retrying in a minute'
+                notify(window.activateAutoBattle ? 'No quest step to do right now; Auto Battle fights meanwhile'
+                    : chooseQuestObjective(choice) ? 'No quest targets found nearby; retrying in a minute'
                     : 'No automatic quest objectives left');
             }
             return;
@@ -5144,7 +5197,7 @@
         var now = Date.now();
         if (now < battleReadyAt) return;
         if (window.autoFisher) return; // Auto Fisher owns the map while it is on
-        if (window.autoQuest) return; // Auto Quests owns the map while it is on
+        if (window.autoQuest && !questIsIdle(now)) return; // Auto Quests owns the map while it works
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
