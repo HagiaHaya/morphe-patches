@@ -1,3 +1,9 @@
+## [1.6.0-dev.58](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.57...v1.6.0-dev.58) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Teleport to Monsters ([5bd2e12](https://github.com/HagiaHaya/morphe-patches/commit/5bd2e12b949d7e20d0a0e018593210f66d63d1ee))
+
 ## [1.6.0-dev.57](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.56...v1.6.0-dev.57) (2026-12-25)
 
 ### 🐛 Bug Fixes
