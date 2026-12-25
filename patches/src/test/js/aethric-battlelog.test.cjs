@@ -128,3 +128,51 @@ test('the Filters tab has the monster search box', () => {
     walk(tab);
     assert.equal(found.length, 1);
 });
+
+// Seen live: 129 of 171 "fled" fights in the Battle Log were 1-turn kills (foe HP 0, hero HP full).
+// The result came before the 1 s fight tracker first saw the battle, so it was dropped and the win
+// counted as a flee (in the log, the per-monster stats and Skip Losing Monsters).
+test('a result that arrives before the tracker saw the fight still counts as a win', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    window.gigaBattle = { battle: { uuid: 'quick', battleType: 'world:monster', opponents: { f1: foe({ hp: 0 }) } } };
+    window.gigaNoteBattleEnd({ won: true, exp: 5000, gold: 10, orns: 1 }); // before any trackFights tick
+    window.__qm.trackFights(g.clock.now);  // the tick lands between the result and the close
+    window.inBattle = false;
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.outcome, r.exp]), [['won', 5000]]);
+    assert.equal(JSON.parse(g.storage.gigaMobStats)['Great Wyvern'].wins, 1);
+});
+
+test('a fight the tracker never saw in battle is still logged from its result', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.gigaBattle = { battle: { uuid: 'blink', battleType: 'world:monster', opponents: { f1: foe() } } };
+    window.inBattle = true;
+    window.gigaNoteBattleEnd({ won: true, exp: 700 });
+    window.inBattle = false; // closed before the next tick
+    window.__qm.trackFights(g.clock.now);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.outcome, r.exp]), [['won', 700]]);
+});
+
+test('back-to-back fights in one tick: the first is finished before the next is tracked', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    window.gigaBattle = { battle: { uuid: 'a', battleType: 'world:monster', opponents: { f1: foe() } } };
+    window.__qm.trackFights(g.clock.now);
+    window.gigaNoteBattleEnd({ won: true, exp: 1 });
+    window.gigaBattle = { battle: { uuid: 'b', battleType: 'world:monster', opponents: { f1: foe() } } };
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    window.gigaNoteBattleEnd({ won: true, exp: 2 });
+    window.inBattle = false;
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.outcome, r.exp]), [['won', 1], ['won', 2]]);
+});
