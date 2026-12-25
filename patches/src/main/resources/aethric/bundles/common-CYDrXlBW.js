@@ -36986,9 +36986,16 @@ let Za = class extends ne {
         })
     }
     closeBattle() {
-        //GIGA: Resolve things when battle is finished
-        window.inBattle = false
-        window.autoAttack = false
+        //GIGA: Close each battle view once. Auto Continue's delayed close (and its Continue click) could
+        //GIGA: run again after the next fight of a dungeon had opened: inBattle went false during that
+        //GIGA: fight, so nothing played its turns (seen live: stuck on floor 3 until the freeze guard).
+        if (this.gigaClosed && !this.replay) return
+        this.gigaClosed = !0
+        //GIGA: Resolve things when battle is finished (only for the battle on screen)
+        if (!window.gigaBattle || window.gigaBattle === this) {
+            window.inBattle = false
+            window.autoAttack = false
+        }
         if (window.autoWalk == 3) {
             window.refreshLastWalk = true
         }

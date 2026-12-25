@@ -5851,6 +5851,43 @@
 
     function noteManualMove() { window.gigaManualMoveAt = Date.now(); }
 
+    // After a defeat the game moves the hero to the town he visited last. That is not the player's
+    // move: it ends any manual-move hold, and Auto Battle goes back to where he fell (XP Region,
+    // when on, takes him to its region instead). Seen live: the hero stood in Origin Town.
+    var DEFEAT_RETURN_MS = 30 * 60000;
+    var DEFEAT_SETTLE_MS = 4000;  // the map comes back with the server's position (the town) first
+    var DEFEAT_TRIES = 4;
+    var defeatReturn = null; // { spot, at, tries, tpAt }
+    window.gigaNoteDefeat = function (spot) {
+        window.gigaManualMoveAt = 0;
+        xpState = null;
+        defeatReturn = spot && typeof spot.x === 'number' ? { spot: { x: spot.x, y: spot.y }, at: Date.now(), tries: 0, tpAt: 0 } : null;
+    };
+
+    // Seen live: a teleport right after the defeat was undone when the map came back from the
+    // battle, so it waits a moment, checks that the hero got there, and tries again.
+    function performDefeatReturn(api, now) {
+        var back = defeatReturn;
+        if (!back) return false;
+        if (now - back.at > DEFEAT_RETURN_MS || (window.xpRegion && window.xpRegion !== 'off') || back.tries >= DEFEAT_TRIES) {
+            defeatReturn = null;
+            return false;
+        }
+        var me = api.origin();
+        if (back.tpAt && me && tileDistance(me, back.spot) <= 8) {
+            defeatReturn = null;
+            notify('Back to where you fought before the defeat');
+            return false;
+        }
+        if (now - back.at < DEFEAT_SETTLE_MS || (back.tpAt && now - back.tpAt < 3000)) return true;
+        back.tries++;
+        back.tpAt = now;
+        var to = (typeof api.nearestWalkable === 'function' && api.nearestWalkable(back.spot, 6)) || back.spot;
+        if (questTeleports() || window.teleportToMobs) api.teleportTo(to);
+        else api.walkTo(to);
+        return true;
+    }
+
     function manualMoveHeld(now) {
         return window.gigaManualMoveAt > 0 && now - window.gigaManualMoveAt < MANUAL_MOVE_HOLD_MS;
     }
@@ -6056,6 +6093,7 @@
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
         if (waitForHeal(now)) return;
+        if (performDefeatReturn(api, now)) { battleReadyAt = now + 1500; return; }
         watchNameScan(api);
         if (!battleTargets().length && tryWorldRaid(api, now)) return; // raids before mobs
         var wanted = battleWantedTypes(now);
