@@ -1,3 +1,9 @@
+## [1.6.0-dev.64](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.63...v1.6.0-dev.64) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Battle Log copy in parts, and only new fights ([c6bb17f](https://github.com/HagiaHaya/morphe-patches/commit/c6bb17f0f1ba4d07b000eee098ce1f2c6e87f8b2))
+
 ## [1.6.0-dev.63](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.62...v1.6.0-dev.63) (2026-12-25)
 
 ### ✨ New Features
