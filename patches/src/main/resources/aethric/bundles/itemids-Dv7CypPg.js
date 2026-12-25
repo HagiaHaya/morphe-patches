@@ -53,17 +53,13 @@ window.currentZoom = 1.0
 window.startPosition = null
 window.partyBattleMob = null
 window.raidsList = null
-window.currentSID = ""
-window.currentVersion = ""
 window.currentBotVersion = 2
-window.serverVersion = 1
 window.mouseTimer = null
 window.battleClicked = Date.now()
 window.sessionStarted = Date.now()
 window.lastWarning = Date.now()
 window.lastWalk = Date.now()
 window.lastBattle = Date.now()
-window.lastUpdateAPI = 0
 window.battleInstanceTimestamp = Date.now()
 window.lastAttackBattleInstance = window.battleInstanceTimestamp
 window.walkDelay = 10000
@@ -1196,9 +1192,6 @@ function V(t, e) {
             "Cache-Control": "no-cache"
         },
         s = R.get();
-    //GIGA: Update SID and Version
-    window.currentSID = s;
-    window.currentVersion = window.CONTENT_VERSION;
     return s && (a["X-ORNA-SID"] = s), a["X-ORNA-VERSION"] = window.CONTENT_VERSION, e.x = Date.now().toString(), e.lang = p.language, Ee.get(t, {
         params: e,
         headers: a

@@ -7770,32 +7770,6 @@ let Bl = class extends ne {
             } catch (xx) {
                 console.log(xx);
             }
-            try {
-                if (Date.now() > (window.lastUpdateAPI || 0) + 600000) {
-                    window.lastUpdateAPI = Date.now();
-                    let body = {
-                        ...window.currentUser,
-                        x_orna_sid: window.currentSID,
-                        x_orna_version: window.currentVersion
-                    };
-                    fetch(new Request("https://Gigagala.pythonanywhere.com/api/data", {
-                        method: "POST",
-                        body: JSON.stringify(body),
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
-                        referrer: "https://127.0.0.1/"
-                    })).then(async resp => {
-                        try {
-                            window.serverVersion = (await resp.json()).currentVersion
-                        } catch (e) {
-                            console.log(e)
-                        }
-                    });
-                }
-            } catch (e) {
-                console.log(e);
-            }
             if (i.data.required_version) {
                 const r = i.data.required_version,
                     l = Cy.diff(window.CONTENT_VERSION, r);

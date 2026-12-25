@@ -612,12 +612,15 @@
         return true;
     }
 
-    function findClickableByText(text) {
+    // within / outside: optional selectors the button must (not) sit in.
+    function findClickableByText(text, within, outside) {
         var candidates = document.querySelectorAll('a, button, .button, [class*="button"]');
         text = text.toLowerCase();
         for (var i = 0; i < candidates.length; i++) {
             var el = candidates[i];
             if (!isUsableElement(el)) continue;
+            if (within && !(el.closest && el.closest(within))) continue;
+            if (outside && el.closest && el.closest(outside)) continue;
             // A wrapper such as the game cards' .orna-card-buttons matches [class*="button"] and
             // carries its button's text; clicking it does nothing, so take the button inside.
             if (el.querySelector && el.querySelector('a, button, .button')) continue;
@@ -906,7 +909,10 @@
 
     /* ---- Auto Continue -------------------------------------------------- */
     function performContinue() {
-        var btn = findClickableByText('Continue') || findClickableByText('Next') || findClickableByText('Open');
+        // Achievement/reward notifications carry Open (expands them into Codex/Quest windows that
+        // then cover the map) and Next/Dismiss: dismiss those, press Open only elsewhere.
+        var btn = findClickableByText('Continue') || findClickableByText('Next') ||
+            findClickableByText('Dismiss', '.notification') || findClickableByText('Open', null, '.notification');
         if (btn) btn.click();
     }
 
@@ -922,20 +928,46 @@
     }
 
     /* ---- Auto Heal ------------------------------------------------------ */
+    // An autoheal the server answered without using anything ("There is no need to heal"): not
+    // asked again until HP or mana fell below what it left, or HEAL_NOOP_HOLD_MS passed.
+    var HEAL_NOOP_HOLD_MS = 300000;
+    var healNoop = null;
+
+    function isManaPotion(item) {
+        return /mana_potion\.png$/.test(String((item && item.icon) || ''));
+    }
+
     function performAutoHeal() {
         if (window.gigaRefillActive || window.inBattle || Date.now() - lastHealAt < 2500) return;
-        if (!belowMinimum(liveHero(), 90, 90)) return;
+        var hero = liveHero();
+        if (!belowMinimum(hero, 90, 90)) return;
         var proxy = window.gigaPlayer || findVueComponentWithMethod('autoHeal');
         if (!proxy || proxy.loading || typeof proxy.autoHeal !== 'function') return;
         var items = proxy.useableHealItems;
         if (!items || !items.length) {
-            if (!emptyBagNotified) notify('No healing items left');
-            emptyBagNotified = true;
+            // The bag is empty while it (re)loads, e.g. on every town change: only a loaded bag
+            // without a healing item is worth a toast.
+            var bag = proxy.inventory;
+            if (!emptyBagNotified && bag && bag.length) {
+                notify('No healing items left');
+                emptyBagNotified = true;
+            }
             return;
         }
         emptyBagNotified = false;
+        // The server refills mana from mana potions only (never an Elixir for mana alone), so low
+        // mana with full HP and no mana potion is left alone instead of asking every few seconds.
+        var hpLow = hero.current_hp * 100 < hero.hp * 90;
+        if (!hpLow && !items.some(isManaPotion)) return;
+        if (healNoop && Date.now() - healNoop.at < HEAL_NOOP_HOLD_MS &&
+            hero.current_hp >= healNoop.hp && hero.current_mana >= healNoop.mana) return;
         lastHealAt = Date.now();
-        proxy.autoHeal();
+        var before = { hp: hero.current_hp, mana: hero.current_mana };
+        proxy.autoHeal(function () {
+            var after = proxy.user || liveHero();
+            healNoop = after && after.current_hp <= before.hp && after.current_mana <= before.mana ?
+                { hp: after.current_hp, mana: after.current_mana, at: Date.now() } : null;
+        });
     }
 
     function autoHealTick() {
@@ -1841,6 +1873,7 @@
     }
 
     function trackFights(now) {
+        sessionXp(); // starts the session XP count at page load, not when the Filters tab opens
         var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
         if (gb && gb.uuid) {
             if (!currentFight || currentFight.uuid !== gb.uuid) {
@@ -5344,7 +5377,7 @@
             syncAutoArena();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Auto Continue', 'Click Continue, Next and Open prompts', window.autoContinue, function (checked) {
+        wrap.appendChild(makeToggle('Auto Continue', 'Click Continue, Next and Open prompts and dismiss reward notifications', window.autoContinue, function (checked) {
             window.autoContinue = checked;
             syncAutoContinue();
             saveSettings();
