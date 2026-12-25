@@ -7357,6 +7357,12 @@ var Ac = Ti((Kc, Ie) => {
             x.monster = null
         }
         onPlayerDefeated() {
+            //GIGA: Auto Battle: where the hero fell, to go back there after the move to the last town
+            const gigaDefeatSpot = j.location ? {
+                x: j.location.x,
+                y: j.location.y
+            } : null;
+            typeof window.gigaNoteDefeat === "function" && window.gigaNoteDefeat(gigaDefeatSpot);
             this.stopDestination();
             let e = "home",
                 t = new Date("1995-12-17T03:24:00");
