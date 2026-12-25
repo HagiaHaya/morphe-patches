@@ -1,3 +1,9 @@
+## [1.6.0-dev.57](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.56...v1.6.0-dev.57) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Fourth play test: dungeon floor breaks, easy runs, guild hunt tiers ([de7b19e](https://github.com/HagiaHaya/morphe-patches/commit/de7b19eb4caa2860c76981da4e6070200a3424f6))
+
 ## [1.6.0-dev.56](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.55...v1.6.0-dev.56) (2026-12-25)
 
 ### ✨ New Features
