@@ -1,3 +1,13 @@
+## [1.6.0-dev.53](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.52...v1.6.0-dev.53) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** In-Battle Potions skips potions that cannot help ([9c7ed81](https://github.com/HagiaHaya/morphe-patches/commit/9c7ed81a5100562dfd7382540187466026ca8d58))
+
+### ✨ New Features
+
+* **Aethric:** Battle Dungeons does Complete dungeons quest tasks on the easiest dungeon ([d2f634b](https://github.com/HagiaHaya/morphe-patches/commit/d2f634b9e1804d0e4d9d02b8a373213311caedb7))
+
 ## [1.6.0-dev.52](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.51...v1.6.0-dev.52) (2026-12-25)
 
 ### 🐛 Bug Fixes
