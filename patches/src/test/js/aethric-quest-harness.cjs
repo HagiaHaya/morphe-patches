@@ -19,7 +19,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'itemTaskName', 'parseItemObjectives',
     'dropSources', 'shopBuyRequest', 'findShopOffer', 'chooseQuestObjective', 'makeQuestTravel', 'questTravelStep',
     'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText', 'chooseJunk', 'pickAstralNode', 'pickNextJob', 'pickBuildable', 'pickGuildAccepts', 'trackFights', 'mobScore', 'freezeGuardCheck', 'buildFiltersTab', 'performArena',
-    'performAutoHeal', 'performContinue', 'sessionXp', 'performExpPotion', 'tryBattlePotion', 'losingMobs', 'forgetMobStats', 'xpRegionTooHard', 'homeWallet', 'performStoryDismantle', 'noteBattleTurn', 'battleLogAll', 'battleLogCsv', 'monsterSearch', 'watchNameScan'];
+    'performAutoHeal', 'performContinue', 'sessionXp', 'performExpPotion', 'tryBattlePotion', 'losingMobs', 'forgetMobStats', 'xpRegionTooHard', 'homeWallet', 'performStoryDismantle', 'noteBattleTurn', 'battleLogAll', 'battleLogCsv', 'monsterSearch', 'watchNameScan', 'winChance', 'updateWinChance', 'setFightModel'];
 
 function element() {
     return {
@@ -43,7 +43,8 @@ function game(storage = {}) {
         readyState: 'loading', head: element(), body: element(), addEventListener() {},
         createElement: element, createEvent: () => ({ initEvent() {} }),
         getElementsByClassName: () => [],
-        getElementById: id => ({ 'giga-qh-toast': toast, 'giga-right-bar': bar, 'giga-quickhacks-style': true })[id] || null,
+        getElementById: id => ({ 'giga-qh-toast': toast, 'giga-right-bar': bar, 'giga-quickhacks-style': true })[id] ||
+            document.body.children.find(c => c && c.id === id) || null,
         querySelector: () => null, querySelectorAll: () => []
     };
     const window = {};
