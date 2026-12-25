@@ -176,3 +176,21 @@ test('back-to-back fights in one tick: the first is finished before the next is 
     const rows = plain(await window.__qm.battleLogAll());
     assert.deepEqual(rows.map(r => [r.outcome, r.exp]), [['won', 1], ['won', 2]]);
 });
+
+test('dungeon fights sharing one battle id are logged one row per foe', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    window.gigaBattle = { battle: { uuid: 'run', battleType: 'gauntlet', opponents: { a: foe({ uuid: 'a', name: 'Rat' }) } } };
+    window.__qm.trackFights(g.clock.now);
+    window.gigaNoteBattleEnd({ won: true, exp: 1 });
+    window.gigaBattle = { battle: { uuid: 'run', battleType: 'gauntlet', opponents: { b: foe({ uuid: 'b', name: 'Bat' }) } } };
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    window.gigaNoteBattleEnd({ won: true, exp: 2 });
+    window.inBattle = false;
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.foes[0].name, r.exp]), [['Rat', 1], ['Bat', 2]]);
+});

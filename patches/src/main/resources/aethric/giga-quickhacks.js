@@ -2213,7 +2213,7 @@
     // the fight's record itself when needed.
     window.gigaNoteBattleEnd = function (result) {
         var gb = window.gigaBattle && window.gigaBattle.battle;
-        if (result && gb && gb.uuid && (!currentFight || currentFight.uuid !== gb.uuid)) {
+        if (result && gb && gb.uuid && (!currentFight || currentFight.uuid !== gb.uuid || currentFight.foes !== foeKey(gb))) {
             if (currentFight) finishFight(currentFight, Date.now());
             currentFight = startFight(gb, Date.now());
         }
@@ -2369,7 +2369,7 @@
     function battleLogFinish(fight, kind, r, now) {
         var log = fight.log;
         if (!log) return;
-        var mem = fightMemory && fightMemory.uuid === fight.uuid ? fightMemory : null;
+        var mem = fightMemory && fightMemory.uuid === fight.uuid && (!fight.foes || fightMemory.foes === fight.foes) ? fightMemory : null;
         log.end = now;
         log.ms = Math.max(0, now - fight.at);
         // A world raid fight ends at its damage limit without a result: not a flee.
@@ -2573,7 +2573,7 @@
         sessionXp(); // starts the session XP count at page load, not when the Filters tab opens
         var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
         if (gb && gb.uuid) {
-            if (!currentFight || currentFight.uuid !== gb.uuid) {
+            if (!currentFight || currentFight.uuid !== gb.uuid || currentFight.foes !== foeKey(gb)) {
                 // A new fight right after the last one (within one tick): finish that one first.
                 if (currentFight) finishFight(currentFight, now);
                 currentFight = startFight(gb, now);
@@ -2594,7 +2594,7 @@
         // World raids end without a kill by design and arena foes are other players: their
         // fights count in the stats but never for Skip Losing Monsters.
         var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
-        var fight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special,
+        var fight = { uuid: gb.uuid, foes: foeKey(gb), name: foe, at: now, result: null, special: special,
             log: window.recordBattles ? battleLogStart(gb, now) : null };
         noteFightState(fight, gb);
         return fight;
@@ -6204,11 +6204,19 @@
         return t && t.uuid === alive[0].uuid ? t : alive[0];
     }
 
+    // The opponents of a fight (their ids): fights of one dungeon run share the battle id.
+    function foeKey(battle) {
+        return Object.keys((battle && battle.opponents) || {}).sort().join(',');
+    }
+
     function noteBattleTurn(view) {
         var battle = view && view.battle;
         var actor = view && view.actor;
         if (!battle || !actor || !view.user || battle.turn !== view.user.uuid) return;
-        if (!fightMemory || fightMemory.uuid !== battle.uuid) fightMemory = { uuid: battle.uuid, last: null, maxHit: 0, minDealt: 0, turns: 0, potions: 0 };
+        // A dungeon run keeps one battle id for all its fights: a new foe is a new fight.
+        if (!fightMemory || fightMemory.uuid !== battle.uuid || fightMemory.foes !== foeKey(battle)) {
+            fightMemory = { uuid: battle.uuid, foes: foeKey(battle), last: null, maxHit: 0, minDealt: 0, turns: 0, potions: 0 };
+        }
         var mem = fightMemory;
         if (mem.turnState !== battle.stateId) { mem.turnState = battle.stateId; mem.turns++; }
         var foe = soleFoe(view);
@@ -6240,7 +6248,7 @@
     function potionPointless(view, heal) {
         var mem = fightMemory;
         var foe = soleFoe(view);
-        if (!mem || !foe || mem.uuid !== (view.battle && view.battle.uuid)) return null;
+        if (!mem || !foe || mem.uuid !== (view.battle && view.battle.uuid) || mem.foes !== foeKey(view.battle)) return null;
         var theirs = (Number(foe.hp) || 0) + (Number(foe.current_ward) || 0);
         if (mem.minDealt > 0 && mem.minDealt >= theirs) return 'kill';
         var hit = mem.maxHit || (foe.type_id && (readStored(FOE_HITS_KEY) || {})[foe.type_id]) || 0;

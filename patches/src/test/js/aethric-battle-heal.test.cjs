@@ -88,3 +88,23 @@ test('what a monster kind hits for is remembered for the next fight against it',
     w.view = w;
     assert.equal(w.turn(200, 1300), false, 'a new fight: 200 + 800 < its known 1300 hit');
 });
+
+test('a dungeon run keeps one battle id for all its fights: each new foe starts a fresh memory', () => {
+    // Seen in the Battle Log: dungeon fights with 17, 38, 70 "turns", the counts of the whole run, and
+    // the potion rule then judged a weak foe by the hardest hit of an earlier one.
+    const { window } = questGame();
+    const v = fight(window);
+    v.turn(2600, 1300);
+    v.turn(1300, 700);                 // Great Wyvern hits 1300
+    v.battle.stateId = 99;
+    v.target = { uuid: 'foe2', name: 'Rat', type_id: 'rat', hp: 50, total_hp: 50, current_ward: 0 };
+    v.battle.opponents = { foe2: v.target };
+    v.actor = { uuid: 'me', hp: 300, total_hp: 2600, current_ward: 0, has_mana: true, mana: 300, total_mana: 300 };
+    window.__qm.noteBattleTurn(v);
+    v.battle.stateId = 100;
+    v.target = Object.assign({}, v.target, { hp: 40 });
+    v.battle.opponents = { foe2: v.target };
+    window.__qm.noteBattleTurn(v);
+    // The rat hit nothing yet: the Wyvern's 1300 must not count, so the potion is drunk.
+    assert.equal(window.__qm.tryBattlePotion(v), true);
+});
