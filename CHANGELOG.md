@@ -1,3 +1,9 @@
+## [1.6.0-dev.46](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.45...v1.6.0-dev.46) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Rematch holds Hold to Battle in the Arena of Blades ([4f433d4](https://github.com/HagiaHaya/morphe-patches/commit/4f433d437241ee2aee85102bc5575dce8f9ba62d))
+
 ## [1.6.0-dev.45](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.44...v1.6.0-dev.45) (2026-12-24)
 
 ### 🐛 Bug Fixes
