@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T06:36:36",
-  "description": "## [1.6.0-dev.46](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.45...v1.6.0-dev.46) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Rematch holds Hold to Battle in the Arena of Blades ([4f433d4](https://github.com/HagiaHaya/morphe-patches/commit/4f433d437241ee2aee85102bc5575dce8f9ba62d))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.46/patches-1.6.0-dev.46.mpp",
+  "created_at": "2026-12-25T10:49:16",
+  "description": "## [1.6.0-dev.47](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.46...v1.6.0-dev.47) (2026-12-25)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Heal, Auto Continue and session stats fixes from a play test ([2f296af](https://github.com/HagiaHaya/morphe-patches/commit/2f296afe75df6a95ceee01fc7255a7529f8a073d))\n* **Aethric:** Stop sending the hero and session id to a third-party server ([93c7224](https://github.com/HagiaHaya/morphe-patches/commit/93c7224e807de5fe63d5d1b1d74e70bb2d171124))\n\n### ✨ New Features\n\n* **Aethric:** Skip Losing Monsters ([74d1950](https://github.com/HagiaHaya/morphe-patches/commit/74d19509162b1be16294711912af9146178851c6))\n* **Aethric:** Use EXP Potions, and Elixirs for mana and in battle ([bab3061](https://github.com/HagiaHaya/morphe-patches/commit/bab3061218a1fe8c828c70d1b7f14b9226f72a94))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.47/patches-1.6.0-dev.47.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.46"
+  "version": "1.6.0-dev.47"
 }
