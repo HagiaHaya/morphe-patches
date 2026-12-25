@@ -5669,6 +5669,66 @@
 
     var lastPotionBattle = null, lastPotionState = null;
 
+    // Fight memory for In-Battle Potions, one opponent at a time: on each of our turns the HP+ward
+    // both sides lost since our last turn. maxHit = the hardest the foe hit us, minDealt = our
+    // smallest hit on it. What a monster kind hits for is kept for later fights (FOE_HITS_KEY).
+    var FOE_HITS_KEY = 'gigaFoeHits';
+    var FOE_HITS_MAX = 300;
+    var fightMemory = null; // {uuid, last: {state, mine, foe, potion}, maxHit, minDealt, typeId, told}
+
+    function soleFoe(view) {
+        var opp = (view.battle && view.battle.opponents) || {};
+        var alive = [];
+        for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].hp > 0) alive.push(opp[k]);
+        if (alive.length !== 1) return null;
+        var t = view.target;
+        return t && t.uuid === alive[0].uuid ? t : alive[0];
+    }
+
+    function noteBattleTurn(view) {
+        var battle = view && view.battle;
+        var actor = view && view.actor;
+        if (!battle || !actor || !view.user || battle.turn !== view.user.uuid) return;
+        if (!fightMemory || fightMemory.uuid !== battle.uuid) fightMemory = { uuid: battle.uuid, last: null, maxHit: 0, minDealt: 0 };
+        var mem = fightMemory;
+        var foe = soleFoe(view);
+        if (!foe) { mem.last = null; return; }
+        if (mem.last && mem.last.state === battle.stateId) return;
+        var mine = (Number(actor.hp) || 0) + (Number(actor.current_ward) || 0);
+        var theirs = (Number(foe.hp) || 0) + (Number(foe.current_ward) || 0);
+        if (mem.last && mem.last.foeId === foe.uuid) {
+            var taken = mem.last.mine - mine;
+            if (!mem.last.potion && taken > mem.maxHit) {
+                mem.maxHit = taken;
+                var hits = readStored(FOE_HITS_KEY) || {};
+                if (foe.type_id) {
+                    hits[foe.type_id] = taken;
+                    var keys = Object.keys(hits);
+                    if (keys.length > FOE_HITS_MAX) delete hits[keys[0]];
+                    writeStored(FOE_HITS_KEY, hits);
+                }
+            }
+            var dealt = mem.last.foe - theirs;
+            if (!mem.last.potion && dealt > 0 && (!mem.minDealt || dealt < mem.minDealt)) mem.minDealt = dealt;
+        }
+        mem.typeId = foe.type_id || null;
+        mem.last = { state: battle.stateId, mine: mine, foe: theirs, foeId: foe.uuid, potion: false };
+    }
+
+    // Why a health potion is pointless now, or null: our smallest hit kills the foe first (it is
+    // our move), or HP + ward + the potion still do not outlast its hardest hit.
+    function potionPointless(view, heal) {
+        var mem = fightMemory;
+        var foe = soleFoe(view);
+        if (!mem || !foe || mem.uuid !== (view.battle && view.battle.uuid)) return null;
+        var theirs = (Number(foe.hp) || 0) + (Number(foe.current_ward) || 0);
+        if (mem.minDealt > 0 && mem.minDealt >= theirs) return 'kill';
+        var hit = mem.maxHit || (foe.type_id && (readStored(FOE_HITS_KEY) || {})[foe.type_id]) || 0;
+        var actor = view.actor;
+        var after = (Number(actor.hp) || 0) + (Number(actor.current_ward) || 0) + (Number(heal) || 0);
+        if (hit > 0 && after <= hit) return 'futile';
+        return null;
+    }
 
     function tryBattlePotion(view) {
         var battle = view.battle;
@@ -5684,8 +5744,21 @@
         var missingHp = actor.total_hp - actor.hp, missingMana = actor.total_mana - actor.mana;
         // Elixirs (HP and mana together) only when no potion of that kind is in the bag.
         var potion = hpLow && (choosePotion(items, 'health', missingHp) || chooseElixir(items, 'health', missingHp, false));
+        if (potion) {
+            var heal = elixirAmount(potion, 'health') || Number(potion.power) || 0;
+            var why = potionPointless(view, heal);
+            if (why) {
+                // Attack instead: the hit either wins the fight or is the only chance left.
+                if (fightMemory && fightMemory.told !== battle.uuid) {
+                    fightMemory.told = battle.uuid;
+                    notify(why === 'kill' ? 'No potion: our next hit kills it first' : 'No potion: it could not outlast the next hit; attacking');
+                }
+                return false;
+            }
+        }
         if (!potion && manaLow) potion = choosePotion(items, 'mana', missingMana) || chooseElixir(items, 'mana', missingMana, false);
         if (!potion) return false;
+        if (fightMemory && fightMemory.last) fightMemory.last.potion = true;
         view.queueItem(potion);
         lastPotionBattle = battle.uuid;
         lastPotionState = battle.stateId;
@@ -5714,6 +5787,7 @@
         // A potion is the entire turn, including ticks while waiting for the next state.
         if (view && view.battle && view.battle.stateId != null &&
             lastPotionBattle === view.battle.uuid && lastPotionState === view.battle.stateId) return;
+        if (view) noteBattleTurn(view);
         if (window.inBattlePotions && view && tryBattlePotion(view)) return;
         var action = findBattleAction(window.attackOrder) || findBattleAction(window.spellToUse);
         if (!action) {
