@@ -1,3 +1,9 @@
+## [1.6.0-dev.61](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.60...v1.6.0-dev.61) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Return after a defeat; fights left unplayed after an old battle closed ([80c4357](https://github.com/HagiaHaya/morphe-patches/commit/80c4357b7b24cdd1bdd98a4e34d3b6bc9c8db9ba))
+
 ## [1.6.0-dev.60](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.59...v1.6.0-dev.60) (2026-12-25)
 
 ### ✨ New Features
