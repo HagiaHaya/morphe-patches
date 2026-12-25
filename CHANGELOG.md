@@ -1,3 +1,9 @@
+## [1.6.0-dev.56](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.55...v1.6.0-dev.56) (2026-12-25)
+
+### ✨ New Features
+
+* **Aethric:** Raid rewards in the Battle Log, raid limits, level-matched monsters, skip Arisen ([dda92a8](https://github.com/HagiaHaya/morphe-patches/commit/dda92a8ddf5b6929335aa10d3a6f27d9262be344))
+
 ## [1.6.0-dev.55](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.54...v1.6.0-dev.55) (2026-12-25)
 
 ### ✨ New Features
