@@ -57,7 +57,7 @@ function upkeepGame() {
     responses['POST ' + S + 'astraltree/ unlock'] = p => { g.unlocked.push(p.uuid); g.seeds--; t[p.uuid].unlocked = true; t[p.uuid].available = false; if (p.uuid === 'p1') t.p2.available = true; return { success: true, result: { name: 'Gold' } }; };
     responses['GET ' + S + 'eventhub/'] = () => ({ success: true, result: { primary_events: [{ uuid: 'ev1', name: 'Frostfallen',
         rank: { rewards: [{ id: 'ev1:0', available: true, unlocked: false, name: 'Mnemonic' }, { id: 'ev1:1', available: false, unlocked: false }] },
-        loot_bag: { can_open: true } }], events: [] } });
+        loot_bag: { can_open: true, full: true, treats: 100, max_treats: 100 } }], events: [] } });
     responses['GET ' + S + 'quests/discovery/'] = () => ({ success: true, result: { can_claim_reward_for_tiers: { 1: false, 2: true } } });
     responses['GET ' + S + 'context/'] = () => ({ success: true, result: { archpaths: ['ap1'] } });
     responses['GET ' + S + 'archpaths/'] = () => ({ success: true, result: { path: { is_complete: true, is_finished: false },

@@ -73,3 +73,33 @@ test('Event Houses is on by default, saved, and on the Automation tab', () => {
     g.window.autoEventHouses = false; g.window.saveProfile();
     assert.equal(questGame(storage).window.autoEventHouses, false);
 });
+
+function bagGame(bag, expires) {
+    const g = questGame();
+    const { window, responses } = g;
+    window.autoQuest = false;
+    window.SERVER_URI = 'https://srv';
+    window.autoClaimRewards = true;
+    responses['GET https://srv/api/eventhub/'] = () => ({ success: true, result: { primary_events: [{ uuid: 'ev1', is_active: true, expires, loot_bag: bag }] } });
+    g.opens = () => g.calls.filter(c => c[0] === 'post' && c[2] && c[2].action === 'open-loot-bag').length;
+    g.run = async () => { window.syncUpkeep(); for (let i = 0; i < 10; i++) { g.clock.now += 1000; window.upkeepTick(); await g.flush(); } };
+    return g;
+}
+
+test('Claim Rewards waits for a full loot bag instead of opening "A Little Joy" at 5%', async () => {
+    const g = bagGame({ can_open: true, full: false, treats: 20, max_treats: 100 }, 875959);
+    await g.run();
+    assert.equal(g.opens(), 0);
+});
+
+test('Claim Rewards opens a full loot bag', async () => {
+    const g = bagGame({ can_open: true, full: true, treats: 100, max_treats: 100 }, 875959);
+    await g.run();
+    assert.equal(g.opens(), 1);
+});
+
+test('Claim Rewards opens a partly filled bag in the last 2 hours of the event', async () => {
+    const g = bagGame({ can_open: true, full: false, treats: 40, max_treats: 100 }, 3600);
+    await g.run();
+    assert.equal(g.opens(), 1);
+});

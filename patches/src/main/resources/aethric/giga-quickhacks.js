@@ -1520,6 +1520,7 @@
     // and buy the next class once the hero qualifies. Each part runs every UPKEEP_EVERY_MS at most.
     var UPKEEP_TICK_MS = 5000;
     var UPKEEP_EVERY_MS = 10 * 60000;
+    var LOOT_BAG_LAST_CALL_S = 2 * 3600; // event loot bags: open what is there this close to the end
     var UPKEEP_REFUSED_MS = 60 * 60000;
     var UPKEEP_MAX_UNLOCKS = 20;
     var UPKEEP_JOB_TIMEOUT_MS = 2 * 60000;
@@ -1609,7 +1610,12 @@
                     rewards.forEach(function (rw) {
                         if (rw && rw.id && rw.available && !rw.unlocked) jobs = jobs.then(function () { return post('eventhub/', { action: 'event-reward', uuid: ev.uuid, reward: rw.id }); });
                     });
-                    if (ev.loot_bag && ev.loot_bag.can_open) jobs = jobs.then(function () { return post('eventhub/', { action: 'open-loot-bag', uuid: ev.uuid }); });
+                    // The bag opens from 5% on ("A Little Joy") but pays more the fuller it is: open it
+                    // full, or with whatever it holds in the event's last LOOT_BAG_LAST_CALL_S.
+                    var bag = ev.loot_bag;
+                    var bagReady = bag && bag.can_open && (bag.full || (bag.max_treats > 0 && bag.treats >= bag.max_treats) ||
+                        (Number(ev.expires) > 0 && Number(ev.expires) < LOOT_BAG_LAST_CALL_S));
+                    if (bagReady) jobs = jobs.then(function () { return post('eventhub/', { action: 'open-loot-bag', uuid: ev.uuid }); });
                 });
                 return jobs;
             });
@@ -5851,7 +5857,7 @@
             // Spend only once the button has settled: cycling passes through other branches.
             window.astralBranch = v; upkeepNext.astral = Date.now() + ASTRAL_SETTLE_MS; syncUpkeep();
         }));
-        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished goals, event rank rewards and loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
+        wrap.appendChild(makeToggle('Claim Rewards', 'Claim finished goals, event rank rewards and full loot bags, discovery tier rewards and archpath rewards every 10 minutes', window.autoClaimRewards, function (checked) {
             window.autoClaimRewards = checked;
             upkeepNext.claim = 0;
             syncUpkeep();
