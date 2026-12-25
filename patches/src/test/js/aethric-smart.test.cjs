@@ -22,7 +22,7 @@ test('fights are learned per monster: XP per minute, wins, flees', () => {
     fight(g, 'Drake', true, 6000, 30000);
     fight(g, 'Golem', null, 0, 20000); // fled: no result
     const stats = JSON.parse(g.storage.gigaMobStats);
-    assert.deepEqual(stats.Drake, { fights: 2, wins: 2, flees: 0, losses: 0, xp: 12000, ms: 60000 });
+    assert.deepEqual(stats.Drake, { fights: 2, wins: 2, flees: 0, losses: 0, xp: 12000, ms: 60000, r: 'ww', rt: 10 });
     assert.equal(stats.Golem.flees, 1);
     assert.equal(g.window.__qm.mobScore(stats.Drake), 12000);
     const s = g.window.gigaSessionStats;
