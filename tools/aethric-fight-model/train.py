@@ -6,7 +6,8 @@ Usage:
         aethric-battles.json [other-hero.csv ...] [--write]
 
 Input: one or more Battle Log exports, each from one hero: the JSON (Download JSON or the raw
-IndexedDB rows) or the CSV (Copy CSV / Download CSV). Monster-kind history is kept per file.
+IndexedDB rows), the CSV, or text pasted from Prepare Copy parts (compressed "GIGALOG1" lines, CSV
+parts with repeated headers or JSON arrays one after another). Monster-kind history is kept per file.
 Output: a report (time-split evaluation against simple baselines) and, with --write, the model
 coefficients written into giga-quickhacks.js between the FIGHT_MODEL markers.
 
@@ -61,36 +62,75 @@ def _bool(v):
     return v is True or str(v).lower() == "true"
 
 
-def csv_rows(path):
+def csv_rows(path, text=None):
     """Copy CSV / Download CSV: flat hero_* / foe1_* columns back into the JSON row shape."""
     import csv
+    import io
+    from datetime import datetime
     out = []
-    with open(path, newline="") as fh:
+    fh = io.StringIO(text) if text is not None else open(path, newline="")
+    with fh:
         for c in csv.DictReader(fh):
-            if not c.get("time") or c.get("type") == "reward":
+            # Pasted parts repeat the header line.
+            if not c.get("time") or c.get("time") == "time" or c.get("type") == "reward":
                 continue
-            hero = {k[5:]: _num(v) if k[5:] not in ("job", "subjob") else v for k, v in c.items() if k.startswith("hero_") and not k.endswith("_end")}
-            foe = {k[5:]: v for k, v in c.items() if k.startswith("foe1_") and k != "foe1_hp_end"}
+            hero = {k[5:]: _num(v) if k[5:] not in ("job", "subjob") else v for k, v in c.items() if k and k.startswith("hero_") and not k.endswith("_end")}
+            foe = {k[5:]: v for k, v in c.items() if k and k.startswith("foe1_") and k != "foe1_hp_end"}
             for k in ("level", "hp", "total_hp", "current_ward", "total_ward", "ward_factor"):
                 foe[k] = _num(foe.get(k))
             for k in ("is_boss", "is_superboss", "is_berserk", "is_gleaming", "is_arisen", "is_flying", "is_raid"):
                 foe[k] = _bool(foe.get(k))
             end = _num(c.get("foe1_hp_end"))
-            from datetime import datetime
-            ts = datetime.fromisoformat(c["time"].replace("Z", "+00:00")).timestamp() * 1000
+            try:
+                ts = datetime.fromisoformat(c["time"].replace("Z", "+00:00")).timestamp() * 1000
+            except ValueError:
+                continue
             out.append({"ts": ts, "type": c["type"], "boss": _bool(c.get("boss")), "outcome": c["outcome"],
                         "hero": hero, "foes": [foe] if int(_num(c.get("foe_count")) or 0) == 1 else [foe, foe],
                         "foes_hp_end": [end] if end is not None else [], "turns": _num(c.get("turns"))})
     return out
 
 
+def gigalog_rows(text):
+    """Prepare Copy "Compressed" parts: lines 'GIGALOG1 k/n set base64', any order, several sets."""
+    import base64
+    import gzip
+    sets = {}
+    for m in re.finditer(r"GIGALOG1 (\d+)/(\d+) (\w+) ([A-Za-z0-9+/=]+)", text):
+        sets.setdefault(m.group(3), {"n": int(m.group(2)), "parts": {}})["parts"][int(m.group(1))] = m.group(4)
+    rows = []
+    for name, st in sets.items():
+        missing = [k for k in range(1, st["n"] + 1) if k not in st["parts"]]
+        if missing:
+            print(f"set {name}: parts {missing} of {st['n']} missing, skipped")
+            continue
+        data = "".join(st["parts"][k] for k in range(1, st["n"] + 1))
+        rows += json.loads(gzip.decompress(base64.b64decode(data)).decode("utf-8"))
+    return rows
+
+
+def json_arrays(text):
+    """One JSON value, or several pasted one after another (JSON parts)."""
+    dec, i, rows = json.JSONDecoder(), 0, []
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            return rows
+        val, i = dec.raw_decode(text, i)
+        if isinstance(val, dict) and "rows" in val:
+            val = val["rows"]
+        rows += val if isinstance(val, list) else [val]
+
+
 def load(path):
-    if str(path).lower().endswith(".csv"):
-        rows = csv_rows(path)
+    text = Path(path).read_text()
+    if "GIGALOG1 " in text:
+        rows = gigalog_rows(text)
+    elif text.lstrip().startswith(("[", "{")):
+        rows = json_arrays(text)
     else:
-        rows = json.loads(Path(path).read_text())
-        if isinstance(rows, dict) and "rows" in rows:
-            rows = rows["rows"]
+        rows = csv_rows(path, text)
     fights = []
     for r in rows:
         if r.get("type") not in ("world:monster", "world:boss", "gauntlet") or not r.get("foes"):

@@ -10,7 +10,7 @@ uv run --with numpy --with scikit-learn python tools/aethric-fight-model/train.p
     my-hero.json other-hero.csv --write    # also write the model into giga-quickhacks.js
 ```
 
-- **Inputs:** Battle Log exports from Filters > Battle Log (Download JSON, or Copy / Download CSV). Use one file per hero, because monster-kind history is kept per file.
+- **Inputs:** Battle Log exports from Filters > Battle Log: Download JSON / CSV, or the parts from **Prepare Copy** pasted into one text file (Compressed `GIGALOG1` lines, CSV parts with repeated headers, or JSON arrays one after another; parts may be in any order). Use one file per hero, because monster-kind history is kept per file.
 - **Training data:** single-foe world, boss and dungeon fights. Raids, arena fights and fights with several foes are not used.
 - **Label cleanup:** fights logged as `fled` with a dead foe were 1-turn wins dropped by the old tracker, so they count as wins. Rows whose "hero" stats equal the monster's were logged from the foe's turn before the hero-snapshot fix, and are skipped.
 - **Model:** logistic regression over 13 features. Each feature must also be computable from the live battle screen, so the chance can update every turn. The live code is `fightFeatures()` in `giga-quickhacks.js`, and its feature list must stay in the same order as `FEATURES`.
