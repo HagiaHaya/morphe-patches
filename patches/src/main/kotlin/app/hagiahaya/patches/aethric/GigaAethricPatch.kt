@@ -150,6 +150,9 @@ window.preferLevelMatched = true;
 window.teleportToMobs = true;
 window.showWinChance = true;
 window.trustWinChance = true;
+window.battleCopyWhat = 'new';
+window.battleCopyAs = 'gz';
+window.battleCopySize = 18000;
 window.winChanceKeep = 0.75;
 window.skipArisenMobs = true;
 window.raidRange = 40;
@@ -271,6 +274,9 @@ window.saveProfile = function() {
         teleportToMobs: window.teleportToMobs,
         showWinChance: window.showWinChance,
         trustWinChance: window.trustWinChance,
+        battleCopyWhat: window.battleCopyWhat,
+        battleCopyAs: window.battleCopyAs,
+        battleCopySize: window.battleCopySize,
         winChanceKeep: window.winChanceKeep,
         skipArisenMobs: window.skipArisenMobs,
         raidRange: window.raidRange,
@@ -350,7 +356,7 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
-        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'skipArisenMobs', 'raidRange', 'raidEvery'].forEach(function (k) {
+        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;

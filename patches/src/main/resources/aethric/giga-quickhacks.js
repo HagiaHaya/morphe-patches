@@ -71,6 +71,9 @@
     ensureGlobal('teleportToMobs', true);
     ensureGlobal('showWinChance', true);
     ensureGlobal('trustWinChance', true);
+    ensureGlobal('battleCopyWhat', 'new');
+    ensureGlobal('battleCopyAs', 'gz');
+    ensureGlobal('battleCopySize', 18000);
     ensureGlobal('winChanceKeep', 0.75);
     ensureGlobal('skipArisenMobs', true);
     ensureGlobal('raidRange', 40);
@@ -2406,24 +2409,109 @@
         return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
     }
 
+    function battleCsvLine(r) {
+        var f1 = (r.foes && r.foes[0]) || {};
+        var get = function (c) {
+            if (c === 'time') { try { return new Date(r.ts).toISOString(); } catch (e) { return r.ts; } }
+            if (c === 'foe_count') return (r.foes || []).length;
+            if (c === 'items') return (r.items || []).join('; ');
+            if (c === 'foe1_hp_end') return r.foes_hp_end ? r.foes_hp_end[0] : null;
+            if (c.indexOf('hero_') === 0 && !(c in r)) return (r.hero || {})[c.slice(5)];
+            if (c.indexOf('foe1_') === 0) return f1[c.slice(5)];
+            return r[c];
+        };
+        return BATTLE_CSV_COLUMNS.map(function (c) { return csvCell(get(c)); }).join(',');
+    }
+
     function battleLogCsv() {
         return battleLogAll().then(function (rows) {
-            var lines = [BATTLE_CSV_COLUMNS.join(',')];
-            rows.forEach(function (r) {
-                var f1 = (r.foes && r.foes[0]) || {};
-                var get = function (c) {
-                    if (c === 'time') { try { return new Date(r.ts).toISOString(); } catch (e) { return r.ts; } }
-                    if (c === 'foe_count') return (r.foes || []).length;
-                    if (c === 'items') return (r.items || []).join('; ');
-                    if (c === 'foe1_hp_end') return r.foes_hp_end ? r.foes_hp_end[0] : null;
-                    if (c.indexOf('hero_') === 0 && !(c in r)) return (r.hero || {})[c.slice(5)];
-                    if (c.indexOf('foe1_') === 0) return f1[c.slice(5)];
-                    return r[c];
-                };
-                lines.push(BATTLE_CSV_COLUMNS.map(function (c) { return csvCell(get(c)); }).join(','));
-            });
-            return lines.join('\n') + '\n';
+            return [BATTLE_CSV_COLUMNS.join(',')].concat(rows.map(battleCsvLine)).join('\n') + '\n';
         });
+    }
+
+    /* ---- Battle Log copy in parts ----------------------------------------- */
+    // The app's WebView cannot download files and a long paste into a chat gets cut off, so the
+    // log is copied in parts of at most `size` characters: CSV (each part with its header), JSON
+    // (each part an array) or compressed (gzip + base64 of the JSON, lines "GIGALOG1 k/n set data";
+    // tools/aethric-fight-model/train.py reads all three, also pasted together into one file).
+    // "New since last copy" copies only fights after the last fully copied set.
+    var BATTLE_COPIED_KEY = 'gigaBattleCopied';
+
+    function battleRowKey(r) { return Number(r && (r.id != null ? r.id : r.ts)) || 0; }
+
+    function battlesToCopy(rows, what) {
+        if (what !== 'new') return rows.slice();
+        var last = Number((readStored(BATTLE_COPIED_KEY) || {}).last) || 0;
+        return rows.filter(function (r) { return battleRowKey(r) > last; });
+    }
+
+    function markBattlesCopied(rows) {
+        var last = Number((readStored(BATTLE_COPIED_KEY) || {}).last) || 0;
+        for (var i = 0; i < rows.length; i++) last = Math.max(last, battleRowKey(rows[i]));
+        writeStored(BATTLE_COPIED_KEY, { last: last, at: Date.now() });
+    }
+
+    function webApi(name) {
+        try { if (typeof globalThis !== 'undefined' && globalThis[name]) return globalThis[name]; } catch (e) { /* ignore */ }
+        return window[name];
+    }
+
+    function gzipBase64(text) {
+        var CS = webApi('CompressionStream'), B = webApi('Blob'), R = webApi('Response'), b64 = webApi('btoa');
+        if (!CS || !B || !R || !b64) return Promise.reject(new Error('compression is not available here'));
+        var stream = new B([text]).stream().pipeThrough(new CS('gzip'));
+        return new R(stream).arrayBuffer().then(function (buf) {
+            var bytes = new Uint8Array(buf), bin = '';
+            for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            return b64(bin);
+        });
+    }
+
+    // Splits into chunks each made of whole rows (rendered by `render(list)`) of at most `size`.
+    function packRows(rows, size, render) {
+        var parts = [], cur = [];
+        for (var i = 0; i < rows.length; i++) {
+            cur.push(rows[i]);
+            if (cur.length > 1 && render(cur).length > size) {
+                cur.pop();
+                parts.push(render(cur));
+                cur = [rows[i]];
+            }
+        }
+        if (cur.length) parts.push(render(cur));
+        return parts;
+    }
+
+    function battleExportParts(rows, format, size) {
+        size = Math.max(1000, Number(size) || 18000);
+        if (format === 'csv') {
+            var head = BATTLE_CSV_COLUMNS.join(',');
+            return Promise.resolve(packRows(rows, size, function (list) { return head + '\n' + list.map(battleCsvLine).join('\n') + '\n'; }));
+        }
+        if (format === 'json') return Promise.resolve(packRows(rows, size, function (list) { return JSON.stringify(list); }));
+        return gzipBase64(JSON.stringify(rows)).then(function (data) {
+            var set = Math.random().toString(36).slice(2, 8) || 'set';
+            var room = size - 40;
+            var n = Math.max(1, Math.ceil(data.length / room));
+            var parts = [];
+            for (var k = 0; k < n; k++) parts.push('GIGALOG1 ' + (k + 1) + '/' + n + ' ' + set + ' ' + data.slice(k * room, (k + 1) * room));
+            return parts;
+        });
+    }
+
+    function copyText(text, done, failed) {
+        var fallback = function () {
+            var t = document.createElement('textarea');
+            t.value = text;
+            document.body.appendChild(t);
+            t.select();
+            var ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+            t.remove();
+            if (ok) done(); else failed();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+        else fallback();
     }
 
     // Reward notifications (World Raid Complete, achievements, ...) carry what a raid or goal paid;
@@ -7372,23 +7460,50 @@
                 setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
             } catch (e) { notify('Download failed: ' + e.message); }
         };
-        logButton('Copy CSV', function () {
-            battleLogCsv().then(function (csv) {
-                var done = function () { notify('Battle log copied (' + (csv.split('\n').length - 2) + ' fights)'); };
-                var fallback = function () {
-                    var t = document.createElement('textarea');
-                    t.value = csv;
-                    document.body.appendChild(t);
-                    t.select();
-                    var ok = false;
-                    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
-                    t.remove();
-                    if (ok) done(); else notify('Copy is not allowed here; use Download');
-                };
-                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(csv).then(done, fallback);
-                else fallback();
-            });
+        // Copy in parts (the phone app cannot download files; long pastes get cut off).
+        wrap.appendChild(makeCycle('Copy What', 'New since last copy: only fights not copied before', [
+            { label: 'New since last copy', value: 'new' }, { label: 'Everything', value: 'all' }
+        ], function () { return window.battleCopyWhat; }, function (v) { window.battleCopyWhat = v; resetCopy(); }));
+        wrap.appendChild(makeCycle('Copy As', 'Compressed is about 10x smaller (paste it as it is; the training script unpacks it)', [
+            { label: 'Compressed', value: 'gz' }, { label: 'CSV', value: 'csv' }, { label: 'JSON', value: 'json' }
+        ], function () { return window.battleCopyAs; }, function (v) { window.battleCopyAs = v; resetCopy(); }));
+        wrap.appendChild(makeCycle('Part Size', 'Characters per copied part (a chat message holds about 18,000)', [
+            { label: '18,000 (chat)', value: 18000 }, { label: '100,000', value: 100000 }, { label: 'Everything at once', value: 1e9 }
+        ], function () { return Number(window.battleCopySize) || 18000; }, function (v) { window.battleCopySize = v; resetCopy(); }));
+        var copyInfo = document.createElement('p');
+        copyInfo.className = 'giga-qh-hint';
+        var copyState = null; // { parts, rows, next }
+        var copyBtn = logButton('Prepare Copy', function () {
+            if (!copyState) {
+                copyBtn.textContent = 'Preparing...';
+                battleLogAll().then(function (all) {
+                    var rows = battlesToCopy(all, window.battleCopyWhat);
+                    if (!rows.length) { copyBtn.textContent = 'Prepare Copy'; copyInfo.textContent = 'No new fights since the last copy.'; return; }
+                    return battleExportParts(rows, window.battleCopyAs, window.battleCopySize).then(function (parts) {
+                        copyState = { parts: parts, rows: rows, next: 0 };
+                        copyInfo.textContent = rows.length + ' fights in ' + parts.length + ' part' + (parts.length === 1 ? '' : 's') + '. Copy each part and paste it before copying the next.';
+                        copyBtn.textContent = 'Copy part 1 of ' + parts.length;
+                    });
+                }).catch(function (e) { resetCopy(); notify('Copy failed: ' + (e && e.message)); });
+                return;
+            }
+            var k = copyState.next;
+            copyText(copyState.parts[k], function () {
+                copyState.next++;
+                if (copyState.next >= copyState.parts.length) {
+                    if (window.battleCopyWhat === 'new') markBattlesCopied(copyState.rows);
+                    notify('Copied the last part (' + copyState.parts.length + ' of ' + copyState.parts.length + ')');
+                    copyInfo.textContent = copyState.rows.length + ' fights copied.';
+                    copyState = null;
+                    copyBtn.textContent = 'Prepare Copy';
+                    return;
+                }
+                notify('Copied part ' + (k + 1) + ' of ' + copyState.parts.length);
+                copyBtn.textContent = 'Copy part ' + (copyState.next + 1) + ' of ' + copyState.parts.length;
+            }, function () { notify('Copy is not allowed here'); });
         });
+        wrap.appendChild(copyInfo);
+        function resetCopy() { copyState = null; copyBtn.textContent = 'Prepare Copy'; copyInfo.textContent = ''; }
         logButton('Download CSV', function () { battleLogCsv().then(function (csv) { download('aethric-battles.csv', csv, 'text/csv'); }); });
         logButton('Download JSON', function () {
             battleLogAll().then(function (rows) { download('aethric-battles.json', JSON.stringify(rows), 'application/json'); });
