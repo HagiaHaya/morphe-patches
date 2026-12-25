@@ -1,3 +1,9 @@
+## [1.6.0-dev.59](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.58...v1.6.0-dev.59) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Quick fights counted as flees ([e48f732](https://github.com/HagiaHaya/morphe-patches/commit/e48f73242ead6a17f3e5ade2645a490f8f47d016))
+
 ## [1.6.0-dev.58](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.57...v1.6.0-dev.58) (2026-12-25)
 
 ### ✨ New Features
