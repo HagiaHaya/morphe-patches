@@ -330,3 +330,38 @@ test('teleports that work but are followed by refill trips never count as unreac
     assert.equal(g.walks().filter(([x]) => x < 100).length, 0, 'never fell back to walking across the map');
     assert.ok(g.teleports().filter(([x]) => x === 120).length >= 4);
 });
+
+test('a teleport from the Teleport tab (or a tap on the map) holds XP Region for 10 minutes', async () => {
+    // Seen live: a Teleport tab jump was undone within seconds by XP Region travelling back.
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.window.gigaManualMoveAt = g.clock.now; // what the Teleport tab and the map tap set
+    g.setMobs([mob('near', 1, 0)]);
+    await g.battle(3);
+    assert.deepEqual(g.teleports(), [], 'stays where the player went');
+    assert.deepEqual(g.engaged(), ['near'], 'and fights there');
+    g.clock.now += 10 * 60000;
+    g.setMobs([]);
+    await g.battle(3);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'back to the region afterwards');
+});
+
+test('the Teleport tab and the map tap mark a manual move', () => {
+    const { quick, avalonSource } = require('./aethric-quest-harness.cjs');
+    const tab = quick.split('function buildTeleportTab(')[1].split('\n    function ')[0];
+    assert.match(tab, /noteManualMove\(\)/);
+    assert.match(quick, /function noteManualMove\(\) \{ window\.gigaManualMoveAt = Date\.now\(\); \}/);
+    assert.match(avalonSource, /mapClicked\(e, t = !1\) \{[\s\S]{0,400}gigaManualMoveAt = Date\.now\(\)/);
+});
+
+test('the manual-move hold also stops hunts (Target Mobs, guild hunt) from teleporting the hero away', async () => {
+    const g = xpGame();
+    g.window.autoBattleTargets = [{ typeId: 'm-far', name: 'Far Mob' }];
+    g.api.questCodexLocations = null;
+    g.responses['GET codex'] = { success: true, result: [{ uuid: 'm-far', seeds_on: 'Fen Lagoon' }] };
+    g.api.regionsNamed = names => (names || []).map(n => ({ 'Fen Lagoon': 'lagoon' })[n]).filter(Boolean);
+    g.window.gigaManualMoveAt = g.clock.now;
+    g.setMobs([mob('near', 1, 0)]);
+    await g.battle(8);
+    assert.deepEqual(g.teleports(), [], 'no hunt travel during the hold');
+});

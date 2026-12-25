@@ -182,3 +182,10 @@ test('a dungeon whose run ended in its first fight is too hard for now: the next
     await g.tick(10);
     assert.deepEqual(g.dungeonCalls.filter(c => c[0] === 'start').map(c => c[1]), ['dragon_roost', 'beast_den']);
 });
+
+test('no dungeon trip right after the player moved the hero (Teleport tab, map tap)', async () => {
+    const g = dungeonGame();
+    g.window.gigaManualMoveAt = g.clock.now;
+    await g.tick(6);
+    assert.deepEqual(g.dungeonCalls, []);
+});
