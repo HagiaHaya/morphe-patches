@@ -2207,7 +2207,15 @@
     var currentFight = null; // { uuid, name, at, result }
     window.gigaSessionStats = window.gigaSessionStats || { fights: 0, wins: 0, flees: 0, losses: 0, refills: 0, quests: 0 };
 
+    // The battle view's finish() hands over each result. A 1-turn fight can finish before the 1 s
+    // tracker first sees it (seen live: 129 of 171 "flees" were such wins), so the result starts
+    // the fight's record itself when needed.
     window.gigaNoteBattleEnd = function (result) {
+        var gb = window.gigaBattle && window.gigaBattle.battle;
+        if (result && gb && gb.uuid && (!currentFight || currentFight.uuid !== gb.uuid)) {
+            if (currentFight) finishFight(currentFight, Date.now());
+            currentFight = startFight(gb, Date.now());
+        }
         if (currentFight && result) currentFight.result = result;
         // Battle Dungeons counts every result of its run (fights are ~1 s, shorter than its tick).
         if (dungeonRun && dungeonRun.phase === 'run' && result) (dungeonRun.results = dungeonRun.results || []).push(!!result.won);
@@ -2476,24 +2484,41 @@
         var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
         if (gb && gb.uuid) {
             if (!currentFight || currentFight.uuid !== gb.uuid) {
-                var foe = null;
-                var opp = gb.opponents || {};
-                for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].name) { foe = opp[k].name; break; }
-                // World raids end without a kill by design and arena foes are other players: their
-                // fights count in the stats but never for Skip Losing Monsters.
-                var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
-                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special,
-                    log: window.recordBattles ? battleLogStart(gb, now) : null };
+                // A new fight right after the last one (within one tick): finish that one first.
+                if (currentFight) finishFight(currentFight, now);
+                currentFight = startFight(gb, now);
             }
-            // What both sides had at the last look (the battle object is gone when it closes).
-            var gv = window.gigaBattle;
-            if (gv && gv.actor) { currentFight.lastHeroHp = gv.actor.hp; currentFight.lastHeroMana = gv.actor.mana; }
-            currentFight.lastFoesHp = battleOpponents(gb).map(function (o) { return o.hp; });
+            noteFightState(currentFight, gb);
             return;
         }
         if (window.inBattle || !currentFight) return;
         var fight = currentFight;
         currentFight = null;
+        finishFight(fight, now);
+    }
+
+    function startFight(gb, now) {
+        var foe = null;
+        var opp = gb.opponents || {};
+        for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k] && opp[k].name) { foe = opp[k].name; break; }
+        // World raids end without a kill by design and arena foes are other players: their
+        // fights count in the stats but never for Skip Losing Monsters.
+        var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
+        var fight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special,
+            log: window.recordBattles ? battleLogStart(gb, now) : null };
+        noteFightState(fight, gb);
+        return fight;
+    }
+
+    // What both sides had at the last look (the battle object is gone when it closes).
+    function noteFightState(fight, gb) {
+        var gv = window.gigaBattle;
+        if (gv && gv.actor) { fight.lastHeroHp = gv.actor.hp; fight.lastHeroMana = gv.actor.mana; }
+        fight.lastFoesHp = battleOpponents(gb).map(function (o) { return o.hp; });
+    }
+
+    function finishFight(fight, now) {
+        if (currentFight === fight) currentFight = null;
         var session = window.gigaSessionStats;
         var r = fight.result;
         var kind = !r ? 'flees' : r.won ? 'wins' : 'losses';
