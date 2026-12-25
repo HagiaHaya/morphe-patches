@@ -65,6 +65,8 @@
     ensureGlobal('autoDevelopHome', false);
     ensureGlobal('autoEventHouses', true);
     ensureGlobal('autoDungeon', false);
+    ensureGlobal('recordBattles', true);
+    ensureGlobal('autoBattleWatchNames', []);
     ensureGlobal('homeGoldReserve', 10000000);
     ensureGlobal('autoBattleMaxDistance', 0);
     ensureGlobal('autoBattleQuestOnly', false);
@@ -2156,6 +2158,233 @@
         if (currentFight && result) currentFight.result = result;
     };
 
+    /* ---- Battle Log ---------------------------------------------------- */
+    // Every fight with a timestamp, the hero's stats then, each monster's stats, how it went
+    // (outcome, turns, hits) and what it paid (XP, gold, orns, drops), for training a fight model.
+    // Kept in IndexedDB (BATTLE_LOG_MAX newest fights); without it in localStorage (fewer).
+    // Never the e-mail, tokens or other account data.
+    var BATTLE_LOG_DB = 'gigaBattleLog';
+    var BATTLE_LOG_STORE = 'battles';
+    var BATTLE_LOG_MAX = 20000;
+    var BATTLE_LOG_LS_KEY = 'gigaBattleLogLite';
+    var BATTLE_LOG_LS_MAX = 500;
+    var HERO_LOG_FIELDS = ['level', 'tier', 'job', 'subjob', 'ascension_level', 'attack', 'magic', 'defense', 'magic_defense',
+        'dexterity', 'foresight', 'crit_chance', 'astraltree_level', 'dual_wield_factor'];
+    var FOE_LOG_FIELDS = ['name', 'type_id', 'level', 'hp', 'total_hp', 'current_ward', 'total_ward', 'ward_factor', 'is_boss',
+        'is_superboss', 'is_berserk', 'is_gleaming', 'is_arisen', 'is_flying', 'is_raid', 'event_name'];
+    var battleLogDbPromise = null;
+
+    function battleLogDb() {
+        if (battleLogDbPromise) return battleLogDbPromise;
+        battleLogDbPromise = new Promise(function (resolve) {
+            try {
+                if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+                var req = indexedDB.open(BATTLE_LOG_DB, 1);
+                req.onupgradeneeded = function () { req.result.createObjectStore(BATTLE_LOG_STORE, { keyPath: 'id', autoIncrement: true }); };
+                req.onsuccess = function () { resolve(req.result); };
+                req.onerror = function () { resolve(null); };
+            } catch (e) { resolve(null); }
+        });
+        return battleLogDbPromise;
+    }
+
+    function battleLogAdd(row) {
+        return battleLogDb().then(function (db) {
+            if (!db) {
+                var list = readStored(BATTLE_LOG_LS_KEY) || [];
+                list.push(row);
+                writeStored(BATTLE_LOG_LS_KEY, list.slice(-BATTLE_LOG_LS_MAX));
+                return;
+            }
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(BATTLE_LOG_STORE, 'readwrite');
+                    var store = tx.objectStore(BATTLE_LOG_STORE);
+                    store.add(row);
+                    var count = store.count();
+                    count.onsuccess = function () {
+                        var extra = count.result - BATTLE_LOG_MAX;
+                        if (extra <= 0) return;
+                        var cur = store.openCursor();
+                        cur.onsuccess = function () {
+                            var c = cur.result;
+                            if (!c || extra <= 0) return;
+                            c.delete();
+                            extra--;
+                            c.continue();
+                        };
+                    };
+                    tx.oncomplete = tx.onerror = tx.onabort = function () { resolve(); };
+                } catch (e) { resolve(); }
+            });
+        });
+    }
+
+    // The newest `limit` fights (all without a limit), oldest first.
+    function battleLogAll(limit) {
+        return battleLogDb().then(function (db) {
+            var cut = function (list) { return limit > 0 ? list.slice(-limit) : list; };
+            if (!db) return cut(readStored(BATTLE_LOG_LS_KEY) || []);
+            return new Promise(function (resolve) {
+                try {
+                    var req = db.transaction(BATTLE_LOG_STORE, 'readonly').objectStore(BATTLE_LOG_STORE).getAll();
+                    req.onsuccess = function () { resolve(cut(req.result || [])); };
+                    req.onerror = function () { resolve([]); };
+                } catch (e) { resolve([]); }
+            });
+        });
+    }
+
+    function battleLogClear() {
+        return battleLogDb().then(function (db) {
+            if (!db) { writeStored(BATTLE_LOG_LS_KEY, []); return; }
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(BATTLE_LOG_STORE, 'readwrite');
+                    tx.objectStore(BATTLE_LOG_STORE).clear();
+                    tx.oncomplete = tx.onerror = function () { resolve(); };
+                } catch (e) { resolve(); }
+            });
+        });
+    }
+
+    function heroLogSnapshot(actor) {
+        var u = window.currentUser || {};
+        var out = {};
+        for (var i = 0; i < HERO_LOG_FIELDS.length; i++) out[HERO_LOG_FIELDS[i]] = u[HERO_LOG_FIELDS[i]] != null ? u[HERO_LOG_FIELDS[i]] : null;
+        out.hp = actor && actor.hp != null ? actor.hp : u.current_hp;
+        out.total_hp = actor && actor.total_hp != null ? actor.total_hp : u.hp;
+        out.mana = actor && actor.mana != null ? actor.mana : u.current_mana;
+        out.total_mana = actor && actor.total_mana != null ? actor.total_mana : u.mana;
+        out.ward = actor && actor.current_ward != null ? actor.current_ward : u.ward;
+        out.total_ward = actor && actor.total_ward != null ? actor.total_ward : u.ward;
+        var bonus = 1;
+        var act = (liveHero() || u).active_items || [];
+        for (var a = 0; a < act.length; a++) if (act[a] && Number(act[a].exp_bonus) > 0) bonus *= Number(act[a].exp_bonus);
+        out.exp_bonus = Math.round(bonus * 1000) / 1000;
+        return out;
+    }
+
+    function foeLogSnapshot(o) {
+        var out = {};
+        for (var i = 0; i < FOE_LOG_FIELDS.length; i++) out[FOE_LOG_FIELDS[i]] = o[FOE_LOG_FIELDS[i]] != null ? o[FOE_LOG_FIELDS[i]] : null;
+        return out;
+    }
+
+    function battleOpponents(gb) {
+        var opp = (gb && gb.opponents) || {};
+        var list = [];
+        for (var k in opp) if (Object.prototype.hasOwnProperty.call(opp, k) && opp[k]) list.push(opp[k]);
+        return list;
+    }
+
+    function battleLogStart(gb, now) {
+        var view = window.gigaBattle;
+        var api = window.gigaSceneApi;
+        var at = api && typeof api.origin === 'function' ? api.origin() : null;
+        return {
+            ts: now, type: gb.battleType || null, boss: !!gb.isBoss, gauntlet: !!gb.isGauntlet, raid: !!gb.isRaid, arena: !!gb.isArenaBattle,
+            x: at ? at.x : null, y: at ? at.y : null, action: window.battleAttack ? 'attack' : 'slot1', potions_on: !!window.inBattlePotions,
+            hero: heroLogSnapshot(view && view.actor), foes: battleOpponents(gb).map(foeLogSnapshot)
+        };
+    }
+
+    function battleLogFinish(fight, kind, r, now) {
+        var log = fight.log;
+        if (!log) return;
+        var mem = fightMemory && fightMemory.uuid === fight.uuid ? fightMemory : null;
+        log.end = now;
+        log.ms = Math.max(0, now - fight.at);
+        log.outcome = kind === 'wins' ? 'won' : kind === 'losses' ? 'lost' : 'fled';
+        log.turns = mem ? mem.turns || 0 : null;
+        log.potions = mem ? mem.potions || 0 : null;
+        log.max_hit = mem ? mem.maxHit || null : null;
+        log.min_dealt = mem ? mem.minDealt || null : null;
+        log.hero_hp_end = fight.lastHeroHp != null ? fight.lastHeroHp : null;
+        log.hero_mana_end = fight.lastHeroMana != null ? fight.lastHeroMana : null;
+        log.foes_hp_end = fight.lastFoesHp || null;
+        log.exp = r ? Number(r.exp) || 0 : 0;
+        log.gold = r ? Number(r.gold) || 0 : 0;
+        log.orns = r ? Number(r.orns) || 0 : 0;
+        log.items = (r && Array.isArray(r.items) ? r.items : []).map(function (it) {
+            var n = Number(it && (it.count != null ? it.count : it.quantity)) || 1;
+            return String(it && it.name || '?') + (n > 1 ? ' x' + n : '');
+        });
+        battleLogAdd(log);
+    }
+
+    var BATTLE_CSV_COLUMNS = ['time', 'outcome', 'type', 'boss', 'gauntlet', 'raid', 'arena', 'ms', 'turns', 'potions', 'max_hit', 'min_dealt',
+        'action', 'potions_on', 'x', 'y']
+        .concat(HERO_LOG_FIELDS.concat(['hp', 'total_hp', 'mana', 'total_mana', 'ward', 'total_ward', 'exp_bonus']).map(function (f) { return 'hero_' + f; }))
+        .concat(['hero_hp_end', 'hero_mana_end', 'foe_count'])
+        .concat(FOE_LOG_FIELDS.map(function (f) { return 'foe1_' + f; }))
+        .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items']);
+
+    function csvCell(v) {
+        if (v == null) return '';
+        var t = String(v);
+        return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    }
+
+    function battleLogCsv() {
+        return battleLogAll().then(function (rows) {
+            var lines = [BATTLE_CSV_COLUMNS.join(',')];
+            rows.forEach(function (r) {
+                var f1 = (r.foes && r.foes[0]) || {};
+                var get = function (c) {
+                    if (c === 'time') { try { return new Date(r.ts).toISOString(); } catch (e) { return r.ts; } }
+                    if (c === 'foe_count') return (r.foes || []).length;
+                    if (c === 'items') return (r.items || []).join('; ');
+                    if (c === 'foe1_hp_end') return r.foes_hp_end ? r.foes_hp_end[0] : null;
+                    if (c.indexOf('hero_') === 0 && !(c in r)) return (r.hero || {})[c.slice(5)];
+                    if (c.indexOf('foe1_') === 0) return f1[c.slice(5)];
+                    return r[c];
+                };
+                lines.push(BATTLE_CSV_COLUMNS.map(function (c) { return csvCell(get(c)); }).join(','));
+            });
+            return lines.join('\n') + '\n';
+        });
+    }
+
+    /* ---- Monster search and watched names ------------------------------- */
+    // The Codex answers a name search (GET codex {q}) for monsters the hero has met; a name it does
+    // not know yet goes on the watch list, and the first monster on the map with that name becomes a
+    // Target Mobs entry (whose hunt then uses the Codex regions).
+    function monsterSearch(query) {
+        var bridge = window.gigaQuestBridge;
+        var q = String(query || '').trim();
+        if (q.length < 2 || !bridge || !bridge.endpoints || !bridge.endpoints.codex) return Promise.resolve([]);
+        return bridge.get(bridge.endpoints.codex, { q: q }).then(function (r) {
+            var low = q.toLowerCase();
+            var list = (r && Array.isArray(r.result) ? r.result : []).filter(function (m) { return m && m.uuid && m.name && m.name !== '???'; })
+                .map(function (m) { return { typeId: m.uuid, name: m.name, tier: m.tier, boss: !!(m.is_boss || m.superboss) }; });
+            list.sort(function (a, b) {
+                return (b.name.toLowerCase().indexOf(low) !== -1) - (a.name.toLowerCase().indexOf(low) !== -1) || a.name.localeCompare(b.name);
+            });
+            return list;
+        }, function () { return []; });
+    }
+
+    function watchNameScan(api) {
+        var names = Array.isArray(window.autoBattleWatchNames) ? window.autoBattleWatchNames : [];
+        if (!names.length || !api || typeof api.mobs !== 'function') return;
+        var mobs = api.mobs() || [];
+        var left = names.slice();
+        for (var i = 0; i < mobs.length; i++) {
+            var m = mobs[i];
+            if (!m || !m.name || !m.type_id) continue;
+            var n = m.name.toLowerCase();
+            for (var j = 0; j < left.length; j++) {
+                if (n.indexOf(String(left[j]).toLowerCase().trim()) === -1) continue;
+                setBattleTarget(m.type_id, m.name, true);
+                notify('Found ' + m.name + ': Auto Battle targets it now');
+                left.splice(j, 1);
+                break;
+            }
+        }
+        if (left.length !== names.length) { window.autoBattleWatchNames = left; saveSettings(); }
+    }
+
     // Session XP from the hero's own total (fights, quests and rewards alike); gold and orns from fights.
     var sessionXpStart = null;
     function heroXpKnown() {
@@ -2182,8 +2411,13 @@
                 // World raids end without a kill by design and arena foes are other players: their
                 // fights count in the stats but never for Skip Losing Monsters.
                 var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
-                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special };
+                currentFight = { uuid: gb.uuid, name: foe, at: now, result: null, special: special,
+                    log: window.recordBattles ? battleLogStart(gb, now) : null };
             }
+            // What both sides had at the last look (the battle object is gone when it closes).
+            var gv = window.gigaBattle;
+            if (gv && gv.actor) { currentFight.lastHeroHp = gv.actor.hp; currentFight.lastHeroMana = gv.actor.mana; }
+            currentFight.lastFoesHp = battleOpponents(gb).map(function (o) { return o.hp; });
             return;
         }
         if (window.inBattle || !currentFight) return;
@@ -2194,6 +2428,7 @@
         var kind = !r ? 'flees' : r.won ? 'wins' : 'losses';
         session.fights++;
         session[kind]++;
+        if (window.recordBattles) battleLogFinish(fight, kind, r, now);
         if (r && r.won) {
             window.totalGold = (Number(window.totalGold) || 0) + (Number(r.gold) || 0);
             window.totalOrns = (Number(window.totalOrns) || 0) + (Number(r.orns) || 0);
@@ -5581,6 +5816,7 @@
         if (gatherHasWork()) return; // Auto Gather goes first; both would steer the hero
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
+        watchNameScan(api);
         if (!battleTargets().length && tryWorldRaid(api, now)) return; // raids before mobs
         var wanted = battleWantedTypes(now);
         if (wanted === null) endBattleHunt();
@@ -5689,8 +5925,9 @@
         var battle = view && view.battle;
         var actor = view && view.actor;
         if (!battle || !actor || !view.user || battle.turn !== view.user.uuid) return;
-        if (!fightMemory || fightMemory.uuid !== battle.uuid) fightMemory = { uuid: battle.uuid, last: null, maxHit: 0, minDealt: 0 };
+        if (!fightMemory || fightMemory.uuid !== battle.uuid) fightMemory = { uuid: battle.uuid, last: null, maxHit: 0, minDealt: 0, turns: 0, potions: 0 };
         var mem = fightMemory;
+        if (mem.turnState !== battle.stateId) { mem.turnState = battle.stateId; mem.turns++; }
         var foe = soleFoe(view);
         if (!foe) { mem.last = null; return; }
         if (mem.last && mem.last.state === battle.stateId) return;
@@ -5759,6 +5996,7 @@
         if (!potion && manaLow) potion = choosePotion(items, 'mana', missingMana) || chooseElixir(items, 'mana', missingMana, false);
         if (!potion) return false;
         if (fightMemory && fightMemory.last) fightMemory.last.potion = true;
+        if (fightMemory && fightMemory.uuid === battle.uuid) fightMemory.potions = (fightMemory.potions || 0) + 1;
         view.queueItem(potion);
         lastPotionBattle = battle.uuid;
         lastPotionState = battle.stateId;
@@ -6611,10 +6849,79 @@
         var targets = battleTargets();
         var targetHint = document.createElement('p');
         targetHint.className = 'giga-qh-hint';
-        targetHint.textContent = targets.length
-            ? 'Targeting: ' + targets.map(function (t) { return t.name; }).join(', ')
-            : 'Pick monsters for Auto Battle to fight. Only those are fought; when none are near it searches the regions they live in.';
+        var showTargetHint = function () {
+            var now = battleTargets();
+            var watch = Array.isArray(window.autoBattleWatchNames) ? window.autoBattleWatchNames : [];
+            targetHint.textContent = (now.length
+                ? 'Targeting: ' + now.map(function (t) { return t.name; }).join(', ')
+                : 'Pick monsters for Auto Battle to fight. Only those are fought; when none are near it searches the regions they live in.') +
+                (watch.length ? ' Watching for: ' + watch.join(', ') + '.' : '');
+        };
+        showTargetHint();
         wrap.appendChild(targetHint);
+        // Search any monster: Codex matches to target, or a name to watch for until it shows up.
+        var search = document.createElement('input');
+        search.type = 'text';
+        search.className = 'giga-qh-input';
+        search.placeholder = 'Search any monster';
+        ['keydown', 'keyup', 'keypress'].forEach(function (ev) {
+            search.addEventListener(ev, function (e) { e.stopPropagation(); });
+        });
+        wrap.appendChild(makeRow('Find Monster', 'Type a name: target a Codex match, or watch for one you have not met yet', search));
+        var found = document.createElement('div');
+        wrap.appendChild(found);
+        var searchTimer = null, searchRun = 0;
+        var showFound = function (q, list) {
+            found.replaceChildren();
+            list.slice(0, 12).forEach(function (m) {
+                var on = battleTargets().some(function (t) { return t.typeId === m.typeId; });
+                found.appendChild(makeToggle(m.name, 'Codex: tier ' + (m.tier || '?') + (m.boss ? ', boss' : ''), on, function (checked) {
+                    setBattleTarget(m.typeId, m.name, checked);
+                    saveSettings();
+                    showTargetHint();
+                }));
+            });
+            var watch = document.createElement('button');
+            watch.type = 'button';
+            watch.className = 'giga-qh-reset';
+            watch.textContent = 'Watch for "' + q + '"';
+            watch.addEventListener('click', function () {
+                var names = Array.isArray(window.autoBattleWatchNames) ? window.autoBattleWatchNames.slice() : [];
+                if (names.map(function (n) { return n.toLowerCase(); }).indexOf(q.toLowerCase()) === -1) names.push(q);
+                window.autoBattleWatchNames = names;
+                saveSettings();
+                showTargetHint();
+                notify('Watching for ' + q + ': targeted as soon as it is on the map');
+            });
+            if (!list.length) {
+                var none = document.createElement('p');
+                none.className = 'giga-qh-hint';
+                none.textContent = 'Not in your Codex (not met yet). Watch for it to fight it when it shows up.';
+                found.appendChild(none);
+            }
+            found.appendChild(watch);
+        };
+        search.addEventListener('input', function () {
+            if (searchTimer) clearTimeout(searchTimer);
+            var q = String(search.value || '').trim();
+            if (q.length < 2) { found.replaceChildren(); return; }
+            searchTimer = setTimeout(function () {
+                var run = ++searchRun;
+                monsterSearch(q).then(function (list) { if (run === searchRun) showFound(q, list); });
+            }, 400);
+        });
+        if (Array.isArray(window.autoBattleWatchNames) && window.autoBattleWatchNames.length) {
+            var stopWatch = document.createElement('button');
+            stopWatch.type = 'button';
+            stopWatch.className = 'giga-qh-reset';
+            stopWatch.textContent = 'Stop Watching';
+            stopWatch.addEventListener('click', function () {
+                window.autoBattleWatchNames = [];
+                saveSettings();
+                renderTab();
+            });
+            wrap.appendChild(stopWatch);
+        }
         var listed = {};
         var addTargetRow = function (typeId, name, selected) {
             if (!typeId || listed[typeId]) return;
@@ -6685,6 +6992,66 @@
             updateStats();
         });
         wrap.appendChild(resetStats);
+
+        wrap.appendChild(sectionTitle('Battle Log'));
+        wrap.appendChild(makeToggle('Record Battles', 'Note every fight: time, your stats, each monster\'s stats, turns, hits, outcome, XP, gold, orns and drops (on this device only)', window.recordBattles, function (checked) {
+            window.recordBattles = checked;
+            saveSettings();
+        }));
+        var logInfo = document.createElement('p');
+        logInfo.className = 'giga-qh-hint';
+        logInfo.textContent = 'Counting...';
+        wrap.appendChild(logInfo);
+        battleLogAll().then(function (rows) {
+            logInfo.textContent = rows.length + ' fights logged' + (rows.length ? ', the first ' + Math.round((Date.now() - rows[0].ts) / 3600000) + ' h ago' : '');
+        });
+        var logButton = function (label, fn) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'giga-qh-reset';
+            b.textContent = label;
+            b.addEventListener('click', fn);
+            wrap.appendChild(b);
+            return b;
+        };
+        var download = function (name, text, mime) {
+            try {
+                var url = URL.createObjectURL(new Blob([text], { type: mime }));
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+            } catch (e) { notify('Download failed: ' + e.message); }
+        };
+        logButton('Copy CSV', function () {
+            battleLogCsv().then(function (csv) {
+                var done = function () { notify('Battle log copied (' + (csv.split('\n').length - 2) + ' fights)'); };
+                var fallback = function () {
+                    var t = document.createElement('textarea');
+                    t.value = csv;
+                    document.body.appendChild(t);
+                    t.select();
+                    var ok = false;
+                    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+                    t.remove();
+                    if (ok) done(); else notify('Copy is not allowed here; use Download');
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(csv).then(done, fallback);
+                else fallback();
+            });
+        });
+        logButton('Download CSV', function () { battleLogCsv().then(function (csv) { download('aethric-battles.csv', csv, 'text/csv'); }); });
+        logButton('Download JSON', function () {
+            battleLogAll().then(function (rows) { download('aethric-battles.json', JSON.stringify(rows), 'application/json'); });
+        });
+        var clearArmed = false;
+        var clearBtn = logButton('Clear Battle Log', function () {
+            if (!clearArmed) { clearArmed = true; clearBtn.textContent = 'Tap again to delete the log'; return; }
+            battleLogClear().then(function () { notify('Battle log cleared'); renderTab(); });
+        });
         return wrap;
     }
 
