@@ -1,3 +1,14 @@
+## [1.6.0-dev.50](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.49...v1.6.0-dev.50) (2026-12-25)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Quests no longer keeps the hero from fighting ([d101cc2](https://github.com/HagiaHaya/morphe-patches/commit/d101cc2ce39ae7d57265a2035d3276140d7d2c26))
+* **Aethric:** Claim Rewards opens event loot bags full ([9f29a92](https://github.com/HagiaHaya/morphe-patches/commit/9f29a92d47c36cb4ebb518f91ba26b9961c4f0c0))
+
+### ✨ New Features
+
+* **Aethric:** Event Houses ([5fe5b4f](https://github.com/HagiaHaya/morphe-patches/commit/5fe5b4f6c28d8ab33b0c939dde38bac7ab6e804d))
+
 ## [1.6.0-dev.49](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.48...v1.6.0-dev.49) (2026-12-25)
 
 ### ✨ New Features
