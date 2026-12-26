@@ -6179,10 +6179,14 @@
     }
 
     // Best for my tier: the nearest region of the hero's tier (the highest one below it when none).
+    // One tier up: the same one tier higher (harder monsters: Edge Fights finds its 50-85% fights
+    // there; at the top tier, the highest region there is).
     // After a tier-up the hero may still lose to his own tier: a tier he keeps fleeing in is left
     // for XP_REGION_HARD_MS (xpHardTier) and the tier below is farmed instead.
+    function xpAutoChoice(choice) { return choice === 'auto' || choice === 'up'; }
+
     function chooseXpRegion(api, now) {
-        var tier = questHeroTier();
+        var tier = questHeroTier() + (window.xpRegion === 'up' ? 1 : 0);
         var cap = xpHardTier && now < xpHardTier.until && xpHardTier.tier <= tier ? xpHardTier.tier - 1 : tier;
         if (xpHardTier && now >= xpHardTier.until) { xpHardTier = null; xpAutoPick = null; }
         if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !(xpSkipped[xpAutoPick.uuid] > now) && !xpEmptySkipped(xpAutoPick.uuid, now)) return xpAutoPick.uuid;
@@ -6296,7 +6300,7 @@
         var choice = window.xpRegion;
         if (!choice || choice === 'off') return null;
         if (manualMoveHeld(now)) return null;
-        if (choice === 'auto') return chooseXpRegion(api, now);
+        if (xpAutoChoice(choice)) return chooseXpRegion(api, now);
         return xpSkipped[choice] > now ? null : choice;
     }
 
@@ -6355,7 +6359,7 @@
             xp.idleSince = now;
         }
         // A minute without a fight (counted from the last one): find out why and move on.
-        if (window.xpRegion === 'auto' && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
+        if (xpAutoChoice(window.xpRegion) && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
             xp.idleSince = now;
             if (!xpRegionMobCount(api, uuid)) {
                 // A patrol found no monsters at all (some regions barely spawn): try another region.
@@ -7162,14 +7166,14 @@
         wrap.appendChild(makeCycle('Raids Every', 'Join a new world raid at most this often', [
             { label: 'Always', value: 0 }, { label: '10 min', value: 10 }, { label: '20 min', value: 20 }, { label: '30 min', value: 30 }, { label: '60 min', value: 60 }
         ], function () { return Number(window.raidEvery) || 0; }, function (v) { window.raidEvery = v; }));
-        var xpOptions = [{ label: 'Off', value: 'off' }, { label: 'Best for my tier', value: 'auto' }];
+        var xpOptions = [{ label: 'Off', value: 'off' }, { label: 'Best for my tier', value: 'auto' }, { label: 'One tier up', value: 'up' }];
         var heroTier = questHeroTier();
         var enterable = xpRegions(window.gigaSceneApi).filter(function (r) { return (typeof r.tier === 'number' ? r.tier : 0) <= heroTier; });
         enterable.sort(function (a, b) { return (b.tier || 0) - (a.tier || 0) || String(a.name).localeCompare(String(b.name)); });
         for (var xr = 0; xr < enterable.length; xr++) xpOptions.push({ label: enterable[xr].name + ' (T' + (enterable[xr].tier || 0) + ')', value: enterable[xr].uuid });
         var savedXp = window.xpRegion;
         if (savedXp && !xpOptions.some(function (o) { return o.value === savedXp; })) xpOptions.push({ label: String(savedXp), value: savedXp });
-        wrap.appendChild(makeCycle('XP Region', 'Farm inside one region: travel there, patrol it, fight only mobs in it. Best for my tier follows the hero up', xpOptions,
+        wrap.appendChild(makeCycle('XP Region', 'Farm inside one region: travel there, patrol it, fight only mobs in it. Best for my tier follows the hero up; One tier up farms the tier above his (harder monsters, for Edge Fights)', xpOptions,
             function () { return window.xpRegion || 'off'; },
             function (v) { window.xpRegion = v; xpState = null; xpAutoPick = null; }));
         wrap.appendChild(makeToggle('Auto Exit', 'Flee and ignore enemies that hurt you more than you hurt them (not in arena PvP)', window.autoExit, function (checked) {
