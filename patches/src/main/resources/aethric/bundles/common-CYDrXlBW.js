@@ -7761,8 +7761,9 @@ let Bl = class extends ne {
             v: window.APP_VERSION
         };
         at(Jn, s).then(i => {
-            //GIGA: Initialize variables when game starts session
-            window.inBattle = false;
+            //GIGA: Initialize variables when game starts session (a session refresh during a fight -
+            //GIGA: the game resuming - must not end the fight on screen: nothing played it then)
+            if (!window.gigaBattle) window.inBattle = false;
             window.allowNextTarget = true;
             window.currentUser = i.data.user;
             try {
