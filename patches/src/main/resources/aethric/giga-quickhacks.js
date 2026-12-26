@@ -2800,27 +2800,27 @@
         return Math.exp(f.intercept + f.logLevel * Math.log(level) + (m.is_boss ? f.boss : 0) + (m.is_arisen ? f.arisen : 0) + (m.is_berserk ? f.berserk : 0));
     }
 
-    // Win Chance before a fight, for a monster on the map: the same features as in the fight,
-    // with the foe at full HP + ward (estimated) and the hero as he is now. Gleaming is not shown
-    // on the map.
+    // Win Chance before a fight, for a monster on the map: the same features as in the fight, with
+    // the foe at full HP + ward (estimated) and the hero healed: his HP and mana between fights are
+    // passing (Heal Before Fights, potions, the town after a defeat), and rating monsters at 1 HP
+    // right after a defeat made easy ones look like edge fights (picked at 0.79, fought at 0.98).
+    // Gleaming is not shown on the map.
     function mapMobChance(m) {
         var size = foeSizeEstimate(m);
         if (!size) return null;
         var u = window.currentUser || {};
-        var h = liveHero() || u;
         var attack = Math.max(1, Number(u.attack) || 1, Number(u.magic) || 1);
         var heroTot = (Number(u.hp) || 1) + (Number(u.ward) || 0);
         var stats = (readStored(MOB_STATS_KEY) || {})[m.name] || {};
         var prior = (FIGHT_MODEL && FIGHT_MODEL.prior) || [4, 5];
         var kn = Number(stats.fights) || 0, kw = Number(stats.wins) || 0;
-        var ratio = function (a, b) { return b ? clamp01(Number(a) / Number(b)) : 1; };
         return modelChance({
             level_gap: ((Number(m.level) || 0) - (Number(u.level) || 0)) / 50,
             hits_to_kill: Math.log(1 + size / attack),
             foe_vs_hero_hp: Math.log(Math.max(1, size) / Math.max(1, heroTot)),
-            hero_hp_frac: ratio(h.current_hp != null ? h.current_hp : u.current_hp, h.hp || u.hp),
+            hero_hp_frac: 1,
             hero_ward_frac: 1,
-            hero_mana_frac: ratio(h.current_mana != null ? h.current_mana : u.current_mana, h.mana || u.mana),
+            hero_mana_frac: 1,
             kind_win_rate: (kw + prior[0]) / (kn + prior[1]),
             kind_known: Math.log(1 + kn),
             is_boss: m.is_boss ? 1 : 0,
