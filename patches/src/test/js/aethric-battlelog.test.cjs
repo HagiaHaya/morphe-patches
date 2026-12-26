@@ -194,3 +194,32 @@ test('dungeon fights sharing one battle id are logged one row per foe', async ()
     const rows = plain(await window.__qm.battleLogAll());
     assert.deepEqual(rows.map(r => [r.foes[0].name, r.exp]), [['Rat', 1], ['Bat', 2]]);
 });
+
+// Seen in a player's log: lost fights whose hero "started" at 0 HP. A quick fight first seen at its
+// result was snapshotted after the fight. The battle view now reports its start.
+test('the hero is recorded as the battle view opened, not when the result came', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = { user: { uuid: 'me' }, actor: { uuid: 'me', hp: 1800, total_hp: 1831 },
+        battle: { uuid: 'q', battleType: 'world:monster', party: {}, opponents: { f1: foe() } } };
+    view.battle.party.me = view.actor;
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    view.actor.hp = 0; // one-shot
+    window.gigaNoteBattleEnd({ won: false });
+    window.__qm.trackFights(g.clock.now);
+    window.inBattle = false;
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.outcome, r.hero.hp]), [['lost', 1800]]);
+});
+
+test('the battle view reports its start to Quick Hacks', () => {
+    const { readFileSync, readdirSync } = require('node:fs');
+    const { join } = require('node:path');
+    const dir = join(__dirname, '../../main/resources/aethric/bundles');
+    const common = readFileSync(join(dir, readdirSync(dir).find(f => f.startsWith('common-'))), 'utf8');
+    assert.match(common, /window\.gigaBattle = this\n[\s\S]{0,400}?typeof window\.gigaNoteBattleStart === "function" && window\.gigaNoteBattleStart\(this\)/);
+});

@@ -193,3 +193,18 @@ test('Trust Win Chance (on) and its threshold (75%) are saved and on the Automat
     const w = questGame(storage).window;
     assert.deepEqual([w.trustWinChance, w.winChanceKeep], [false, 0.9]);
 });
+
+test('kind_hit_frac: the hardest hit this monster kind dealt before, against the hero\'s HP + ward', () => {
+    const storage = { gigaFoeHits: JSON.stringify({ wyv: 3000 }) };
+    const g = questGame(storage);
+    Object.assign(g.window.currentUser, { level: 159, attack: 626, magic: 58 });
+    g.window.__qm.setFightModel(Object.assign({}, MODEL, { features: MODEL.features.concat(['kind_hit_frac']), weights: MODEL.weights.concat([-4]) }));
+    const v = withFoe(view(2000, 1300, { type_id: 'wyv' }));
+    const hard = g.window.__qm.winChance(v);
+    v.target.type_id = 'other';
+    v.battle.opponents = { f: v.target };
+    const unknown = g.window.__qm.winChance(v);
+    assert.ok(hard < unknown, hard + ' vs ' + unknown);
+    const z = Math.log(hard / (1 - hard)) - Math.log(unknown / (1 - unknown));
+    assert.ok(Math.abs(z - (-4 * 3000 / (2700 + 1800))) < 1e-9);
+});
