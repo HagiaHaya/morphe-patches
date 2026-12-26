@@ -1,3 +1,9 @@
+## [1.6.0-dev.68](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.67...v1.6.0-dev.68) (2026-12-26)
+
+### ✨ New Features
+
+* **Aethric:** Battle Log records the gear worn and every hit ([96eb66f](https://github.com/HagiaHaya/morphe-patches/commit/96eb66f0df50753b7aff31677c0af453b146ab5b))
+
 ## [1.6.0-dev.67](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.66...v1.6.0-dev.67) (2026-12-26)
 
 ### 🐛 Bug Fixes
