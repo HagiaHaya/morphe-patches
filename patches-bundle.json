@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T14:24:50",
-  "description": "## [1.6.0-dev.69](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.68...v1.6.0-dev.69) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** Edge Fights, for a test hero to log close fights and losses ([be4310e](https://github.com/HagiaHaya/morphe-patches/commit/be4310e84cdafa02921981a7097a270ea316e6c1))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.69/patches-1.6.0-dev.69.mpp",
+  "created_at": "2026-12-26T14:43:00",
+  "description": "## [1.6.0-dev.70](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.69...v1.6.0-dev.70) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** XP Region \"One tier up\" ([f8b7226](https://github.com/HagiaHaya/morphe-patches/commit/f8b72261f8b8df8d8aaf6913092021ddc7ec7d38))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.70/patches-1.6.0-dev.70.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.69"
+  "version": "1.6.0-dev.70"
 }
