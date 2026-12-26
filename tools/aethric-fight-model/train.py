@@ -38,6 +38,7 @@ FEATURES = [
     "is_arisen",
     "is_gleaming",
     "dungeon",
+    "kind_hit_frac",    # hardest hit this kind dealt in an earlier fight / (hero total HP + ward)
 ]
 PRIOR_WINS, PRIOR_N = 4.0, 5.0  # kind win rate smoothing: (wins + 4) / (fights + 5)
 
@@ -87,7 +88,8 @@ def csv_rows(path, text=None):
                 continue
             out.append({"ts": ts, "type": c["type"], "boss": _bool(c.get("boss")), "outcome": c["outcome"],
                         "hero": hero, "foes": [foe] if int(_num(c.get("foe_count")) or 0) == 1 else [foe, foe],
-                        "foes_hp_end": [end] if end is not None else [], "turns": _num(c.get("turns"))})
+                        "foes_hp_end": [end] if end is not None else [], "turns": _num(c.get("turns")),
+                        "max_hit": _num(c.get("max_hit"))})
     return out
 
 
@@ -141,6 +143,9 @@ def load(path):
         # Logged before the hero-snapshot fix: the battle's actor (the foe on its turn) as the hero.
         if h.get("total_hp") and h.get("total_hp") == f.get("total_hp") and h.get("total_ward") == f.get("total_ward"):
             continue
+        # Snapshotted after the fight (before the battle-start hook): the hero "started" dead.
+        if not _num(h.get("hp")):
+            continue
         won = r["outcome"] == "won"
         end = r.get("foes_hp_end") or []
         # Before the quick-fight fix a 1-turn kill could be logged as fled: the foe was dead.
@@ -151,7 +156,7 @@ def load(path):
     return fights
 
 
-def features(r, kind_wins, kind_n):
+def features(r, kind_wins, kind_n, kind_hit=0.0):
     h, f = r["hero"], r["foes"][0]
     attack = max(1.0, float(h.get("attack") or 1), float(h.get("magic") or 1))
     # At the start of a fight the foe has all its HP and ward (the log may have looked a turn late).
@@ -173,20 +178,25 @@ def features(r, kind_wins, kind_n):
         float(bool(f.get("is_arisen"))),
         float(bool(f.get("is_gleaming"))),
         float(r.get("type") == "gauntlet"),
+        float(kind_hit or 0) / max(1.0, hero_tot),
     ]
 
 
 def matrix(fights):
     """Kind history only from earlier fights (what the game knew at the time): no label leak.
     fights: (row, won, source) with the history kept per source (hero)."""
-    seen = {}
+    seen, hits = {}, {}
     X, y = [], []
     for r, won, src in fights:
         name = (src, r["foes"][0].get("name") or "?")
+        kind = (src, r["foes"][0].get("type_id") or name[1])
         w, n = seen.get(name, (0, 0))
-        X.append(features(r, w, n))
+        X.append(features(r, w, n, hits.get(kind, 0)))
         y.append(1 if won else 0)
         seen[name] = (w + (1 if won else 0), n + 1)
+        # Like gigaFoeHits in the game: the latest fight's hardest hit of this kind.
+        if _num(r.get("max_hit")):
+            hits[kind] = _num(r.get("max_hit"))
     return np.array(X), np.array(y)
 
 

@@ -36256,6 +36256,8 @@ let Za = class extends ne {
             window.gigaBattle = this
             window.forceExitBattle = false
             window.startBattleEnemyHp = Object.values(this.battle.opponents).reduce((gs, go) => gs + Math.max(go.hp || 0, 0), 0)
+            //GIGA: Battle Log and Win Chance: the fight as it opens
+            typeof window.gigaNoteBattleStart === "function" && window.gigaNoteBattleStart(this)
         }
         window.availableSpells = this.availableSpells
         this.spellsOpen = this.user.settings.caster || !1, this.callback = this.battleIn.callback, !this.replay && (vt.connectCallback = () => {
