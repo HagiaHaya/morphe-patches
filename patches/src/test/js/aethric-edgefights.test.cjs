@@ -36,7 +36,7 @@ test('before a fight, a kind met before gets the same Win Chance as the fight th
     assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
 });
 
-test('right after a defeat (1 HP, no mana) a monster is rated as the healed hero will fight it', () => {
+test('right after a defeat (1 HP) a monster is rated as the healed hero will fight it', () => {
     const g = heroGame();
     const { window } = g;
     window.inBattle = true;
@@ -44,7 +44,23 @@ test('right after a defeat (1 HP, no mana) a monster is rated as the healed hero
     window.gigaBattle = view;
     window.gigaNoteBattleStart(view);
     const inFight = window.__qm.winChance(view); // the hero at full HP and mana
-    Object.assign(window.currentUser, { current_hp: 1, current_mana: 0 });
+    Object.assign(window.currentUser, { current_hp: 1 });
+    g.api.hero = () => window.currentUser;
+    const before = window.__qm.mapMobChance({ id: 'o2', name: 'Great Orc', type_id: 'orc', level: 166, is_boss: false, is_arisen: false, is_berserk: false });
+    assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
+});
+
+test('low mana is kept in the rating: nothing refills it between fights (seen live: fights opened at 6% mana)', () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = battleView(orc());
+    view.actor.mana = 18; // 6% of 300
+    view.battle.party.me = view.actor;
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    const inFight = window.__qm.winChance(view);
+    Object.assign(window.currentUser, { current_hp: 1, current_mana: 18 });
     g.api.hero = () => window.currentUser;
     const before = window.__qm.mapMobChance({ id: 'o2', name: 'Great Orc', type_id: 'orc', level: 166, is_boss: false, is_arisen: false, is_berserk: false });
     assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
