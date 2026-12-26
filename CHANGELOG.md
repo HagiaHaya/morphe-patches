@@ -1,3 +1,15 @@
+## [1.6.0-dev.71](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.70...v1.6.0-dev.71) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Edge Fights rates monsters for a healed hero ([6473a78](https://github.com/HagiaHaya/morphe-patches/commit/6473a78f8a9ca7fb541ad313cd84e9a5b24d7281))
+* **Aethric:** Edge Fights rates monsters with the hero's current mana ([e53552f](https://github.com/HagiaHaya/morphe-patches/commit/e53552f8f4728acb9f4c93d42998e6de84ac666b))
+* **Aethric:** XP Region skips regions the hero cannot reach; Edge Fights band 35-85% ([a0baeab](https://github.com/HagiaHaya/morphe-patches/commit/a0baeaba57ff4aafe0c2c7bd3082225c6d68a0e8))
+
+### ✨ New Features
+
+* **Aethric:** Retrain Win Chance on 17,819 fights; berserk monsters rated right ([1f770b2](https://github.com/HagiaHaya/morphe-patches/commit/1f770b239337a7ee25d4a09630c338423a9d21f0))
+
 ## [1.6.0-dev.70](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.69...v1.6.0-dev.70) (2026-12-26)
 
 ### ✨ New Features
