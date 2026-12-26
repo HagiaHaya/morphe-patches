@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T16:45:18",
-  "description": "## [1.6.0-dev.71](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.70...v1.6.0-dev.71) (2026-12-26)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Edge Fights rates monsters for a healed hero ([6473a78](https://github.com/HagiaHaya/morphe-patches/commit/6473a78f8a9ca7fb541ad313cd84e9a5b24d7281))\n* **Aethric:** Edge Fights rates monsters with the hero's current mana ([e53552f](https://github.com/HagiaHaya/morphe-patches/commit/e53552f8f4728acb9f4c93d42998e6de84ac666b))\n* **Aethric:** XP Region skips regions the hero cannot reach; Edge Fights band 35-85% ([a0baeab](https://github.com/HagiaHaya/morphe-patches/commit/a0baeaba57ff4aafe0c2c7bd3082225c6d68a0e8))\n\n### ✨ New Features\n\n* **Aethric:** Retrain Win Chance on 17,819 fights; berserk monsters rated right ([1f770b2](https://github.com/HagiaHaya/morphe-patches/commit/1f770b239337a7ee25d4a09630c338423a9d21f0))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.71/patches-1.6.0-dev.71.mpp",
+  "created_at": "2026-12-26T17:10:54",
+  "description": "## [1.6.0-dev.72](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.71...v1.6.0-dev.72) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** Send the Battle Log to your own receiver on the home network ([1d9f01c](https://github.com/HagiaHaya/morphe-patches/commit/1d9f01cbcd77c9071026cc1a6a6e631fcb3729a5))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.72/patches-1.6.0-dev.72.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.71"
+  "version": "1.6.0-dev.72"
 }
