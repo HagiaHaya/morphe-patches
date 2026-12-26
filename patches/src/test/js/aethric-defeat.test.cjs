@@ -101,3 +101,35 @@ test('closing an old battle view never ends the fight now on screen (dungeon flo
     assert.equal(win.inBattle, true, 'the new fight keeps going');
     assert.equal(closeFn.call(oldView), undefined, 'a second close of the old view does nothing');
 });
+
+test('a session refresh does not end the fight on screen', () => {
+    const { readFileSync, readdirSync } = require('node:fs');
+    const { join } = require('node:path');
+    const dir = join(__dirname, '../../main/resources/aethric/bundles');
+    const common = readFileSync(join(dir, readdirSync(dir).find(f => f.startsWith('common-'))), 'utf8');
+    const session = common.split('provideSession(t) {')[1].split('window.allowNextTarget = true;')[0];
+    assert.match(session, /if \(!window\.gigaBattle\) window\.inBattle = false;/);
+});
+
+// Seen live (twice): a dungeon fight on screen with inBattle false, nothing playing it, until the
+// freeze guard reloaded the game 12 minutes later.
+test('an open, unfinished battle view with inBattle false for 3 s is played again', () => {
+    const { questGame } = require('./aethric-quest-harness.cjs');
+    const g = questGame();
+    const { window } = g;
+    window.gigaBattle = { battle: { uuid: 'b', opponents: {} }, finished: false };
+    window.inBattle = false;
+    window.__qm.trackFights(g.clock.now);
+    g.clock.now += 2000;
+    window.__qm.trackFights(g.clock.now);
+    assert.equal(window.inBattle, false, 'not at once (the view may be closing)');
+    g.clock.now += 2000;
+    window.__qm.trackFights(g.clock.now);
+    assert.equal(window.inBattle, true);
+    window.gigaBattle.finished = true;
+    window.inBattle = false;
+    g.clock.now += 5000;
+    window.__qm.trackFights(g.clock.now);
+    window.__qm.trackFights(g.clock.now + 5000);
+    assert.equal(window.inBattle, false, 'a finished fight stays over');
+});

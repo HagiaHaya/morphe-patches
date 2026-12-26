@@ -366,3 +366,50 @@ test('the manual-move hold also stops hunts (Target Mobs, guild hunt) from telep
     await g.battle(8);
     assert.deepEqual(g.teleports(), [], 'no hunt travel during the hold');
 });
+
+// Seen live (and in every play test today): Best for my tier kept going back to Myrkheim Descent,
+// a region with no monsters at all, patrolling it empty for a minute each time: its 30-minute skip
+// lived in memory only, so a reload forgot it.
+test('a region found empty stays skipped after a reload; found empty twice, for a day', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'auto';
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon first');
+    g.setMobs([]);
+    await g.battle(75);
+    assert.match(g.toast.textContent, /no monsters in Fen Lagoon/);
+    const t1 = g.clock.now;
+
+    const h = xpGame({ storage }); // reload
+    h.clock.now = t1 + 60000;
+    h.window.xpRegion = 'auto';
+    await h.battle(2);
+    assert.deepEqual(h.teleports()[0], [320, 10], 'the bridge: the lagoon is still skipped');
+
+    const k = xpGame({ storage }); // much later: the lagoon gets another chance, and is empty again
+    k.clock.now = t1 + 31 * 60000;
+    k.window.xpRegion = 'auto';
+    await k.battle(2);
+    assert.deepEqual(k.teleports()[0], [120, 10]);
+    k.setMobs([]);
+    await k.battle(75);
+    assert.match(k.toast.textContent, /no monsters in Fen Lagoon again; skipping it for a day/);
+
+    const m = xpGame({ storage });
+    m.clock.now = k.clock.now + 12 * 3600000;
+    m.window.xpRegion = 'auto';
+    await m.battle(2);
+    assert.deepEqual(m.teleports()[0], [320, 10], 'still skipped 12 h later');
+});
+
+test('a remembered region that has monsters again is forgotten as empty', async () => {
+    const storage = { gigaXpEmpty: JSON.stringify({ lagoon: { n: 1, at: 0, until: 0 } }) };
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'auto';
+    g.clock.now = 40 * 60000;
+    await g.battle(2);
+    g.setMobs([mob('a', 110, 5), mob('b', 115, 6), mob('c', 125, 7)]);
+    await g.battle(3);
+    assert.equal(JSON.parse(storage.gigaXpEmpty).lagoon, undefined);
+});

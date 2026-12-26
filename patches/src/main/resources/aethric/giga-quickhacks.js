@@ -2688,7 +2688,23 @@
         return s && s.ms > 0 ? Math.round(s.xp / s.ms * 60000) : 0;
     }
 
+    // Safety net: a battle view on screen, not finished or closed, while inBattle is false means
+    // nothing plays its turns (seen live twice in dungeons). After 3 s it counts as a fight again.
+    var BATTLE_ORPHAN_MS = 3000;
+    var battleOrphanSince = 0;
+
+    function healOrphanBattle(now) {
+        var v = window.gigaBattle;
+        var orphan = v && v.battle && !v.finished && !v.gigaClosed && !v.replay && !window.inBattle;
+        if (!orphan) { battleOrphanSince = 0; return; }
+        if (!battleOrphanSince) { battleOrphanSince = now; return; }
+        if (now - battleOrphanSince < BATTLE_ORPHAN_MS) return;
+        battleOrphanSince = 0;
+        window.inBattle = true;
+    }
+
     function trackFights(now) {
+        healOrphanBattle(now);
         sessionXp(); // starts the session XP count at page load, not when the Filters tab opens
         var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
         if (gb && gb.uuid) {
@@ -5876,6 +5892,37 @@
     var XP_REGION_HARD_MS = 30 * 60000;
     var XP_REGION_HARD_IDLE_MS = 60000;
     var XP_REGION_HARD_MIN_MOBS = 3;
+    // Regions found without monsters are remembered on the device (a reload forgot them and Best
+    // for my tier went back to an empty Myrkheim Descent every time): 30 minutes after the first
+    // empty patrol, a day after a second one within 3 days.
+    var XP_EMPTY_KEY = 'gigaXpEmpty';
+    var xpEmptyForgetFor = null;
+    var XP_EMPTY_DAY_MS = 24 * 3600000;
+    var XP_EMPTY_WINDOW_MS = 3 * 24 * 3600000;
+
+    function xpEmptySkipped(uuid, now) {
+        var e = (readStored(XP_EMPTY_KEY) || {})[uuid];
+        return !!(e && Number(e.until) > now);
+    }
+
+    // Returns true when this was the second empty patrol (skipped for a day).
+    function noteXpEmpty(uuid, now) {
+        var all = readStored(XP_EMPTY_KEY) || {};
+        var e = all[uuid];
+        var n = e && now - (Number(e.at) || 0) < XP_EMPTY_WINDOW_MS ? (Number(e.n) || 0) + 1 : 1;
+        var until = now + (n >= 2 ? XP_EMPTY_DAY_MS : XP_REGION_HARD_MS);
+        all[uuid] = { n: n, at: now, until: until };
+        writeStored(XP_EMPTY_KEY, all);
+        xpSkipped[uuid] = until;
+        return n >= 2;
+    }
+
+    function forgetXpEmpty(uuid) {
+        var all = readStored(XP_EMPTY_KEY);
+        if (!all || !all[uuid]) return;
+        delete all[uuid];
+        writeStored(XP_EMPTY_KEY, all);
+    }
 
     function xpRegions(api) {
         return api && typeof api.regions === 'function' ? (api.regions() || []).filter(function (r) { return r && r.uuid; }) : [];
@@ -5904,14 +5951,14 @@
         var tier = questHeroTier();
         var cap = xpHardTier && now < xpHardTier.until && xpHardTier.tier <= tier ? xpHardTier.tier - 1 : tier;
         if (xpHardTier && now >= xpHardTier.until) { xpHardTier = null; xpAutoPick = null; }
-        if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !(xpSkipped[xpAutoPick.uuid] > now)) return xpAutoPick.uuid;
+        if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !(xpSkipped[xpAutoPick.uuid] > now) && !xpEmptySkipped(xpAutoPick.uuid, now)) return xpAutoPick.uuid;
         var me = api.origin();
         var best = null, bestTier = -1, bestD = Infinity;
         var all = xpRegions(api);
         for (var i = 0; i < all.length; i++) {
             var r = all[i];
             var rt = typeof r.tier === 'number' ? r.tier : 0;
-            if (rt > cap || xpSkipped[r.uuid] > now) continue;
+            if (rt > cap || xpSkipped[r.uuid] > now || xpEmptySkipped(r.uuid, now)) continue;
             var c = typeof api.regionCenter === 'function' ? api.regionCenter(r.uuid) : null;
             if (!c) continue;
             var d = me ? tileDistance(me, c) : 0;
@@ -5923,7 +5970,7 @@
             for (var q = 0; q < all.length; q++) {
                 var qr = all[q], qt = typeof qr.tier === 'number' ? qr.tier : 0;
                 var score = guildQuestRegions[qr.uuid] || 0;
-                if (!score || qt > cap || qt < bestTier - 1 || xpSkipped[qr.uuid] > now) continue;
+                if (!score || qt > cap || qt < bestTier - 1 || xpSkipped[qr.uuid] > now || xpEmptySkipped(qr.uuid, now)) continue;
                 var qc = typeof api.regionCenter === 'function' ? api.regionCenter(qr.uuid) : null;
                 if (!qc) continue;
                 var qd = me ? tileDistance(me, qc) : 0;
@@ -6078,10 +6125,10 @@
             xp.idleSince = now;
             if (!xpRegionMobCount(api, uuid)) {
                 // A patrol found no monsters at all (some regions barely spawn): try another region.
-                xpSkipped[uuid] = now + XP_REGION_HARD_MS;
+                var forADay = noteXpEmpty(uuid, now);
                 xpAutoPick = null;
                 xpState = null;
-                notify('XP Region: no monsters in ' + xpRegionName(api, uuid) + '; trying another region');
+                notify('XP Region: no monsters in ' + xpRegionName(api, uuid) + (forADay ? ' again; skipping it for a day' : '; trying another region'));
                 return;
             }
             if (xpRegionTooHard(api, uuid, now)) {
@@ -6227,6 +6274,8 @@
         else {
             var target = pickMobElement(xpUuid ? regionAccept(api, xpUuid) : questFilter(api));
             id = target ? target.getAttribute('id') : null;
+            // A monster to fight in the region: it is not empty (any more).
+            if (id && xpUuid && xpEmptyForgetFor !== xpUuid) { xpEmptyForgetFor = xpUuid; forgetXpEmpty(xpUuid); }
             if (wanted === null) noteQuestMobs(!!target);
             // Quest Kills Only: a wanted type on the live map counts even if the bar hides it.
             else if (!id && wanted) id = pickTargetMobId(api, wanted);
