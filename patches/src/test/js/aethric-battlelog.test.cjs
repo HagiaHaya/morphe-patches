@@ -216,6 +216,180 @@ test('the hero is recorded as the battle view opened, not when the result came',
     assert.deepEqual(rows.map(r => [r.outcome, r.hero.hp]), [['lost', 1800]]);
 });
 
+// Gear and hits, for gear optimisation (XP per minute) and a damage model: the Battle Log had the
+// hero's stat totals only, not what was worn or what each hit did.
+const axe = (extra) => Object.assign({ uuid: 'u-axe', id: 'axe', name: 'Ornate Snowy Great Orcish Axe', base_name: 'Great Orcish Axe',
+    quality: 'ornate', level: 3, element: 'water', power: 40, attack_bonus: 120, magic_bonus: 0, crit_bonus: 5,
+    description: 'A heavy axe', icon: 'img/axe.png', place: 'weapon', type: 'weapon' }, extra);
+
+test('each fight row records the gear worn then, from the live hero', async () => {
+    const g = heroGame();
+    g.window.currentUser.equipment = { weapon: axe({ name: 'Old Axe' }) }; // the session copy can be stale
+    const live = Object.assign({}, g.window.currentUser, { equipment: { weapon: axe(), ward: null,
+        head: { uuid: 'u-hood', id: 'hood', name: 'Hood', quality: 'standard', level: 1, element: null, defense_bonus: 30, hp_bonus: 12 } } });
+    g.api.hero = () => live;
+    fightOnce(g);
+    const [r] = plain(await g.window.__qm.battleLogAll());
+    assert.deepEqual(r.gear, {
+        weapon: { id: 'axe', name: 'Ornate Snowy Great Orcish Axe', quality: 'ornate', level: 3, element: 'water', power: 40, attack: 120, crit: 5 },
+        ward: null,
+        head: { id: 'hood', name: 'Hood', quality: 'standard', level: 1, element: null, defense: 30, hp: 12 }
+    });
+});
+
+function hitView(battle) {
+    const me = { uuid: 'me', hp: 2000, total_hp: 2000 };
+    return { user: { uuid: 'me' }, actor: me, battle: Object.assign({ uuid: 'h1', battleType: 'world:monster', party: { me },
+        opponents: { f1: foe() } }, battle) };
+}
+
+const hit = (actor, target, extra) => Object.assign({ actor: { uuid: actor }, target: { uuid: target }, damage: [0], ward_damage: 0,
+    is_crit: false, is_miss: false, is_weak: false, is_strong: false, is_immune: false, hp_healed: 0 }, extra);
+
+function endFight(g) {
+    g.window.gigaNoteBattleEnd({ won: true, exp: 10 });
+    g.window.__qm.trackFights(g.clock.now);
+    g.window.inBattle = false;
+    g.clock.now += 1000;
+    g.window.__qm.trackFights(g.clock.now);
+}
+
+test('every hit of a fight is logged: who, damage, ward damage, crit, miss, element and action', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = hitView();
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { damage: [600, 26], ward_damage: 100, is_crit: true, is_weak: true }), view);
+    window.gigaNoteHit({ action_name: 'Frost III' }, hit('f1', 'me', { damage: [238] }), view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { is_miss: true, is_strong: true }), view);
+    window.gigaNoteHit({ action_name: 'Heal' }, hit('me', 'me', { hp_healed: 300 }), view);
+    endFight(g);
+    const [r] = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(r.hits, [
+        { by: 'me', dmg: 626, ward: 100, crit: true, weak: true, act: 'Attack' },
+        { by: 'foe', dmg: 238, act: 'Frost III' },
+        { by: 'me', dmg: 0, miss: true, strong: true, act: 'Attack' },
+        { by: 'me', dmg: 0, heal: 300, act: 'Heal' }
+    ]);
+});
+
+test('an ally\'s hit counts; replays and foes hitting someone else are not logged', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = hitView();
+    view.battle.party.pet = { uuid: 'pet' };
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    window.gigaNoteHit({ action_name: 'Bite' }, hit('pet', 'f1', { damage: [50] }), view);
+    window.gigaNoteHit({ action_name: 'Claw' }, hit('f1', 'pet', { damage: [70] }), view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { damage: [999] }), Object.assign({}, view, { replay: true }));
+    endFight(g);
+    const [r] = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(r.hits, [{ by: 'ally', dmg: 50, act: 'Bite' }]);
+});
+
+test('a dungeon run\'s hits go to the foe they hit, even before the tracker sees the next foe', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = hitView({ uuid: 'run', battleType: 'gauntlet', opponents: { a: foe({ uuid: 'a', name: 'Rat' }) } });
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'a', { damage: [100] }), view);
+    window.gigaNoteBattleEnd({ won: true, exp: 1 });
+    view.battle.opponents = { b: foe({ uuid: 'b', name: 'Bat' }) }; // the next foe joins
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'b', { damage: [200] }), view);
+    g.clock.now += 1000;
+    window.__qm.trackFights(g.clock.now);
+    window.gigaNoteHit({ action_name: 'Bite' }, hit('b', 'me', { damage: [30] }), view);
+    endFight(g);
+    const rows = plain(await window.__qm.battleLogAll());
+    assert.deepEqual(rows.map(r => [r.foes[0].name, r.hits.map(h => h.by + ':' + h.dmg)]), [['Rat', ['me:100']], ['Bat', ['me:200', 'foe:30']]]);
+});
+
+test('a long fight keeps its first 80 hits', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = hitView();
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    for (let i = 0; i < 100; i++) window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { damage: [i] }), view);
+    endFight(g);
+    const [r] = plain(await window.__qm.battleLogAll());
+    assert.equal(r.hits.length, 80);
+    assert.equal(r.hits[79].dmg, 79);
+});
+
+test('a bad hit object never throws into the battle view', () => {
+    const g = heroGame();
+    const view = hitView();
+    g.window.gigaNoteBattleStart(view);
+    assert.doesNotThrow(() => g.window.gigaNoteHit(null, null, view));
+    assert.doesNotThrow(() => g.window.gigaNoteHit({}, { actor: null, target: {} }, view));
+    assert.doesNotThrow(() => g.window.gigaNoteHit({}, hit('me', 'f1', { damage: null }), view));
+});
+
+test('the CSV has a column per gear slot and the hits in short form', async () => {
+    const g = heroGame();
+    const { window } = g;
+    window.currentUser.equipment = { weapon: axe(), ward: null };
+    window.inBattle = true;
+    const view = hitView();
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { damage: [626], ward_damage: 100, is_crit: true, is_weak: true }), view);
+    window.gigaNoteHit({ action_name: 'Frost III' }, hit('f1', 'me', { damage: [238] }), view);
+    window.gigaNoteHit({ action_name: 'Attack' }, hit('me', 'f1', { is_miss: true }), view);
+    endFight(g);
+    const lines = (await window.__qm.battleLogCsv()).trim().split('\n');
+    const head = lines[0].split(',');
+    for (const c of ['gear_weapon', 'gear_ward', 'gear_head', 'gear_torso', 'gear_legs', 'gear_acc', 'gear_acc2', 'hits'])
+        assert.ok(head.includes(c), c);
+    const row = lines[1].split(',');
+    assert.equal(row[head.indexOf('gear_weapon')], 'Ornate Snowy Great Orcish Axe +3 [water]');
+    assert.equal(row[head.indexOf('gear_ward')], '');
+    assert.equal(row[head.indexOf('hits')], 'me:626cw/100 foe:238 me:0m');
+});
+
+test('the battle view reports each hit to Quick Hacks', () => {
+    const { readFileSync, readdirSync } = require('node:fs');
+    const { join } = require('node:path');
+    const dir = join(__dirname, '../../main/resources/aethric/bundles');
+    const common = readFileSync(join(dir, readdirSync(dir).find(f => f.startsWith('common-'))), 'utf8');
+    assert.match(common, /this\.damageList\.push\(S\.damage\.reduce\(\(O, I\) => O \+ I, 0\)\)\n\s*\/\/GIGA:[^\n]*\n\s*if \(!this\.replay && typeof window\.gigaNoteHit === "function"\) window\.gigaNoteHit\(p, S, this\)/);
+});
+
+test('the Filters tab counts the log without loading every fight', async () => {
+    const g = heroGame();
+    const rows = [{ id: 1, ts: g.clock.now - 3 * 3600000 }, { id: 2, ts: g.clock.now - 3600000 }, { id: 3, ts: g.clock.now }];
+    let getAll = 0;
+    const later = fn => Promise.resolve().then(fn);
+    const request = (result) => { const r = { result }; later(() => r.onsuccess && r.onsuccess()); return r; };
+    const store = {
+        count: () => request(rows.length),
+        openCursor: () => request(rows.length ? { value: rows[0], continue() {}, delete() {} } : null),
+        getAll: () => { getAll++; return request(rows.slice()); }
+    };
+    g.context.indexedDB = {
+        open() {
+            const req = { result: { transaction() { const tx = { objectStore: () => store }; later(() => later(() => later(() => tx.oncomplete && tx.oncomplete()))); return tx; } } };
+            later(() => req.onsuccess());
+            return req;
+        }
+    };
+    const tab = g.window.__qm.buildFiltersTab();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const hints = [];
+    const walk = n => { if (!n) return; if (/fights logged/.test(n.textContent || '')) hints.push(n.textContent); (n.children || []).forEach(walk); };
+    walk(tab);
+    assert.deepEqual(hints, ['3 fights logged, the first 3 h ago']);
+    assert.equal(getAll, 0);
+});
+
 test('the battle view reports its start to Quick Hacks', () => {
     const { readFileSync, readdirSync } = require('node:fs');
     const { join } = require('node:path');
