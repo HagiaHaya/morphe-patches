@@ -1,3 +1,9 @@
+## [1.6.0-dev.72](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.71...v1.6.0-dev.72) (2026-12-26)
+
+### ✨ New Features
+
+* **Aethric:** Send the Battle Log to your own receiver on the home network ([1d9f01c](https://github.com/HagiaHaya/morphe-patches/commit/1d9f01cbcd77c9071026cc1a6a6e631fcb3729a5))
+
 ## [1.6.0-dev.71](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.70...v1.6.0-dev.71) (2026-12-26)
 
 ### 🐛 Bug Fixes
