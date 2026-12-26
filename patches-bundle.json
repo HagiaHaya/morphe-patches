@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T08:12:19",
-  "description": "## [1.6.0-dev.66](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.65...v1.6.0-dev.66) (2026-12-26)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Remember empty XP regions; a session refresh no longer ends the fight on screen ([329308c](https://github.com/HagiaHaya/morphe-patches/commit/329308c95f1a909ed951a82be7aed3811b08b9a7))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.66/patches-1.6.0-dev.66.mpp",
+  "created_at": "2026-12-26T13:29:04",
+  "description": "## [1.6.0-dev.67](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.66...v1.6.0-dev.67) (2026-12-26)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Battle keeps finding monsters ([a4420a0](https://github.com/HagiaHaya/morphe-patches/commit/a4420a0e357effc6a69fb2695490252f3fc313bb))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.67/patches-1.6.0-dev.67.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.66"
+  "version": "1.6.0-dev.67"
 }
