@@ -1,3 +1,9 @@
+## [1.6.0-dev.70](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.69...v1.6.0-dev.70) (2026-12-26)
+
+### ✨ New Features
+
+* **Aethric:** XP Region "One tier up" ([f8b7226](https://github.com/HagiaHaya/morphe-patches/commit/f8b72261f8b8df8d8aaf6913092021ddc7ec7d38))
+
 ## [1.6.0-dev.69](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.68...v1.6.0-dev.69) (2026-12-26)
 
 ### ✨ New Features
