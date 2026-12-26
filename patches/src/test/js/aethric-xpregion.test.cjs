@@ -90,6 +90,44 @@ test('best for my tier picks the nearest region of the hero tier and moves up wi
     assert.deepEqual(g.teleports().pop(), [520, 10], 'highest tier below his when none matches');
 });
 
+test('one tier up picks the nearest region one tier above the hero and moves up with him', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'up';
+    g.window.currentUser.tier = 1;
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon: tier 2 and nearer than the bridge');
+    g.window.currentUser.tier = 2;
+    g.moveHero(120, 10);
+    await g.battle(3);
+    assert.deepEqual(g.teleports().pop(), [520, 10], 'cradle (T3) once he is tier 2');
+    g.window.currentUser.tier = 3;
+    g.moveHero(0, 0);
+    await g.battle(3);
+    assert.deepEqual(g.teleports().pop(), [520, 10], 'no tier 4 region: the highest there is');
+});
+
+test('one tier up farms the hero\'s own tier for 30 minutes when most mobs there were fled from', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'up';
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [520, 10], 'cradle (T3) for a tier 2 hero');
+    g.setMobs([mob('a', 510, 5), mob('b', 515, 6), mob('c', 525, 7), mob('d', 530, 8)]);
+    g.bar.replaceChildren();
+    g.window.battleToIgnore = ['a', 'b', 'c', 'd'].map(uuid => ({ uuid, timestamp: g.clock.now }));
+    await g.battle(70);
+    assert.match(g.toast.textContent, /^XP Region: fled from most fights in Valhalla's Cradle; farming tier 2 for 30 minutes/);
+    assert.ok(g.teleports().some(([x]) => x === 120 || x === 320), 'moved to a tier 2 region');
+    assert.ok(!g.teleports().some(([x]) => x === 10), 'not two tiers down');
+});
+
+test('one tier up is saved with the profile', () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'up';
+    g.window.saveProfile();
+    assert.equal(xpGame({ storage }).window.xpRegion, 'up');
+});
+
 test('an unreachable region is skipped for a while with a message', async () => {
     const g = xpGame();
     g.window.xpRegion = 'lagoon';
@@ -142,10 +180,10 @@ test('xp region setting is saved, and the Automation tab lists enterable regions
     assert.ok(row, 'XP Region row');
     const btn = row.children[1];
     const seen = [btn.textContent];
-    for (let i = 0; i < 6; i++) { btn.click(); seen.push(btn.textContent); }
-    assert.deepEqual(seen.slice(0, 5), ['Off', 'Best for my tier', 'Fen Lagoon (T2)', 'The Great Bridge (T2)', 'Low Fields (T1)']);
-    assert.equal(seen[5], 'Off', 'tier 3 region not offered to a tier 2 hero');
-    assert.equal(seen[6], 'Best for my tier');
+    for (let i = 0; i < 7; i++) { btn.click(); seen.push(btn.textContent); }
+    assert.deepEqual(seen.slice(0, 6), ['Off', 'Best for my tier', 'One tier up', 'Fen Lagoon (T2)', 'The Great Bridge (T2)', 'Low Fields (T1)']);
+    assert.equal(seen[6], 'Off', 'tier 3 region not offered to a tier 2 hero by name');
+    assert.equal(seen[7], 'Best for my tier');
     assert.equal(g.window.xpRegion, 'auto');
     const next = xpGame({ storage });
     assert.equal(next.window.xpRegion, 'auto');
