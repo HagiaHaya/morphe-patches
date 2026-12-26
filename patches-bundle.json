@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T13:45:01",
-  "description": "## [1.6.0-dev.68](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.67...v1.6.0-dev.68) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** Battle Log records the gear worn and every hit ([96eb66f](https://github.com/HagiaHaya/morphe-patches/commit/96eb66f0df50753b7aff31677c0af453b146ab5b))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.68/patches-1.6.0-dev.68.mpp",
+  "created_at": "2026-12-26T14:24:50",
+  "description": "## [1.6.0-dev.69](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.68...v1.6.0-dev.69) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** Edge Fights, for a test hero to log close fights and losses ([be4310e](https://github.com/HagiaHaya/morphe-patches/commit/be4310e84cdafa02921981a7097a270ea316e6c1))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.69/patches-1.6.0-dev.69.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.68"
+  "version": "1.6.0-dev.69"
 }
