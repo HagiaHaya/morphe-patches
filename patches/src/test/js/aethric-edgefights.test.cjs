@@ -36,6 +36,20 @@ test('before a fight, a kind met before gets the same Win Chance as the fight th
     assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
 });
 
+test('right after a defeat (1 HP, no mana) a monster is rated as the healed hero will fight it', () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = battleView(orc());
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    const inFight = window.__qm.winChance(view); // the hero at full HP and mana
+    Object.assign(window.currentUser, { current_hp: 1, current_mana: 0 });
+    g.api.hero = () => window.currentUser;
+    const before = window.__qm.mapMobChance({ id: 'o2', name: 'Great Orc', type_id: 'orc', level: 166, is_boss: false, is_arisen: false, is_berserk: false });
+    assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
+});
+
 test('a foe\'s size: a kind met before is scaled by level, a new kind comes from its level and flags', () => {
     const g = heroGame();
     const { window } = g;

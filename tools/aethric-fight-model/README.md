@@ -14,6 +14,7 @@ uv run --with numpy --with scikit-learn python tools/aethric-fight-model/train.p
 - **Training data:** single-foe world, boss and dungeon fights. Raids, arena fights and fights with several foes are not used.
 - **Label cleanup:** fights logged as `fled` with a dead foe were 1-turn wins dropped by the old tracker, so they count as wins. Rows whose "hero" stats equal the monster's were logged from the foe's turn before the hero-snapshot fix, and are skipped. `fled` rows where nothing happened (no hero turn, no hit, no HP lost, under 1.5 s; a battle that closed as the next one opened) are not fights and are skipped: 9 in the test hero's first 4,590 fights, 4 in its first 160 Edge Fights.
 - **Model:** logistic regression over 14 features (the 14th, `kind_hit_frac`, is the hardest hit this monster kind dealt before, from `gigaFoeHits`). Each feature must also be computable from the live battle screen, so the chance can update every turn. The live code is `fightFeatures()` in `giga-quickhacks.js`, and its feature list must stay in the same order as `FEATURES`.
+- **Features left out of the fit (`UNFIT`, weight 0):** `hero_ward_frac`. Training rows are fight-start snapshots, and the hero's ward is full at the start in 17,794 of 17,819 logged fights, so its weight only trades off against the intercept (it came out at -1.01, which would make the live chance rise as the ward is lost). A test (`aethric-winchance.test.cjs`) fails the shipped model if losing HP, ward or mana could raise the chance, or hurting the foe lower it.
 - **Report:** a time split (last 25% held out), with AUC, Brier score and accuracy. It compares the model against the base win rate and against a "this monster's win rate only" baseline, and shows calibration bins.
 - **Output:** `--write` replaces the JSON between `// FIGHT_MODEL:BEGIN` and `// FIGHT_MODEL:END` in the script. Each Battle Log row also stores `win_chance` (the prediction at the fight's start), so a later export can check the shipped model against real outcomes.
 
@@ -29,6 +30,15 @@ XP per minute for a loadout comes from `exp` over the time between fights (`ts` 
 
 ## Edge Fights (more close fights and losses)
 
-Filters > Battle Log > **Edge Fights**, for a test hero: Auto Battle picks monsters the model rates 50-85% *before* the fight (from the map's level and flags, with HP + ward estimated from the kind's last fight or, for a new kind, from its level) and fights them to the end, with no Auto Exit. Those rows have `edge: true`. Pair it with XP Region set by name to a region one tier above the hero: at his own tier nearly every monster is rated 85%+.
+Filters > Battle Log > **Edge Fights**, for a test hero: Auto Battle picks monsters the model rates 50-85% *before* the fight (from the map's level and flags, with HP + ward estimated from the kind's last fight or, for a new kind, from its level) and fights them to the end, with no Auto Exit. Those rows have `edge: true`. Pair it with XP Region **One tier up**: at his own tier nearly every monster is rated 85%+.
 
 First run (test warrior, level 169, Lakes of Lyonesse, tier 8, 10.5 min): 161 fights, 79 of them edge picks. Edge picks were 51 won, 23 lost, 5 fled (4 of those were ghost rows); the 150 fights just before (6.7 min at tier 7) were all wins. Fights the model rated 0.50-0.70 at the start were won 48% (mean prediction 0.58), 0.70-0.85 were won 86% (0.78). XP per minute was 1.97M against 0.99M in that tier-7 window (deaths cost no gold); one short window each, so not yet a reason to farm a tier up.
+
+## Training runs
+
+| Shipped | Data | Held-out (last 25% by time) | Notes |
+|---|---|---|---|
+| 5,212 fights | test warrior (4,590) + player's mage (572) | AUC 0.928-0.966 in earlier runs | Berserk weight -1.44 from 8 berserk fights |
+| 17,819 fights | test warrior's whole bed log (14,470, incl. ~300 edge fights) + player's mage (3,349: copy sets `c3z235`, `fpky2n` and the first CSV paste, in one file so kind history stays per hero) | AUC 0.976, Brier 0.0291 (shipped model on the same fights: 0.965, 0.0358). Mage: Brier 0.0704 (shipped 0.0956). Warrior edge fights: AUC 0.836 (shipped 0.714) | The mage met 172 berserk monsters in one day and won 30%; the shipped model rated them 82% on average, the retrained one 32% (berserk weight -4.15). `hero_ward_frac` held at 0 |
+
+Still overconfident in the 0.50-0.70 bin (rated 0.60, won 0.37 on the held-out fights: 164 fights, 117 of them edge picks, 92 lost and 12 fled) and under 0.50 (0.33 against 0.16: 146 fights, 73 lost, 49 fled, 30 berserk). Edge Fights picks monsters by this very rating, which favours the ones the model overrates, so this bin will look worse than the model's average error.

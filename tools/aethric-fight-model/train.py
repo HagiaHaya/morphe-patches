@@ -41,6 +41,11 @@ FEATURES = [
     "kind_hit_frac",    # hardest hit this kind dealt in an earlier fight / (hero total HP + ward)
 ]
 PRIOR_WINS, PRIOR_N = 4.0, 5.0  # kind win rate smoothing: (wins + 4) / (fights + 5)
+# Features the start-of-fight snapshots cannot teach: the hero's ward is full at the start in
+# 17,794 of 17,819 logged fights, so its weight only trades off against the intercept, and a fitted
+# negative weight (seen: -1.01) would make the live chance rise as the ward is lost. Left out of the
+# fit (weight 0); the live chance follows the hero's HP once the ward is gone.
+UNFIT = ("hero_ward_frac",)
 
 JS = Path(__file__).resolve().parents[2] / "patches/src/main/resources/aethric/giga-quickhacks.js"
 
@@ -205,10 +210,21 @@ def matrix(fights):
     return np.array(X), np.array(y)
 
 
+def fit(X, y):
+    """Logistic regression with the UNFIT features held at 0 (an all-zero column gets weight 0)."""
+    X = np.array(X, dtype=float)
+    for f in UNFIT:
+        X[:, FEATURES.index(f)] = 0.0
+    return LogisticRegression(max_iter=2000).fit(X, y)
+
+
 def evaluate(X, y):
     cut = int(len(y) * 0.75)
-    m = LogisticRegression(max_iter=2000).fit(X[:cut], y[:cut])
-    p = m.predict_proba(X[cut:])[:, 1]
+    m = fit(X[:cut], y[:cut])
+    Xt = np.array(X[cut:], dtype=float)
+    for f in UNFIT:
+        Xt[:, FEATURES.index(f)] = 0.0
+    p = m.predict_proba(Xt)[:, 1]
     base = np.full(len(p), y[:cut].mean())
     kind = X[cut:, FEATURES.index("kind_win_rate")]
     out = {"train": cut, "test": len(y) - cut, "test_win_rate": round(float(y[cut:].mean()), 3)}
@@ -242,8 +258,8 @@ def main():
     X, y = matrix(fights)
     print(f"{len(y)} fights, won {y.mean():.1%}")
     print(json.dumps(evaluate(X, y), indent=1))
-    model = LogisticRegression(max_iter=2000).fit(X, y)
-    coef = dict(zip(FEATURES, (round(float(c), 4) for c in model.coef_[0])))
+    model = fit(X, y)
+    coef = dict(zip(FEATURES, (round(float(c), 4) + 0.0 for c in model.coef_[0])))  # + 0.0: no "-0.0"
     print("coefficients:", json.dumps(coef, indent=1))
     spec = {"version": 1, "trained_on": len(y), "intercept": round(float(model.intercept_[0]), 4),
             "features": FEATURES, "weights": [coef[f] for f in FEATURES],
