@@ -208,3 +208,22 @@ test('kind_hit_frac: the hardest hit this monster kind dealt before, against the
     const z = Math.log(hard / (1 - hard)) - Math.log(unknown / (1 - unknown));
     assert.ok(Math.abs(z - (-4 * 3000 / (2700 + 1800))) < 1e-9);
 });
+
+// The chance updates every turn, but the model is trained on fight-start snapshots, where some
+// numbers barely vary (the hero's ward is full in 17,794 of 17,819 logged fights): a fitted weight
+// for them is noise and can come out with the wrong sign. The shipped model must never make the
+// chance rise as the hero loses HP, ward or mana, or fall as the foe loses HP.
+test('the shipped model: losing HP, ward or mana never raises the chance; hurting the foe never lowers it', () => {
+    const m = JSON.parse(quick.match(/var FIGHT_MODEL = (\{.*?\});/)[1]);
+    const w = f => m.weights[m.features.indexOf(f)];
+    for (const f of ['hero_hp_frac', 'hero_ward_frac', 'hero_mana_frac']) assert.ok(w(f) >= 0, f + ' weight ' + w(f));
+    assert.ok(w('hits_to_kill') <= 0, 'hits_to_kill weight ' + w('hits_to_kill'));
+    const g = questGame();
+    Object.assign(g.window.currentUser, { level: 159, attack: 626, magic: 58 });
+    const fresh = g.window.__qm.winChance(withFoe(view(2700, 1300)));
+    const v = withFoe(view(2700, 1300));
+    v.actor.current_ward = 0;
+    assert.ok(g.window.__qm.winChance(v) <= fresh, 'ward lost');
+    assert.ok(g.window.__qm.winChance(withFoe(view(900, 1300))) < fresh, 'HP lost');
+    assert.ok(g.window.__qm.winChance(withFoe(view(2700, 300))) > fresh, 'foe hurt');
+});
