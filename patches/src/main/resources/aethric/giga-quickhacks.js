@@ -92,6 +92,7 @@
     ensureGlobal('autoWorldRaid', false);
     ensureGlobal('autoGuildQuests', false);
     ensureGlobal('preferBestMobs', false);
+    ensureGlobal('edgeFights', false);
     ensureGlobal('autoRecover', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
@@ -707,17 +708,24 @@
             return !isMobSkipped(id) && (!accept || accept(id));
         });
         if (!mobs.length) return null;
-        var losing = losingNameSet();
-        if (losing) {
-            var barApi = window.gigaSceneApi;
-            var known = barApi && typeof barApi.mobs === 'function' ? barApi.mobs() || [] : [];
-            var nameById = {};
-            for (var n = 0; n < known.length; n++) if (known[n] && known[n].id) nameById[known[n].id] = known[n].name;
-            mobs = mobs.filter(function (el) { return !losing[nameById[el.getAttribute('id')]]; });
+        // Edge Fights: monsters the Win Chance model rates 50-85% before the fight go first, even
+        // kinds Skip Losing or the level filters would pass over (they are the point).
+        var edge = window.edgeFights ? edgeMobs(mobs) : [];
+        if (edge.length) {
+            mobs = edge;
+        } else {
+            var losing = losingNameSet();
+            if (losing) {
+                var barApi = window.gigaSceneApi;
+                var known = barApi && typeof barApi.mobs === 'function' ? barApi.mobs() || [] : [];
+                var nameById = {};
+                for (var n = 0; n < known.length; n++) if (known[n] && known[n].id) nameById[known[n].id] = known[n].name;
+                mobs = mobs.filter(function (el) { return !losing[nameById[el.getAttribute('id')]]; });
+                if (!mobs.length) return null;
+            }
+            mobs = levelMatchedMobs(mobs);
             if (!mobs.length) return null;
         }
-        mobs = levelMatchedMobs(mobs);
-        if (!mobs.length) return null;
         // Keep walking to the mob we already chose.
         if (walkTarget) {
             for (var w = 0; w < mobs.length; w++) {
@@ -745,7 +753,7 @@
             var needed = mobs.filter(function (el) { return api.questNeeds(el.getAttribute('id')); });
             if (needed.length && needed.length < mobs.length) mobs = needed;
         }
-        if (window.preferBestMobs && api && me) {
+        if (window.preferBestMobs && !edge.length && api && me) {
             var preferred = bestMobs(mobs, api);
             if (preferred.length) mobs = preferred;
         }
@@ -2471,7 +2479,8 @@
             ts: now, type: gb.battleType || null, boss: !!gb.isBoss, gauntlet: !!gb.isGauntlet, raid: !!gb.isRaid, arena: !!gb.isArenaBattle,
             x: at ? at.x : null, y: at ? at.y : null, action: window.battleAttack ? 'attack' : 'slot1', potions_on: !!window.inBattlePotions,
             hero: heroLogSnapshot(battleHero(view)), gear: gearLogSnapshot(), foes: battleOpponents(gb).map(foeLogSnapshot),
-            win_chance: view && view.battle === gb ? roundChance(winChance(view)) : null
+            win_chance: view && view.battle === gb ? roundChance(winChance(view)) : null,
+            edge: !!(window.edgeFights && isEdgeFight(gb))
         };
     }
 
@@ -2507,7 +2516,7 @@
         .concat(['hero_hp_end', 'hero_mana_end', 'foe_count'])
         .concat(FOE_LOG_FIELDS.map(function (f) { return 'foe1_' + f; }))
         .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items', 'title', 'subtitle'])
-        .concat(GEAR_CSV_SLOTS.map(function (s) { return 'gear_' + s; })).concat(['hits']);
+        .concat(GEAR_CSV_SLOTS.map(function (s) { return 'gear_' + s; })).concat(['hits', 'edge']);
 
     function csvCell(v) {
         if (v == null) return '';
@@ -2743,24 +2752,132 @@
 
     // The chance (0..1) to win this fight from here, or null when the model does not apply.
     function winChance(view) {
+        return modelChance(fightFeatures(view));
+    }
+
+    function modelChance(x) {
         var m = FIGHT_MODEL;
-        if (!m || !Array.isArray(m.features)) return null;
-        var x = fightFeatures(view);
-        if (!x) return null;
+        if (!m || !Array.isArray(m.features) || !x) return null;
         var z = Number(m.intercept) || 0;
         for (var i = 0; i < m.features.length; i++) z += (Number(m.weights[i]) || 0) * (Number(x[m.features[i]]) || 0);
         return 1 / (1 + Math.exp(-z));
     }
 
+    // A monster's HP + ward before the fight (the map shows only its level and flags). Within a
+    // kind it grows as level^0.94 (168 kinds in the test hero's Battle Log), so a kind met before
+    // is scaled from its last fight (90% of 4,358 fights within 2%). A new kind comes from a fit
+    // on 4,590 logged fights (typically 9% off, 90% within x1.8). Arisen and berserk monsters are
+    // bigger than their kind, so they are kept apart.
+    var FOE_SIZE_KEY = 'gigaFoeSize';
+    var FOE_SIZE_MAX = 400;
+    var FOE_SIZE_LEVEL_EXP = 0.94;
+    var FOE_SIZE_FIT = { intercept: 1.488, logLevel: 1.211, boss: 1.465, arisen: 0.574, berserk: 0.818 };
+
+    function foeSizeKey(o) {
+        return o && o.type_id ? o.type_id + (o.is_arisen ? ':a' : '') + (o.is_berserk ? ':b' : '') : null;
+    }
+
+    function noteFoeSizes(gb) {
+        var foes = battleOpponents(gb).filter(function (o) { return foeSizeKey(o) && Number(o.level) > 0 && Number(o.total_hp) > 0; });
+        if (!foes.length) return;
+        var all = readStored(FOE_SIZE_KEY) || {};
+        for (var i = 0; i < foes.length; i++) {
+            var k = foeSizeKey(foes[i]);
+            delete all[k]; // newest last, so the oldest go first when full
+            all[k] = [Number(foes[i].level), Number(foes[i].total_hp) + (Number(foes[i].total_ward) || 0)];
+        }
+        var keys = Object.keys(all);
+        for (var j = 0; j < keys.length - FOE_SIZE_MAX; j++) delete all[keys[j]];
+        writeStored(FOE_SIZE_KEY, all);
+    }
+
+    function foeSizeEstimate(m) {
+        var level = Number(m && m.level) || 0;
+        if (level <= 0) return null;
+        var seen = (readStored(FOE_SIZE_KEY) || {})[foeSizeKey(m)];
+        if (seen && seen[0] > 0 && seen[1] > 0) return seen[1] * Math.pow(level / seen[0], FOE_SIZE_LEVEL_EXP);
+        var f = FOE_SIZE_FIT;
+        return Math.exp(f.intercept + f.logLevel * Math.log(level) + (m.is_boss ? f.boss : 0) + (m.is_arisen ? f.arisen : 0) + (m.is_berserk ? f.berserk : 0));
+    }
+
+    // Win Chance before a fight, for a monster on the map: the same features as in the fight,
+    // with the foe at full HP + ward (estimated) and the hero as he is now. Gleaming is not shown
+    // on the map.
+    function mapMobChance(m) {
+        var size = foeSizeEstimate(m);
+        if (!size) return null;
+        var u = window.currentUser || {};
+        var h = liveHero() || u;
+        var attack = Math.max(1, Number(u.attack) || 1, Number(u.magic) || 1);
+        var heroTot = (Number(u.hp) || 1) + (Number(u.ward) || 0);
+        var stats = (readStored(MOB_STATS_KEY) || {})[m.name] || {};
+        var prior = (FIGHT_MODEL && FIGHT_MODEL.prior) || [4, 5];
+        var kn = Number(stats.fights) || 0, kw = Number(stats.wins) || 0;
+        var ratio = function (a, b) { return b ? clamp01(Number(a) / Number(b)) : 1; };
+        return modelChance({
+            level_gap: ((Number(m.level) || 0) - (Number(u.level) || 0)) / 50,
+            hits_to_kill: Math.log(1 + size / attack),
+            foe_vs_hero_hp: Math.log(Math.max(1, size) / Math.max(1, heroTot)),
+            hero_hp_frac: ratio(h.current_hp != null ? h.current_hp : u.current_hp, h.hp || u.hp),
+            hero_ward_frac: 1,
+            hero_mana_frac: ratio(h.current_mana != null ? h.current_mana : u.current_mana, h.mana || u.mana),
+            kind_win_rate: (kw + prior[0]) / (kn + prior[1]),
+            kind_known: Math.log(1 + kn),
+            is_boss: m.is_boss ? 1 : 0,
+            is_berserk: m.is_berserk ? 1 : 0,
+            is_arisen: m.is_arisen ? 1 : 0,
+            is_gleaming: 0,
+            dungeon: 0,
+            kind_hit_frac: (Number(m.type_id && (readStored(FOE_HITS_KEY) || {})[m.type_id]) || 0) / Math.max(1, heroTot)
+        });
+    }
+
+    // Edge Fights (for a test hero): right-bar monsters the model rates EDGE_MIN..EDGE_MAX before
+    // the fight. Those fights teach the model most (the log had ~4% losses, most of them flees),
+    // so they are fought to the end. Each pick is remembered by map id (= the battle's entityId).
+    var EDGE_MIN = 0.5;
+    var EDGE_MAX = 0.85;
+    var EDGE_PICK_MS = 10 * 60000;
+    var edgePicks = {};
+
+    function edgeMobs(els) {
+        var api = window.gigaSceneApi;
+        var known = api && typeof api.mobs === 'function' ? api.mobs() || [] : [];
+        var byId = {};
+        for (var i = 0; i < known.length; i++) if (known[i] && known[i].id) byId[known[i].id] = known[i];
+        var now = Date.now();
+        for (var old in edgePicks) if (now - edgePicks[old] > EDGE_PICK_MS) delete edgePicks[old];
+        return els.filter(function (el) {
+            var id = el.getAttribute('id');
+            var p = byId[id] ? mapMobChance(byId[id]) : null;
+            if (p == null || p < EDGE_MIN || p > EDGE_MAX) return false;
+            edgePicks[id] = now;
+            return true;
+        });
+    }
+
+    function isEdgeFight(battle) {
+        var id = battle && battle.entityId;
+        return !!(id && edgePicks[id] && Date.now() - edgePicks[id] <= EDGE_PICK_MS);
+    }
+
     // Trust Win Chance: Auto Exit (in the battle view) asks before it leaves a fight; while the
-    // live chance is at least winChanceKeep the hero fights on. One toast per fight.
+    // live chance is at least winChanceKeep the hero fights on. One toast per fight. Edge Fights:
+    // an edge fight is always fought to the end, so the log gets its real result.
     var keepToldFor = null;
     window.gigaKeepFighting = function (view) {
+        var key = view && view.battle ? view.battle.uuid + ':' + foeKey(view.battle) : null;
+        if (window.edgeFights && view && isEdgeFight(view.battle)) {
+            if (key !== keepToldFor) {
+                keepToldFor = key;
+                notify('Edge fight: fighting to the end (Auto Exit would have fled)');
+            }
+            return true;
+        }
         if (!window.trustWinChance) return false;
         var p = winChance(view);
         var keep = Number(window.winChanceKeep) || 0.75;
         if (p == null || p < keep) return false;
-        var key = view && view.battle ? view.battle.uuid + ':' + foeKey(view.battle) : null;
         if (key !== keepToldFor) {
             keepToldFor = key;
             notify('Win ' + Math.round(p * 100) + '%: fighting on (Auto Exit would have fled)');
@@ -2844,6 +2961,7 @@
         var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
         var fight = { uuid: gb.uuid, foes: foeKey(gb), name: foe, at: now, result: null, special: special,
             log: window.recordBattles ? battleLogStart(gb, now, view) : null, hits: window.recordBattles ? [] : null };
+        noteFoeSizes(gb);
         noteFightState(fight, gb);
         return fight;
     }
@@ -7627,6 +7745,10 @@
         }));
         wrap.appendChild(makeToggle('Record Battles', 'Note every fight: time, your stats and gear, each monster\'s stats, every hit, turns, outcome, XP, gold, orns and drops (on this device only)', window.recordBattles, function (checked) {
             window.recordBattles = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Edge Fights', 'For a test hero: Auto Battle picks monsters Win Chance rates 50-85% before the fight and fights them to the end (no Auto Exit), so the Battle Log gets the close fights and losses the model learns most from. Costs deaths and XP: keep it off on your main hero', window.edgeFights, function (checked) {
+            window.edgeFights = checked;
             saveSettings();
         }));
         var logInfo = document.createElement('p');

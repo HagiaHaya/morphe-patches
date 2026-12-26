@@ -148,6 +148,11 @@ def load(path):
             continue
         won = r["outcome"] == "won"
         end = r.get("foes_hp_end") or []
+        # A battle that closed before anything happened (no hero turn, no hit, no HP lost; the next
+        # fight opened at once) is not a fight: seen live as "fled" rows of ~0.3 s.
+        if r["outcome"] == "fled" and not r.get("turns") and not r.get("hits") and not (end and end[0] == 0) and \
+                _num(r.get("hero_hp_end")) == _num(h.get("hp")) and (_num(r.get("ms")) or 0) < 1500:
+            continue
         # Before the quick-fight fix a 1-turn kill could be logged as fled: the foe was dead.
         if r["outcome"] == "fled" and end and end[0] == 0:
             won = True

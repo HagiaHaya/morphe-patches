@@ -12,7 +12,7 @@ uv run --with numpy --with scikit-learn python tools/aethric-fight-model/train.p
 
 - **Inputs:** Battle Log exports from Filters > Battle Log: Download JSON / CSV, or the parts from **Prepare Copy** pasted into one text file (Compressed `GIGALOG1` lines, CSV parts with repeated headers, or JSON arrays one after another; parts may be in any order). Use one file per hero, because monster-kind history is kept per file.
 - **Training data:** single-foe world, boss and dungeon fights. Raids, arena fights and fights with several foes are not used.
-- **Label cleanup:** fights logged as `fled` with a dead foe were 1-turn wins dropped by the old tracker, so they count as wins. Rows whose "hero" stats equal the monster's were logged from the foe's turn before the hero-snapshot fix, and are skipped.
+- **Label cleanup:** fights logged as `fled` with a dead foe were 1-turn wins dropped by the old tracker, so they count as wins. Rows whose "hero" stats equal the monster's were logged from the foe's turn before the hero-snapshot fix, and are skipped. `fled` rows where nothing happened (no hero turn, no hit, no HP lost, under 1.5 s; a battle that closed as the next one opened) are not fights and are skipped: 9 in the test hero's first 4,590 fights, 4 in its first 160 Edge Fights.
 - **Model:** logistic regression over 14 features (the 14th, `kind_hit_frac`, is the hardest hit this monster kind dealt before, from `gigaFoeHits`). Each feature must also be computable from the live battle screen, so the chance can update every turn. The live code is `fightFeatures()` in `giga-quickhacks.js`, and its feature list must stay in the same order as `FEATURES`.
 - **Report:** a time split (last 25% held out), with AUC, Brier score and accuracy. It compares the model against the base win rate and against a "this monster's win rate only" baseline, and shows calibration bins.
 - **Output:** `--write` replaces the JSON between `// FIGHT_MODEL:BEGIN` and `// FIGHT_MODEL:END` in the script. Each Battle Log row also stores `win_chance` (the prediction at the fight's start), so a later export can check the shipped model against real outcomes.
@@ -26,3 +26,9 @@ Newer rows also carry what the win-chance model does not use yet (older rows hav
 - **CSV** has `gear_<slot>` columns (`Name +level [element]`) and a `hits` column (`me:626cw/100 foe:238`: c crit, m miss, w weak, s strong, i immune, hN healed, /N ward damage). JSON and Compressed copies carry the full fields.
 
 XP per minute for a loadout comes from `exp` over the time between fights (`ts` of one row to the next), so it counts searching and healing as well as fighting (`ms`).
+
+## Edge Fights (more close fights and losses)
+
+Filters > Battle Log > **Edge Fights**, for a test hero: Auto Battle picks monsters the model rates 50-85% *before* the fight (from the map's level and flags, with HP + ward estimated from the kind's last fight or, for a new kind, from its level) and fights them to the end, with no Auto Exit. Those rows have `edge: true`. Pair it with XP Region set by name to a region one tier above the hero: at his own tier nearly every monster is rated 85%+.
+
+First run (test warrior, level 169, Lakes of Lyonesse, tier 8, 10.5 min): 161 fights, 79 of them edge picks. Edge picks were 51 won, 23 lost, 5 fled (4 of those were ghost rows); the 150 fights just before (6.7 min at tier 7) were all wins. Fights the model rated 0.50-0.70 at the start were won 48% (mean prediction 0.58), 0.70-0.85 were won 86% (0.78). XP per minute was 1.97M against 0.99M in that tier-7 window (deaths cost no gold); one short window each, so not yet a reason to farm a tier up.
