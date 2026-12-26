@@ -36592,6 +36592,8 @@ let Za = class extends ne {
                                     for (let O of S.summons) w.push([S.actor, O]);
                                     for (let O of S.removed) _.push(O);
                                     this.user.uuid == S.actor.uuid && this.damageList.push(S.damage.reduce((O, I) => O + I, 0))
+                                    //GIGA: Battle Log: each hit (who, damage, crit, element, action) for gear and damage models
+                                    if (!this.replay && typeof window.gigaNoteHit === "function") window.gigaNoteHit(p, S, this)
                                 }
                                 for (const [S, O] of w)(O.uuid in this.battle.party || O.uuid in this.battle.opponents) && (this.respawns[O.uuid] = (this.respawns[O.uuid] ?? 0) + 1, y.add(O.uuid)), S.uuid in this.battle.party && (this.battle.party[O.uuid] = O), S.uuid in this.battle.opponents && (this.battle.opponents[O.uuid] = O);
                                 w.length && this.$nextTick(() => {

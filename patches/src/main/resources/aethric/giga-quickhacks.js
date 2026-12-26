@@ -2220,11 +2220,54 @@
     // fight opens. Before, a quick fight first seen at its result was snapshotted after the fight
     // (a player's log had lost fights whose hero "started" at 0 HP).
     window.gigaNoteBattleStart = function (view) {
+        ensureFight(view, Date.now());
+    };
+
+    // The fight on record matches this battle view: same battle and the same foes (a dungeon run
+    // keeps its battle id, a new foe is a new fight). Otherwise the last one is finished first.
+    function ensureFight(view, now) {
         var gb = view && view.battle;
         if (!gb || !gb.uuid) return;
         if (currentFight && currentFight.uuid === gb.uuid && currentFight.foes === foeKey(gb)) return;
-        if (currentFight) finishFight(currentFight, Date.now());
-        currentFight = startFight(gb, Date.now(), view);
+        if (currentFight) finishFight(currentFight, now);
+        currentFight = startFight(gb, now, view);
+    }
+
+    // Every hit of a fight, reported by the battle view as it applies each action (common-*.js,
+    // next to the game's own damageList): who hit (me; ally = our party, followers; foe = a hit on
+    // me), the damage, ward damage, crit/miss, element (weak/strong/immune), healing and the
+    // action's name. A hit on a dungeon run's next foe starts that foe's fight first, so it never
+    // lands in the last foe's row. Never throws into the battle view.
+    var FIGHT_HITS_MAX = 80;
+
+    window.gigaNoteHit = function (p, S, view) {
+        try {
+            if (!window.recordBattles || !S || !view || view.replay || !view.battle || !view.user) return;
+            var me = view.user.uuid, party = view.battle.party || {};
+            var actor = S.actor && S.actor.uuid, target = S.target && S.target.uuid;
+            if (!actor || !target) return;
+            var inParty = function (id) { return Object.prototype.hasOwnProperty.call(party, id); };
+            var by = actor === me ? 'me' : inParty(actor) ? 'ally' : target === me ? 'foe' : null;
+            if (!by) return;
+            var foeId = by === 'foe' ? actor : inParty(target) || target === me ? null : target;
+            ensureFight(view, Date.now());
+            var fight = currentFight;
+            if (!fight || fight.uuid !== view.battle.uuid || !fight.hits || fight.hits.length >= FIGHT_HITS_MAX) return;
+            if (foeId && String(fight.foes).split(',').indexOf(foeId) < 0) return;
+            var dmg = 0, d = S.damage;
+            if (Array.isArray(d)) for (var i = 0; i < d.length; i++) dmg += Number(d[i]) || 0;
+            else dmg = Number(d) || 0;
+            var h = { by: by, dmg: dmg };
+            if (Number(S.ward_damage)) h.ward = Number(S.ward_damage);
+            if (S.is_crit) h.crit = true;
+            if (S.is_miss) h.miss = true;
+            if (S.is_weak) h.weak = true;
+            if (S.is_strong) h.strong = true;
+            if (S.is_immune) h.immune = true;
+            if (Number(S.hp_healed)) h.heal = Number(S.hp_healed);
+            if (p && p.action_name) h.act = String(p.action_name).slice(0, 40);
+            fight.hits.push(h);
+        } catch (e) { /* a hit that cannot be read is skipped */ }
     };
 
     window.gigaNoteBattleEnd = function (result) {
@@ -2315,6 +2358,29 @@
         });
     }
 
+    // How many fights are logged and when the first was, without loading every row (a full log
+    // is 20,000 rows of a few KB each, and the Filters tab shows this on every open).
+    function battleLogSummary() {
+        return battleLogDb().then(function (db) {
+            if (!db) {
+                var list = readStored(BATTLE_LOG_LS_KEY) || [];
+                return { count: list.length, first: list.length ? list[0].ts : null };
+            }
+            return new Promise(function (resolve) {
+                var out = { count: 0, first: null };
+                try {
+                    var tx = db.transaction(BATTLE_LOG_STORE, 'readonly');
+                    var store = tx.objectStore(BATTLE_LOG_STORE);
+                    var count = store.count();
+                    count.onsuccess = function () { out.count = Number(count.result) || 0; };
+                    var cur = store.openCursor();
+                    cur.onsuccess = function () { if (cur.result && cur.result.value) out.first = cur.result.value.ts; };
+                    tx.oncomplete = tx.onerror = tx.onabort = function () { resolve(out); };
+                } catch (e) { resolve(out); }
+            });
+        });
+    }
+
     function battleLogClear() {
         return battleLogDb().then(function (db) {
             if (!db) { writeStored(BATTLE_LOG_LS_KEY, []); return; }
@@ -2361,6 +2427,33 @@
         return out;
     }
 
+    // The gear worn as the fight opens, per slot: the item's id, name, quality, level, element and
+    // its non-zero power and bonuses (attack_bonus -> attack). From the map's hero, which is
+    // refreshed after every fight; currentUser is the session copy.
+    var GEAR_BONUS_FIELDS = ['attack', 'magic', 'defense', 'magic_defense', 'hp', 'mana', 'ward', 'dex', 'crit', 'foresight'];
+    var GEAR_CSV_SLOTS = ['weapon', 'ward', 'head', 'torso', 'legs', 'acc', 'acc2'];
+
+    function gearLogSnapshot() {
+        var live = liveHero();
+        var eq = (live && live.equipment) || (window.currentUser && window.currentUser.equipment);
+        if (!eq || typeof eq !== 'object') return null;
+        var out = {};
+        for (var slot in eq) {
+            if (!Object.prototype.hasOwnProperty.call(eq, slot)) continue;
+            var it = eq[slot];
+            if (!it || typeof it !== 'object') { out[slot] = null; continue; }
+            var g = { id: it.id != null ? it.id : null, name: it.name || null, quality: it.quality || null,
+                level: it.level != null ? it.level : null, element: it.element || null };
+            if (Number(it.power)) g.power = Number(it.power);
+            for (var i = 0; i < GEAR_BONUS_FIELDS.length; i++) {
+                var v = Number(it[GEAR_BONUS_FIELDS[i] + '_bonus']);
+                if (v) g[GEAR_BONUS_FIELDS[i]] = v;
+            }
+            out[slot] = g;
+        }
+        return out;
+    }
+
     function battleOpponents(gb) {
         var opp = (gb && gb.opponents) || {};
         var list = [];
@@ -2377,7 +2470,7 @@
         return {
             ts: now, type: gb.battleType || null, boss: !!gb.isBoss, gauntlet: !!gb.isGauntlet, raid: !!gb.isRaid, arena: !!gb.isArenaBattle,
             x: at ? at.x : null, y: at ? at.y : null, action: window.battleAttack ? 'attack' : 'slot1', potions_on: !!window.inBattlePotions,
-            hero: heroLogSnapshot(battleHero(view)), foes: battleOpponents(gb).map(foeLogSnapshot),
+            hero: heroLogSnapshot(battleHero(view)), gear: gearLogSnapshot(), foes: battleOpponents(gb).map(foeLogSnapshot),
             win_chance: view && view.battle === gb ? roundChance(winChance(view)) : null
         };
     }
@@ -2397,6 +2490,7 @@
         log.hero_hp_end = fight.lastHeroHp != null ? fight.lastHeroHp : null;
         log.hero_mana_end = fight.lastHeroMana != null ? fight.lastHeroMana : null;
         log.foes_hp_end = fight.lastFoesHp || null;
+        log.hits = fight.hits || [];
         log.exp = r ? Number(r.exp) || 0 : 0;
         log.gold = r ? Number(r.gold) || 0 : 0;
         log.orns = r ? Number(r.orns) || 0 : 0;
@@ -2412,12 +2506,29 @@
         .concat(HERO_LOG_FIELDS.concat(['hp', 'total_hp', 'mana', 'total_mana', 'ward', 'total_ward', 'exp_bonus']).map(function (f) { return 'hero_' + f; }))
         .concat(['hero_hp_end', 'hero_mana_end', 'foe_count'])
         .concat(FOE_LOG_FIELDS.map(function (f) { return 'foe1_' + f; }))
-        .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items', 'title', 'subtitle']);
+        .concat(['foe1_hp_end', 'exp', 'gold', 'orns', 'items', 'title', 'subtitle'])
+        .concat(GEAR_CSV_SLOTS.map(function (s) { return 'gear_' + s; })).concat(['hits']);
 
     function csvCell(v) {
         if (v == null) return '';
         var t = String(v);
         return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    }
+
+    // "Ornate Snowy Great Orcish Axe +3 [water]"
+    function gearCsvCell(g) {
+        if (!g) return null;
+        return (g.name || '?') + (Number(g.level) > 1 ? ' +' + g.level : '') + (g.element ? ' [' + g.element + ']' : '');
+    }
+
+    // "me:626cw/100 foe:238 me:0m": who:damage, then c crit, m miss, w weak, s strong, i immune,
+    // hN healed N, /N ward damage.
+    function hitsCsvCell(hits) {
+        if (!Array.isArray(hits)) return null;
+        return hits.map(function (h) {
+            return h.by + ':' + h.dmg + (h.crit ? 'c' : '') + (h.miss ? 'm' : '') + (h.weak ? 'w' : '') + (h.strong ? 's' : '') +
+                (h.immune ? 'i' : '') + (h.heal ? 'h' + h.heal : '') + (h.ward ? '/' + h.ward : '');
+        }).join(' ');
     }
 
     function battleCsvLine(r) {
@@ -2427,6 +2538,8 @@
             if (c === 'foe_count') return (r.foes || []).length;
             if (c === 'items') return (r.items || []).join('; ');
             if (c === 'foe1_hp_end') return r.foes_hp_end ? r.foes_hp_end[0] : null;
+            if (c === 'hits') return hitsCsvCell(r.hits);
+            if (c.indexOf('gear_') === 0) return gearCsvCell((r.gear || {})[c.slice(5)]);
             if (c.indexOf('hero_') === 0 && !(c in r)) return (r.hero || {})[c.slice(5)];
             if (c.indexOf('foe1_') === 0) return f1[c.slice(5)];
             return r[c];
@@ -2730,7 +2843,7 @@
         // fights count in the stats but never for Skip Losing Monsters.
         var special = gb.battleType === 'worldraid' || gb.battleType === 'arena' || !!gb.isArenaBattle;
         var fight = { uuid: gb.uuid, foes: foeKey(gb), name: foe, at: now, result: null, special: special,
-            log: window.recordBattles ? battleLogStart(gb, now, view) : null };
+            log: window.recordBattles ? battleLogStart(gb, now, view) : null, hits: window.recordBattles ? [] : null };
         noteFightState(fight, gb);
         return fight;
     }
@@ -7512,7 +7625,7 @@
             updateWinChance();
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Record Battles', 'Note every fight: time, your stats, each monster\'s stats, turns, hits, outcome, XP, gold, orns and drops (on this device only)', window.recordBattles, function (checked) {
+        wrap.appendChild(makeToggle('Record Battles', 'Note every fight: time, your stats and gear, each monster\'s stats, every hit, turns, outcome, XP, gold, orns and drops (on this device only)', window.recordBattles, function (checked) {
             window.recordBattles = checked;
             saveSettings();
         }));
@@ -7520,8 +7633,8 @@
         logInfo.className = 'giga-qh-hint';
         logInfo.textContent = 'Counting...';
         wrap.appendChild(logInfo);
-        battleLogAll().then(function (rows) {
-            logInfo.textContent = rows.length + ' fights logged' + (rows.length ? ', the first ' + Math.round((Date.now() - rows[0].ts) / 3600000) + ' h ago' : '');
+        battleLogSummary().then(function (s) {
+            logInfo.textContent = s.count + ' fights logged' + (s.count && s.first != null ? ', the first ' + Math.round((Date.now() - s.first) / 3600000) + ' h ago' : '');
         });
         var logButton = function (label, fn) {
             var b = document.createElement('button');
