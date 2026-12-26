@@ -283,7 +283,7 @@ test('best for my tier drops a tier when most mobs there were fled from and noth
     assert.ok(g.calls.slice(before).some(c => c[0] === 'tp' && c[1] === 520), 'back to tier 3 later');
 });
 
-test('a quiet region with mobs still to fight is not given up, and a chosen region never steps down', async () => {
+test('a region with only one mob fled from does not step down a tier, and a chosen region is never left', async () => {
     const g = xpGame();
     g.window.xpRegion = 'auto';
     g.window.currentUser.tier = 3;
@@ -413,3 +413,61 @@ test('a remembered region that has monsters again is forgotten as empty', async 
     await g.battle(3);
     assert.equal(JSON.parse(storage.gigaXpEmpty).lagoon, undefined);
 });
+
+// Seen live (tier 7, Valhalla Bay): five monsters there and every one filtered out (two Arisen, a
+// losing kind, one on Auto Exit's list, one below the level window). Nobody killed them, so the
+// server kept sending the same five and the hero walked between two tiles for 10+ minutes.
+test('best for my tier leaves a region whose monsters are all filtered out', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    g.window.skipArisenMobs = true;
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon first');
+    g.setMobs(['a', 'b', 'c'].map((id, i) => Object.assign(mob(id, 110 + i, 5), { is_arisen: true })));
+    await g.battle(75);
+    assert.deepEqual(g.engaged(), []);
+    assert.match(g.toast.textContent, /^XP Region: nothing to fight in Fen Lagoon; trying another region/);
+    assert.ok(g.teleports().some(([x]) => x === 320), 'moved to the bridge (also T2)');
+});
+
+test('a region with a fight in the last minute is kept even when the mobs left were just fought', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    g.api.fightRange = () => 23;
+    await g.battle(2);
+    for (let i = 0; i < 6; i++) { // a fight every 15 s for 90 s
+        g.setMobs([mob('m' + i, g.hero().x, g.hero().y)]);
+        await g.battle(1);
+        assert.equal(g.engaged().pop(), 'm' + i);
+        g.api.lastEngage.ok();
+        await g.battle(14); // the fought mob stays on the map until it respawns
+    }
+    assert.doesNotMatch(g.toast.textContent || '', /nothing to fight|no monsters/);
+    assert.ok(!g.teleports().some(([x]) => x !== 120), 'stays in the lagoon');
+});
+
+// Seen live: in the hold after a manual move (XP Region off works the same way) Auto Battle had
+// nothing to fight and nothing refreshed the map (one populate a minute, from the game's own step
+// throttle), so monsters that spawned around the hero never showed up.
+test('with nothing to fight and no region to travel, auto battle keeps asking the map for monsters', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'off';
+    await g.battle(30);
+    const scans = g.calls.filter(c => c[0] === 'scan').length;
+    assert.ok(scans >= 4 && scans <= 8, scans + ' scans in 30 s');
+    assert.deepEqual(g.walks(), []);
+    assert.deepEqual(g.teleports(), []);
+    g.setMobs([mob('new', 1, 0)]);
+    await g.battle(2);
+    assert.deepEqual(g.engaged(), ['new']);
+});
+
+test('the manual-move hold keeps asking the map for monsters too', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'lagoon';
+    g.window.gigaManualMoveAt = g.clock.now;
+    await g.battle(30);
+    assert.ok(g.calls.filter(c => c[0] === 'scan').length >= 4);
+    assert.deepEqual(g.teleports(), []);
+});
+

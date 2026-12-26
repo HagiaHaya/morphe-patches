@@ -5831,6 +5831,9 @@
     var engageFails = {};
     var walkTarget = null; // mob Auto Battle is walking to (kept while it stays in the bar)
     var questDoneNotified = false;
+    // Nothing to fight and no region to patrol: ask the map for its surroundings this often.
+    var BATTLE_IDLE_SCAN_MS = 5000;
+    var battleIdleScanAt = 0;
 
     function isMobSkipped(id) {
         return skippedMobList.has(id);
@@ -6233,7 +6236,7 @@
             xp.travel = null;
             xp.idleSince = now;
         }
-        // Nothing to fight for a while although the region is full of mobs Auto Exit fled from.
+        // A minute without a fight (counted from the last one): find out why and move on.
         if (window.xpRegion === 'auto' && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
             xp.idleSince = now;
             if (!xpRegionMobCount(api, uuid)) {
@@ -6253,6 +6256,14 @@
                 notify('XP Region: fled from most fights in ' + xpRegionName(api, uuid) + '; farming tier ' + (hardTier - 1) + ' for 30 minutes');
                 return;
             }
+            // Monsters, but a minute without a fight: every one is filtered out (Arisen, level
+            // window, losing kind, fled from). Nobody kills them, so the server keeps sending the
+            // same ones (seen live in Valhalla Bay for 10+ minutes): farm another region a while.
+            xpSkipped[uuid] = now + XP_REGION_HARD_MS;
+            xpAutoPick = null;
+            xpState = null;
+            notify('XP Region: nothing to fight in ' + xpRegionName(api, uuid) + '; trying another region');
+            return;
         }
         if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
         if (!xp.patrol || !xp.patrol.length || xp.index >= xp.patrol.length) {
@@ -6395,9 +6406,18 @@
         }
         if (!id) {
             walkTarget = null;
-            if (hold) return;
+            // Standing with nothing to fight: the game refreshes the map only when the hero takes
+            // steps, so monsters spawning around him never show up. Region travel and hunts scan
+            // as they go; here Auto Battle asks itself.
+            if (hold || (wanted === null && !xpUuid)) {
+                if (now - battleIdleScanAt >= BATTLE_IDLE_SCAN_MS && typeof api.scan === 'function') {
+                    battleIdleScanAt = now;
+                    api.scan();
+                }
+                return;
+            }
             if (wanted !== null) performBattleHunt(api, wanted, now);
-            else if (xpUuid) performXpRegion(api, xpUuid, now);
+            else performXpRegion(api, xpUuid, now);
             return;
         }
         var mob = api.mob(id);
@@ -6419,6 +6439,8 @@
             // Fought (won or fled): the server refuses it again until it respawns, and the map
             // only drops it a little later, so do not pick it again.
             skipMob(id);
+            // XP Region's "a minute with nothing to fight" counts from the last fight.
+            if (xpState) xpState.idleSince = Date.now();
         }, function () {
             engageFails[id] = (engageFails[id] || 0) + 1;
             if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);
