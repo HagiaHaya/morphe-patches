@@ -1,3 +1,9 @@
+## [1.6.0-dev.69](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.68...v1.6.0-dev.69) (2026-12-26)
+
+### ✨ New Features
+
+* **Aethric:** Edge Fights, for a test hero to log close fights and losses ([be4310e](https://github.com/HagiaHaya/morphe-patches/commit/be4310e84cdafa02921981a7097a270ea316e6c1))
+
 ## [1.6.0-dev.68](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.67...v1.6.0-dev.68) (2026-12-26)
 
 ### ✨ New Features
