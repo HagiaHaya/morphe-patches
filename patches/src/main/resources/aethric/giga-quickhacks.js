@@ -93,6 +93,7 @@
     ensureGlobal('autoGuildQuests', false);
     ensureGlobal('preferBestMobs', false);
     ensureGlobal('edgeFights', false);
+    ensureGlobal('battleLogServer', '');
     ensureGlobal('autoRecover', false);
     ensureGlobal('xpRegion', 'off');
     ensureGlobal('lastWalk', Date.now());
@@ -2632,6 +2633,124 @@
         });
     }
 
+    /* ---- Send To Server: the Battle Log to the player's own receiver ----- */
+    // tools/aethric-log-server on the home network (Filters > Battle Log > Send To Server). New
+    // rows go out every LOG_SEND_EVERY_MS in batches of LOG_BATCH (a full batch is followed by the
+    // next at once) as text/plain JSON, so the file:// page needs no CORS preflight. A row counts
+    // as sent only once the receiver says ok; a new address sends the whole log again (the
+    // receiver skips rows it has). The phone key is random, made here, and only sent there.
+    var LOG_SENT_KEY = 'gigaBattleSent';
+    var LOG_DEVICE_KEY = 'gigaLogKey';
+    var LOG_BATCH = 500;
+    var LOG_SEND_EVERY_MS = 5 * 60000;
+    var LOG_RETRY_MS = 10 * 60000;
+    var logSend = { busy: false, nextAt: 0, status: '' };
+
+    function logDeviceKey() {
+        var k = null;
+        try { k = localStorage.getItem(LOG_DEVICE_KEY); } catch (e) { k = null; }
+        if (k && /^[A-Za-z0-9_-]{32}$/.test(k)) return k;
+        var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        var c = webApi('crypto'), buf = null, out = '';
+        try { if (c && typeof c.getRandomValues === 'function') { buf = new Uint8Array(32); c.getRandomValues(buf); } } catch (e) { buf = null; }
+        for (var i = 0; i < 32; i++) out += chars.charAt((buf ? buf[i] : Math.floor(Math.random() * 256)) % 64);
+        try { localStorage.setItem(LOG_DEVICE_KEY, out); } catch (e) { /* ignore */ }
+        return out;
+    }
+
+    // Up to `max` rows logged after the row key `last`, oldest first, without loading the log.
+    function battleLogSince(last, max) {
+        return battleLogDb().then(function (db) {
+            if (!db) return (readStored(BATTLE_LOG_LS_KEY) || []).filter(function (r) { return battleRowKey(r) > last; }).slice(0, max);
+            return new Promise(function (resolve) {
+                var out = [];
+                try {
+                    var KR = webApi('IDBKeyRange');
+                    var range = KR && last > 0 ? KR.lowerBound(last, true) : null;
+                    var cur = db.transaction(BATTLE_LOG_STORE, 'readonly').objectStore(BATTLE_LOG_STORE).openCursor(range);
+                    cur.onsuccess = function () {
+                        var c = cur.result;
+                        if (!c || out.length >= max) { resolve(out); return; }
+                        out.push(c.value);
+                        c.continue();
+                    };
+                    cur.onerror = function () { resolve(out); };
+                } catch (e) { resolve(out); }
+            });
+        });
+    }
+
+    function logServerUrl() {
+        var u = String(window.battleLogServer || '').trim();
+        if (!/^https?:\/\/[^\s\/]+/i.test(u)) return '';
+        u = u.replace(/\/+$/, '');
+        return /\/upload$/.test(u) ? u : u + '/upload';
+    }
+
+    function logPayload(rows) {
+        var u = window.currentUser || {};
+        var body = { v: 1, key: logDeviceKey(), hero: { uuid: u.uuid || null, name: u.username || null } };
+        return gzipBase64(JSON.stringify(rows)).then(function (gz) {
+            body.rows_gz = gz;
+            return JSON.stringify(body);
+        }, function () {
+            body.rows = rows;
+            return JSON.stringify(body);
+        });
+    }
+
+    function sendBattleLog(now) {
+        var url = logServerUrl();
+        var f = webApi('fetch');
+        if (!url || typeof f !== 'function' || logSend.busy || now < logSend.nextAt) return;
+        logSend.busy = true;
+        var last = Number((readStored(LOG_SENT_KEY) || {}).last) || 0;
+        var batch = [];
+        battleLogSince(last, LOG_BATCH).then(function (rows) {
+            batch = rows;
+            if (!rows.length) {
+                logSend.nextAt = now + LOG_SEND_EVERY_MS;
+                if (!logSend.status) logSend.status = 'Up to date';
+                return;
+            }
+            return logPayload(rows).then(function (body) {
+                return f.call(window, url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: body });
+            }).then(function (res) {
+                return res.json().then(function (j) { return { res: res, j: j }; }, function () { return { res: res, j: null }; });
+            }).then(function (out) {
+                if (out.res.ok && out.j && out.j.ok) {
+                    var top = last;
+                    for (var i = 0; i < batch.length; i++) top = Math.max(top, battleRowKey(batch[i]));
+                    writeStored(LOG_SENT_KEY, { last: top, at: Date.now() });
+                    logSend.status = 'Sent ' + batch.length + ' fight' + (batch.length === 1 ? '' : 's');
+                    if (batch.length >= LOG_BATCH) {
+                        logSend.nextAt = 0;
+                        setTimeout(function () { sendBattleLog(Date.now()); }, 2000);
+                    } else logSend.nextAt = now + LOG_SEND_EVERY_MS;
+                } else {
+                    logSend.status = 'Server said: ' + ((out.j && out.j.error) || 'HTTP ' + out.res.status) + '; trying again in 10 min';
+                    logSend.nextAt = now + LOG_RETRY_MS;
+                }
+            });
+        }).catch(function () {
+            logSend.status = 'Server not reachable (away from home Wi-Fi?); trying again in 10 min';
+            logSend.nextAt = now + LOG_RETRY_MS;
+        }).then(function () { logSend.busy = false; });
+    }
+
+    function battleLogServerChanged() {
+        writeStored(LOG_SENT_KEY, { last: 0, at: 0 });
+        logSend.nextAt = 0;
+        logSend.status = '';
+    }
+
+    function battleLogSendStatus() {
+        if (!logServerUrl()) return window.battleLogServer ? 'Not an https:// address' : 'Off';
+        var sent = readStored(LOG_SENT_KEY) || {};
+        var ago = sent.at ? Math.round((Date.now() - sent.at) / 60000) : null;
+        return (logSend.status || 'Waiting to send') + (ago != null ? '; last sent ' + (ago < 1 ? 'just now' : ago + ' min ago') : '');
+    }
+
     function copyText(text, done, failed) {
         var fallback = function () {
             var t = document.createElement('textarea');
@@ -3130,6 +3249,7 @@
         setInterval(function () { try { updateWinChance(); } catch (e) { /* ignore */ } }, 400);
         setInterval(function () { try { performExpPotion(Date.now()); } catch (e) { /* ignore */ } }, 1000);
         setInterval(function () { try { freezeGuardCheck(Date.now()); } catch (e) { /* ignore */ } }, 30000);
+        setInterval(function () { try { sendBattleLog(Date.now()); } catch (e) { /* ignore */ } }, 60000);
     }
 
     /* ---- Auto Fisher ---------------------------------------------------- */
@@ -7844,6 +7964,33 @@
             wrap.appendChild(b);
             return b;
         };
+        // Send To Server: the player's own receiver (tools/aethric-log-server) on the home network.
+        var serverInput = document.createElement('input');
+        serverInput.type = 'text';
+        serverInput.className = 'giga-qh-input';
+        serverInput.placeholder = 'https://your-server/aethric-log/';
+        serverInput.value = window.battleLogServer || '';
+        ['keydown', 'keyup', 'keypress'].forEach(function (ev) {
+            serverInput.addEventListener(ev, function (e) { e.stopPropagation(); });
+        });
+        var sendInfo = document.createElement('p');
+        sendInfo.className = 'giga-qh-hint';
+        sendInfo.textContent = battleLogSendStatus();
+        var sendNow = function () {
+            logSend.nextAt = 0;
+            sendBattleLog(Date.now());
+            setTimeout(function () { sendInfo.textContent = battleLogSendStatus(); }, 3000);
+        };
+        serverInput.addEventListener('change', function () {
+            window.battleLogServer = String(serverInput.value || '').trim();
+            saveSettings();
+            battleLogServerChanged();
+            sendInfo.textContent = battleLogSendStatus();
+            sendNow();
+        });
+        wrap.appendChild(makeRow('Send To Server', 'Send new fights every 5 minutes to your own receiver on the home network (the whole log the first time). Empty: off. Only fight rows are sent, never your login', serverInput));
+        wrap.appendChild(sendInfo);
+        logButton('Send Now', sendNow);
         var download = function (name, text, mime) {
             try {
                 var url = URL.createObjectURL(new Blob([text], { type: mime }));
