@@ -708,7 +708,7 @@
             return !isMobSkipped(id) && (!accept || accept(id));
         });
         if (!mobs.length) return null;
-        // Edge Fights: monsters the Win Chance model rates 50-85% before the fight go first, even
+        // Edge Fights: monsters the Win Chance model rates 35-85% before the fight go first, even
         // kinds Skip Losing or the level filters would pass over (they are the point).
         var edge = window.edgeFights ? edgeMobs(mobs) : [];
         if (edge.length) {
@@ -2801,26 +2801,30 @@
     }
 
     // Win Chance before a fight, for a monster on the map: the same features as in the fight, with
-    // the foe at full HP + ward (estimated) and the hero healed: his HP and mana between fights are
-    // passing (Heal Before Fights, potions, the town after a defeat), and rating monsters at 1 HP
-    // right after a defeat made easy ones look like edge fights (picked at 0.79, fought at 0.98).
-    // Gleaming is not shown on the map.
+    // the foe at full HP + ward (estimated). HP is taken as full: Heal Before Fights, potions and the
+    // town after a defeat restore it (rating at 1 HP right after a defeat picked easy monsters at
+    // 0.79 that opened at 0.98). Mana is taken as it is: nothing refills it between fights (the
+    // test warrior opened 23 of 30 fights at 6-14% mana, rated 0.35+ on a full-mana guess, opened
+    // at 0.20 and won 7%). Gleaming is not shown on the map.
     function mapMobChance(m) {
         var size = foeSizeEstimate(m);
         if (!size) return null;
         var u = window.currentUser || {};
+        var h = liveHero() || u;
         var attack = Math.max(1, Number(u.attack) || 1, Number(u.magic) || 1);
         var heroTot = (Number(u.hp) || 1) + (Number(u.ward) || 0);
         var stats = (readStored(MOB_STATS_KEY) || {})[m.name] || {};
         var prior = (FIGHT_MODEL && FIGHT_MODEL.prior) || [4, 5];
         var kn = Number(stats.fights) || 0, kw = Number(stats.wins) || 0;
+        var mana = h.current_mana != null ? h.current_mana : u.current_mana;
+        var maxMana = Number(h.mana || u.mana) || 0;
         return modelChance({
             level_gap: ((Number(m.level) || 0) - (Number(u.level) || 0)) / 50,
             hits_to_kill: Math.log(1 + size / attack),
             foe_vs_hero_hp: Math.log(Math.max(1, size) / Math.max(1, heroTot)),
             hero_hp_frac: 1,
             hero_ward_frac: 1,
-            hero_mana_frac: 1,
+            hero_mana_frac: maxMana > 0 && mana != null ? clamp01(Number(mana) / maxMana) : 1,
             kind_win_rate: (kw + prior[0]) / (kn + prior[1]),
             kind_known: Math.log(1 + kn),
             is_boss: m.is_boss ? 1 : 0,
@@ -2835,7 +2839,9 @@
     // Edge Fights (for a test hero): right-bar monsters the model rates EDGE_MIN..EDGE_MAX before
     // the fight. Those fights teach the model most (the log had ~4% losses, most of them flees),
     // so they are fought to the end. Each pick is remembered by map id (= the battle's entityId).
-    var EDGE_MIN = 0.5;
+    // 35%, not 50%: after the retrain (17,819 fights) the test warrior's tier-8 map held 9 of 91
+    // monsters in 50-85%, and edge picks fell from ~8 a minute to 4 in 9 minutes.
+    var EDGE_MIN = 0.35;
     var EDGE_MAX = 0.85;
     var EDGE_PICK_MS = 10 * 60000;
     var edgePicks = {};
@@ -6158,6 +6164,42 @@
         writeStored(XP_EMPTY_KEY, all);
     }
 
+    // Regions the hero cannot get into are remembered on the device too: the server refuses some
+    // (seen live: Forgotten Isle, tier 8; teleports there were undone and no walk led there), and
+    // a reload sent Best for my tier / One tier up straight back each time. An hour after the
+    // first failure, 3 days after a second one within 3 days; forgotten once the hero gets in.
+    var XP_UNREACH_KEY = 'gigaXpUnreachable';
+    var XP_UNREACH_FIRST_MS = 60 * 60000;
+    var XP_UNREACH_LONG_MS = 3 * 24 * 3600000;
+
+    function xpUnreachableSkipped(uuid, now) {
+        var e = (readStored(XP_UNREACH_KEY) || {})[uuid];
+        return !!(e && Number(e.until) > now);
+    }
+
+    // Returns how long the region is skipped (ms).
+    function noteXpUnreachable(uuid, now) {
+        var all = readStored(XP_UNREACH_KEY) || {};
+        var e = all[uuid];
+        var n = e && now - (Number(e.at) || 0) < XP_UNREACH_LONG_MS ? (Number(e.n) || 0) + 1 : 1;
+        var ms = n >= 2 ? XP_UNREACH_LONG_MS : XP_UNREACH_FIRST_MS;
+        all[uuid] = { n: n, at: now, until: now + ms };
+        writeStored(XP_UNREACH_KEY, all);
+        xpSkipped[uuid] = now + ms;
+        return ms;
+    }
+
+    function forgetXpUnreachable(uuid) {
+        var all = readStored(XP_UNREACH_KEY);
+        if (!all || !all[uuid]) return;
+        delete all[uuid];
+        writeStored(XP_UNREACH_KEY, all);
+    }
+
+    function xpRegionOut(uuid, now) {
+        return xpSkipped[uuid] > now || xpEmptySkipped(uuid, now) || xpUnreachableSkipped(uuid, now);
+    }
+
     function xpRegions(api) {
         return api && typeof api.regions === 'function' ? (api.regions() || []).filter(function (r) { return r && r.uuid; }) : [];
     }
@@ -6179,7 +6221,7 @@
     }
 
     // Best for my tier: the nearest region of the hero's tier (the highest one below it when none).
-    // One tier up: the same one tier higher (harder monsters: Edge Fights finds its 50-85% fights
+    // One tier up: the same one tier higher (harder monsters: Edge Fights finds its 35-85% fights
     // there; at the top tier, the highest region there is).
     // After a tier-up the hero may still lose to his own tier: a tier he keeps fleeing in is left
     // for XP_REGION_HARD_MS (xpHardTier) and the tier below is farmed instead.
@@ -6189,14 +6231,14 @@
         var tier = questHeroTier() + (window.xpRegion === 'up' ? 1 : 0);
         var cap = xpHardTier && now < xpHardTier.until && xpHardTier.tier <= tier ? xpHardTier.tier - 1 : tier;
         if (xpHardTier && now >= xpHardTier.until) { xpHardTier = null; xpAutoPick = null; }
-        if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !(xpSkipped[xpAutoPick.uuid] > now) && !xpEmptySkipped(xpAutoPick.uuid, now)) return xpAutoPick.uuid;
+        if (xpAutoPick && xpAutoPick.tier === tier && xpAutoPick.cap === cap && !xpRegionOut(xpAutoPick.uuid, now)) return xpAutoPick.uuid;
         var me = api.origin();
         var best = null, bestTier = -1, bestD = Infinity;
         var all = xpRegions(api);
         for (var i = 0; i < all.length; i++) {
             var r = all[i];
             var rt = typeof r.tier === 'number' ? r.tier : 0;
-            if (rt > cap || xpSkipped[r.uuid] > now || xpEmptySkipped(r.uuid, now)) continue;
+            if (rt > cap || xpRegionOut(r.uuid, now)) continue;
             var c = typeof api.regionCenter === 'function' ? api.regionCenter(r.uuid) : null;
             if (!c) continue;
             var d = me ? tileDistance(me, c) : 0;
@@ -6208,7 +6250,7 @@
             for (var q = 0; q < all.length; q++) {
                 var qr = all[q], qt = typeof qr.tier === 'number' ? qr.tier : 0;
                 var score = guildQuestRegions[qr.uuid] || 0;
-                if (!score || qt > cap || qt < bestTier - 1 || xpSkipped[qr.uuid] > now || xpEmptySkipped(qr.uuid, now)) continue;
+                if (!score || qt > cap || qt < bestTier - 1 || xpRegionOut(qr.uuid, now)) continue;
                 var qc = typeof api.regionCenter === 'function' ? api.regionCenter(qr.uuid) : null;
                 if (!qc) continue;
                 var qd = me ? tileDistance(me, qc) : 0;
@@ -6301,7 +6343,7 @@
         if (!choice || choice === 'off') return null;
         if (manualMoveHeld(now)) return null;
         if (xpAutoChoice(choice)) return chooseXpRegion(api, now);
-        return xpSkipped[choice] > now ? null : choice;
+        return xpSkipped[choice] > now || xpUnreachableSkipped(choice, now) ? null : choice;
     }
 
     function regionAccept(api, uuid) {
@@ -6309,9 +6351,42 @@
     }
 
     function skipXpRegion(api, uuid, now) {
-        xpSkipped[uuid] = now + XP_REGION_RETRY_MS;
+        var ms = noteXpUnreachable(uuid, now);
         xpState = null;
-        notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + '; trying again in 5 minutes');
+        xpAutoPick = null; // Best for my tier / One tier up: the next nearest region at once
+        notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + '; skipping it for ' + (ms >= XP_UNREACH_LONG_MS ? '3 days' : 'an hour') +
+            (xpAutoChoice(window.xpRegion) ? ', trying another region' : ''));
+    }
+
+    // Teleports undone and no walk moved the hero: either the game's map is stuck (an open card)
+    // or only this region refuses him. A short step decides: if he can move at all, the region
+    // is unreachable; if not, the map is stuck. Returns true while the step is under way.
+    var XP_PROBE_MS = 4000;
+
+    function xpProbeStep(api, xp, uuid, now) {
+        var me = api.origin();
+        if (!xp.probe) {
+            var started = false;
+            var steps = [[3, 0], [-3, 0], [0, 3], [0, -3]];
+            for (var i = 0; i < steps.length && !started; i++) {
+                var to = { x: me.x + steps[i][0], y: me.y + steps[i][1] };
+                var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(to, 3) : null;
+                started = api.walkTo(land && typeof land.x === 'number' ? land : to) !== false;
+            }
+            xp.probe = { at: now, from: { x: me.x, y: me.y }, started: started };
+            if (started) return true;
+        }
+        if (xp.probe.started && me && tileDistance(me, xp.probe.from) >= 1) {
+            xp.probe = null;
+            skipXpRegion(api, uuid, now);
+            return false;
+        }
+        if (xp.probe.started && now - xp.probe.at < XP_PROBE_MS) return true;
+        xp.probe = null;
+        xpStuckUntil = now + XP_REGION_RETRY_MS;
+        xpState = null;
+        notify('Movement seems stuck: the game does not move the hero. Reopen the game if it lasts');
+        return false;
     }
 
     function performXpRegion(api, uuid, now) {
@@ -6341,13 +6416,10 @@
             }
             if (!xp.travel) xp.travel = makeQuestTravel(center, QUEST_TRAVEL_ARRIVE);
             if (now - xp.scanAt >= QUEST_PATROL_SCAN_MS && typeof api.scan === 'function') { xp.scanAt = now; api.scan(); }
+            if (xp.probe) { xpProbeStep(api, xp, uuid, now); return; }
             if (questTravelStep(api, xp.travel, now) === 'failed') {
-                if (tileDistance(api.origin() || me, xp.from) < 1) {
-                    // Neither teleports nor walks move the hero: the game's map is stuck, not the region.
-                    xpStuckUntil = now + XP_REGION_RETRY_MS;
-                    xpState = null;
-                    notify('Movement seems stuck: the game does not move the hero. Reopen the game if it lasts');
-                } else skipXpRegion(api, uuid, now);
+                if (tileDistance(api.origin() || me, xp.from) < 1) xpProbeStep(api, xp, uuid, now);
+                else skipXpRegion(api, uuid, now);
             }
             return;
         }
@@ -6357,6 +6429,7 @@
             xp.patrol = null;
             xp.travel = null;
             xp.idleSince = now;
+            forgetXpUnreachable(uuid);
         }
         // A minute without a fight (counted from the last one): find out why and move on.
         if (xpAutoChoice(window.xpRegion) && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
@@ -7751,7 +7824,7 @@
             window.recordBattles = checked;
             saveSettings();
         }));
-        wrap.appendChild(makeToggle('Edge Fights', 'For a test hero: Auto Battle picks monsters Win Chance rates 50-85% before the fight and fights them to the end (no Auto Exit), so the Battle Log gets the close fights and losses the model learns most from. Costs deaths and XP: keep it off on your main hero', window.edgeFights, function (checked) {
+        wrap.appendChild(makeToggle('Edge Fights', 'For a test hero: Auto Battle picks monsters Win Chance rates 35-85% before the fight and fights them to the end (no Auto Exit), so the Battle Log gets the close fights and losses the model learns most from. Costs deaths and XP: keep it off on your main hero', window.edgeFights, function (checked) {
             window.edgeFights = checked;
             saveSettings();
         }));

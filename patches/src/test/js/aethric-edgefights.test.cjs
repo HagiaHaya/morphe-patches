@@ -36,7 +36,7 @@ test('before a fight, a kind met before gets the same Win Chance as the fight th
     assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
 });
 
-test('right after a defeat (1 HP, no mana) a monster is rated as the healed hero will fight it', () => {
+test('right after a defeat (1 HP) a monster is rated as the healed hero will fight it', () => {
     const g = heroGame();
     const { window } = g;
     window.inBattle = true;
@@ -44,7 +44,23 @@ test('right after a defeat (1 HP, no mana) a monster is rated as the healed hero
     window.gigaBattle = view;
     window.gigaNoteBattleStart(view);
     const inFight = window.__qm.winChance(view); // the hero at full HP and mana
-    Object.assign(window.currentUser, { current_hp: 1, current_mana: 0 });
+    Object.assign(window.currentUser, { current_hp: 1 });
+    g.api.hero = () => window.currentUser;
+    const before = window.__qm.mapMobChance({ id: 'o2', name: 'Great Orc', type_id: 'orc', level: 166, is_boss: false, is_arisen: false, is_berserk: false });
+    assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
+});
+
+test('low mana is kept in the rating: nothing refills it between fights (seen live: fights opened at 6% mana)', () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    const view = battleView(orc());
+    view.actor.mana = 18; // 6% of 300
+    view.battle.party.me = view.actor;
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    const inFight = window.__qm.winChance(view);
+    Object.assign(window.currentUser, { current_hp: 1, current_mana: 18 });
     g.api.hero = () => window.currentUser;
     const before = window.__qm.mapMobChance({ id: 'o2', name: 'Great Orc', type_id: 'orc', level: 166, is_boss: false, is_arisen: false, is_berserk: false });
     assert.ok(Math.abs(before - inFight) < 1e-9, before + ' vs ' + inFight);
@@ -92,7 +108,7 @@ const CLOSE = { id: 'c1', name: 'Troll', level: 179, x: 9, y: 0 };   // 82%
 const HARD = { id: 'h1', name: 'Titan', level: 219, x: 5, y: 0 };    // 8%
 const LOSING = { Troll: { fights: 10, wins: 1, flees: 4, losses: 5, xp: 1, ms: 1, r: 'llffllffwl', rt: 7 } };
 
-test('Edge Fights picks a monster rated 50-85% over a nearer easy one, even a kind Skip Losing would pass over', () => {
+test('Edge Fights picks a monster rated 35-85% over a nearer easy one, even a kind Skip Losing would pass over', () => {
     const g = edgeGame([EASY, CLOSE, HARD], LOSING);
     g.window.edgeFights = true;
     g.window.battleTick();
@@ -105,7 +121,16 @@ test('with Edge Fights off, Auto Battle picks as before', () => {
     assert.deepEqual(g.engaged(), ['e1']);
 });
 
-test('with no monster rated 50-85% in reach, Edge Fights picks as usual', () => {
+test('the band reaches down to 35%: a 40% monster is an edge fight, a 29% one is not', () => {
+    const MID = { id: 'm1', name: 'Ogre', level: 198, x: 6, y: 0 };   // 40%
+    const LOW = { id: 'l1', name: 'Giant', level: 203, x: 2, y: 0 };  // 29%, nearer
+    const g = edgeGame([EASY, LOW, MID]);
+    g.window.edgeFights = true;
+    g.window.battleTick();
+    assert.deepEqual(g.engaged(), ['m1']);
+});
+
+test('with no monster rated 35-85% in reach, Edge Fights picks as usual', () => {
     const g = edgeGame([EASY, HARD]);
     g.window.edgeFights = true;
     g.window.battleTick();
