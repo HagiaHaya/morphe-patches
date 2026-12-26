@@ -1,3 +1,9 @@
+## [1.6.0-dev.67](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.66...v1.6.0-dev.67) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Battle keeps finding monsters ([a4420a0](https://github.com/HagiaHaya/morphe-patches/commit/a4420a0e357effc6a69fb2695490252f3fc313bb))
+
 ## [1.6.0-dev.66](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.65...v1.6.0-dev.66) (2026-12-26)
 
 ### 🐛 Bug Fixes
