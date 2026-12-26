@@ -1,3 +1,9 @@
+## [1.6.0-dev.66](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.65...v1.6.0-dev.66) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Remember empty XP regions; a session refresh no longer ends the fight on screen ([329308c](https://github.com/HagiaHaya/morphe-patches/commit/329308c95f1a909ed951a82be7aed3811b08b9a7))
+
 ## [1.6.0-dev.65](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.64...v1.6.0-dev.65) (2026-12-26)
 
 ### 🐛 Bug Fixes
