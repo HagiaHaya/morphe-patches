@@ -1,3 +1,9 @@
+## [1.6.0-dev.65](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.64...v1.6.0-dev.65) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Record fights as they open; retrain Win Chance with the player's mage ([23a0679](https://github.com/HagiaHaya/morphe-patches/commit/23a067932234537eba013ea5f2735ba8ee2d5164))
+
 ## [1.6.0-dev.64](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.63...v1.6.0-dev.64) (2026-12-25)
 
 ### ✨ New Features
