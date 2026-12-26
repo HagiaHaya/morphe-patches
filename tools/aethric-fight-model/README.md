@@ -30,7 +30,7 @@ XP per minute for a loadout comes from `exp` over the time between fights (`ts` 
 
 ## Edge Fights (more close fights and losses)
 
-Filters > Battle Log > **Edge Fights**, for a test hero: Auto Battle picks monsters the model rates 50-85% *before* the fight (from the map's level and flags, with HP + ward estimated from the kind's last fight or, for a new kind, from its level) and fights them to the end, with no Auto Exit. Those rows have `edge: true`. Pair it with XP Region **One tier up**: at his own tier nearly every monster is rated 85%+.
+Filters > Battle Log > **Edge Fights**, for a test hero: Auto Battle picks monsters the model rates 35-85% *before* the fight (50-85% until the retrain on 17,819 fights left only 9 of 91 tier-8 monsters in that band) (from the map's level and flags, with HP + ward estimated from the kind's last fight or, for a new kind, from its level) and fights them to the end, with no Auto Exit. Those rows have `edge: true`. Pair it with XP Region **One tier up**: at his own tier nearly every monster is rated 85%+.
 
 First run (test warrior, level 169, Lakes of Lyonesse, tier 8, 10.5 min): 161 fights, 79 of them edge picks. Edge picks were 51 won, 23 lost, 5 fled (4 of those were ghost rows); the 150 fights just before (6.7 min at tier 7) were all wins. Fights the model rated 0.50-0.70 at the start were won 48% (mean prediction 0.58), 0.70-0.85 were won 86% (0.78). XP per minute was 1.97M against 0.99M in that tier-7 window (deaths cost no gold); one short window each, so not yet a reason to farm a tier up.
 

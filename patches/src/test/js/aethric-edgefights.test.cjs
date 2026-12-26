@@ -92,7 +92,7 @@ const CLOSE = { id: 'c1', name: 'Troll', level: 179, x: 9, y: 0 };   // 82%
 const HARD = { id: 'h1', name: 'Titan', level: 219, x: 5, y: 0 };    // 8%
 const LOSING = { Troll: { fights: 10, wins: 1, flees: 4, losses: 5, xp: 1, ms: 1, r: 'llffllffwl', rt: 7 } };
 
-test('Edge Fights picks a monster rated 50-85% over a nearer easy one, even a kind Skip Losing would pass over', () => {
+test('Edge Fights picks a monster rated 35-85% over a nearer easy one, even a kind Skip Losing would pass over', () => {
     const g = edgeGame([EASY, CLOSE, HARD], LOSING);
     g.window.edgeFights = true;
     g.window.battleTick();
@@ -105,7 +105,16 @@ test('with Edge Fights off, Auto Battle picks as before', () => {
     assert.deepEqual(g.engaged(), ['e1']);
 });
 
-test('with no monster rated 50-85% in reach, Edge Fights picks as usual', () => {
+test('the band reaches down to 35%: a 40% monster is an edge fight, a 29% one is not', () => {
+    const MID = { id: 'm1', name: 'Ogre', level: 198, x: 6, y: 0 };   // 40%
+    const LOW = { id: 'l1', name: 'Giant', level: 203, x: 2, y: 0 };  // 29%, nearer
+    const g = edgeGame([EASY, LOW, MID]);
+    g.window.edgeFights = true;
+    g.window.battleTick();
+    assert.deepEqual(g.engaged(), ['m1']);
+});
+
+test('with no monster rated 35-85% in reach, Edge Fights picks as usual', () => {
     const g = edgeGame([EASY, HARD]);
     g.window.edgeFights = true;
     g.window.battleTick();

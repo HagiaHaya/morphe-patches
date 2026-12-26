@@ -297,6 +297,60 @@ test('when neither teleport nor walking moves the hero, XP Region says so once a
     assert.ok(g.calls.filter((c, i) => i >= actions && (c[0] === 'walk' || c[0] === 'tp-undone')).length <= 3, 'paused, no storm');
 });
 
+// ---- Regions the hero cannot reach (seen live: Forgotten Isle, an island the server refuses) -----
+
+// The fen lagoon refuses the hero: teleports there are undone and there is no walking path (a walk
+// anywhere far is refused, as across water); short steps around the hero still work.
+function refuseLagoon(g) {
+    const inLagoon = loc => loc.x >= 100 && loc.x <= 140;
+    const tp = g.api.teleportTo, walk = g.api.walkTo;
+    g.api.teleportTo = loc => (inLagoon(loc) ? (g.calls.push(['tp-undone', loc.x, loc.y]), true) : tp(loc));
+    g.api.walkTo = loc => {
+        const me = g.api.origin();
+        if (Math.hypot(loc.x - me.x, loc.y - me.y) > 10) { g.calls.push(['walk-refused', loc.x, loc.y]); return false; }
+        return walk(loc);
+    };
+}
+
+test('a region with no way in is skipped as unreachable, not as a stuck map, and Best for my tier goes elsewhere', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    refuseLagoon(g);
+    await g.battle(40);
+    assert.ok(!/Movement seems stuck/.test(g.toast.textContent), g.toast.textContent);
+    assert.ok(g.teleports().some(([x]) => x === 320), 'went to The Great Bridge (the other tier 2 region)');
+});
+
+test('an unreachable region is remembered after a reload: an hour, then 3 days after a second failure', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'auto';
+    refuseLagoon(g);
+    await g.battle(40);
+    const next = xpGame({ storage });
+    next.window.xpRegion = 'auto';
+    await next.battle(2);
+    assert.deepEqual(next.teleports()[0], [320, 10], 'straight to the bridge after the reload');
+    // An hour later the lagoon is tried again and fails again: now it is skipped for 3 days.
+    const later = xpGame({ storage });
+    later.clock.now = next.clock.now + 61 * 60000;
+    later.window.xpRegion = 'auto';
+    refuseLagoon(later);
+    await later.battle(40);
+    assert.match(later.toast.textContent + ' ' + later.calls.filter(c => c[0] === 'toast').map(c => c[1]).join(' '), /3 days|Great Bridge|cannot reach/);
+    const stored = JSON.parse(storage.gigaXpUnreachable).lagoon;
+    assert.equal(stored.n, 2);
+    assert.ok(stored.until - later.clock.now > 2 * 24 * 3600000, 'skipped for days');
+});
+
+test('a region the hero reaches is no longer remembered as unreachable', async () => {
+    const storage = { gigaXpUnreachable: JSON.stringify({ lagoon: { n: 1, at: 1, until: 2 } }) };
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'lagoon';
+    await g.battle(4);
+    assert.ok(!JSON.parse(storage.gigaXpUnreachable || '{}').lagoon);
+});
+
 // ---- Best for my tier steps down when Auto Exit has fled from most mobs there ----------------
 
 test('best for my tier drops a tier when most mobs there were fled from and nothing is left to fight', async () => {
