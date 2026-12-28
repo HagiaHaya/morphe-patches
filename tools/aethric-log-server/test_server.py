@@ -68,10 +68,10 @@ class ReceiverTest(unittest.TestCase):
     def test_paired_phone_rows_are_stored_once_per_hero(self):
         server.open_pairing(self.root, 30)
         status, body, headers = self.upload([row(1), row(2)])
-        self.assertEqual((status, body['ok'], body['saved'], body['last']), (200, True, 2, 2))
+        self.assertEqual((status, body['ok'], body['saved'], body['last']), (200, True, 2, row(2)['ts']))
         self.assertEqual(headers.get('Access-Control-Allow-Origin'), '*')
         status, body, _ = self.upload([row(2), row(3)], gz=True)
-        self.assertEqual((body['saved'], body['dupes'], body['last']), (1, 1, 3))
+        self.assertEqual((body['saved'], body['dupes'], body['last']), (1, 1, row(3)['ts']))
         self.assertEqual([r['id'] for r in self.stored()], [1, 2, 3])
 
     def test_a_paired_phone_keeps_working_after_pairing_closes_and_restarts(self):
@@ -94,7 +94,7 @@ class ReceiverTest(unittest.TestCase):
         server.open_pairing(self.root, 30)
         self.assertEqual(self.post(b'not json')[0], 400)
         self.assertEqual(self.upload([row(1)], key='short')[0], 400)
-        self.assertEqual(self.upload([{'no': 'ts'}])[0], 400)
+        self.assertEqual(self.upload([{'id': 7}])[0], 400)  # no ts
         self.assertEqual(self.upload([row(i) for i in range(server.MAX_ROWS + 1)])[0], 413)
 
     def test_without_the_path_prefix_and_cors_preflight(self):
@@ -121,6 +121,39 @@ class ReceiverTest(unittest.TestCase):
         status, body, _ = self.upload([r])
         self.assertEqual(body['dupes'], 1)
         self.assertEqual(len(self.stored()), 1)
+
+    def test_a_second_device_for_the_same_hero_starts_its_numbers_at_1_and_nothing_is_lost(self):
+        # The hero moved from the phone (fights numbered up to 3) to a fresh browser profile, whose
+        # Battle Log numbers fights from 1 again: same ids, other times. All are new fights.
+        server.open_pairing(self.root, 30)
+        self.upload([row(1), row(2), row(3)])
+        fresh = [dict(row(i), ts=1798100000000 + i * 1000) for i in (1, 2)]
+        status, body, _ = self.upload(fresh, key=OTHER)
+        self.assertEqual((status, body['saved'], body['dupes']), (200, 2, 0))
+        self.assertEqual(len(self.stored()), 5)
+        # The same fight sent twice (a reset send marker) is still stored once.
+        status, body, _ = self.upload(fresh, key=OTHER)
+        self.assertEqual((body['saved'], body['dupes']), (0, 2))
+
+    def test_rewards_claimed_together_share_a_time_and_are_all_kept(self):
+        server.open_pairing(self.root, 30)
+        rewards = [{'id': 10 + i, 'ts': 1798000000000, 'type': 'reward', 'title': 'World Raid Complete #%d' % i} for i in range(1, 6)]
+        status, body, _ = self.upload(rewards)
+        self.assertEqual((body['saved'], body['dupes']), (5, 0))
+        status, body, _ = self.upload(rewards)
+        self.assertEqual((body['saved'], body['dupes']), (0, 5))
+
+    def test_rows_already_stored_are_recognised_after_a_restart(self):
+        server.open_pairing(self.root, 30)
+        self.upload([row(1), row(2)])
+        # A new receiver process (restart) must still recognise those rows.
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.httpd = server.make_server(self.root, '127.0.0.1', 0)
+        self.base = 'http://127.0.0.1:%d' % self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        status, body, _ = self.upload([row(2), row(3)])
+        self.assertEqual((body['saved'], body['dupes']), (1, 1))
 
 
 if __name__ == '__main__':

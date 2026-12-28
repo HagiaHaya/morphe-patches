@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Aethric Battle Log receiver: phones running the Quick Hacks mod post their new Battle Log rows
-here (Filters > Battle Log > Send To Server), one JSON row per line, one file per hero.
+here (Filters > Battle Log > Send To Server), one JSON row per line, one file per hero; a fight is stored once (matched by its start time `ts` and Battle Log `id`).
 
     server.py serve [--host 0.0.0.0] [--port 8791]   run the receiver
     server.py pair [minutes]                          let new phones register (default 60 min)
@@ -13,7 +13,7 @@ Requests (the /aethric-log prefix is optional, so a reverse-proxy location can p
     POST /aethric-log/upload  body (text/plain, no CORS preflight) JSON:
         {"v": 1, "key": "<phone key>", "hero": {"uuid": ..., "name": ...}, "rows": [...]}
         or "rows_gz": base64(gzip(JSON rows)) instead of "rows".
-        -> {"ok": true, "saved": n, "dupes": m, "last": <highest row id/ts>}
+        -> {"ok": true, "saved": n, "dupes": m, "last": <latest fight time (ms)>}
     GET  /aethric-log/status  -> {"ok": true}
 
 Security: meant for the home network only. Each phone sends a random key it made itself; the
@@ -72,11 +72,21 @@ def pairing_open(root):
 
 
 def row_key(r):
-    v = r.get('id') if r.get('id') is not None else r.get('ts')
+    """A fight's identity within one hero's file: (start time, Battle Log id). The id alone is not
+    enough: every browser profile or phone numbers its fights from 1, so a hero moved to another
+    device (the player's mage onto the test bed) repeats ids the file already holds. The time alone
+    is not enough either: rewards claimed together share one time ('World Raid Complete' #1-#7).
+    A resent row keeps both, so it is still stored once."""
     try:
-        return float(v)
+        ts = float(r.get('ts'))
     except (TypeError, ValueError):
         return None
+    rid = r.get('id')
+    try:
+        rid = float(rid) if rid is not None else None
+    except (TypeError, ValueError):
+        rid = str(rid)
+    return (ts, rid)
 
 
 def hero_folder(hero, digest):
@@ -89,7 +99,7 @@ def hero_folder(hero, digest):
 
 
 class Store:
-    """Appends rows per hero folder, skipping rows already stored (by id, else ts)."""
+    """Appends rows per hero folder, skipping rows already stored (by row_key: time + id)."""
 
     def __init__(self, root):
         self.root = Path(root)
@@ -136,7 +146,7 @@ class Store:
         with (d / 'rows.jsonl').open('a') as f:
             for r in rows:
                 k = row_key(r)
-                last = k if last is None or k > last else last
+                last = k[0] if last is None or k[0] > last else last
                 if k in seen:
                     dupes += 1
                     continue
@@ -212,7 +222,7 @@ def make_server(root=DEFAULT_DIR, host='0.0.0.0', port=8791):
             if len(rows) > MAX_ROWS:
                 return self._send(413, {'ok': False, 'error': 'too many rows'})
             if any(not isinstance(r, dict) or row_key(r) is None for r in rows):
-                return self._send(400, {'ok': False, 'error': 'rows need an id or ts'})
+                return self._send(400, {'ok': False, 'error': 'rows need a ts'})
             digest = hashlib.sha256(key.encode()).hexdigest()
             with LOCK:
                 if not store.accept_device(digest):
