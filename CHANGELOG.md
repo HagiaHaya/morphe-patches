@@ -1,3 +1,13 @@
+## [1.6.0-dev.73](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.72...v1.6.0-dev.73) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Regions the hero was just in are never marked unreachable ([74d78e6](https://github.com/HagiaHaya/morphe-patches/commit/74d78e69cc41880765e8e8fbb8f2388cd5769f6f)), closes [#134](https://github.com/HagiaHaya/morphe-patches/issues/134)
+
+### ✨ New Features
+
+* **Aethric:** Retrain Win Chance on 47,798 fights with sign-limited weights ([7492d43](https://github.com/HagiaHaya/morphe-patches/commit/7492d4340ffa532515d60d335d8ab1adbba881ce))
+
 ## [1.6.0-dev.72](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.71...v1.6.0-dev.72) (2026-12-26)
 
 ### ✨ New Features
