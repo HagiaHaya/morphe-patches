@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T17:10:54",
-  "description": "## [1.6.0-dev.72](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.71...v1.6.0-dev.72) (2026-12-26)\n\n### ✨ New Features\n\n* **Aethric:** Send the Battle Log to your own receiver on the home network ([1d9f01c](https://github.com/HagiaHaya/morphe-patches/commit/1d9f01cbcd77c9071026cc1a6a6e631fcb3729a5))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.72/patches-1.6.0-dev.72.mpp",
+  "created_at": "2026-12-28T18:46:46",
+  "description": "## [1.6.0-dev.73](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.72...v1.6.0-dev.73) (2026-12-28)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Regions the hero was just in are never marked unreachable ([74d78e6](https://github.com/HagiaHaya/morphe-patches/commit/74d78e69cc41880765e8e8fbb8f2388cd5769f6f)), closes [#134](https://github.com/HagiaHaya/morphe-patches/issues/134)\n\n### ✨ New Features\n\n* **Aethric:** Retrain Win Chance on 47,798 fights with sign-limited weights ([7492d43](https://github.com/HagiaHaya/morphe-patches/commit/7492d4340ffa532515d60d335d8ab1adbba881ce))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.73/patches-1.6.0-dev.73.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.72"
+  "version": "1.6.0-dev.73"
 }
