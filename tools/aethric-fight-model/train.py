@@ -21,7 +21,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from sklearn.linear_model import LogisticRegression
+from scipy.optimize import minimize
+from scipy.special import expit
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
 FEATURES = [
@@ -41,11 +42,22 @@ FEATURES = [
     "kind_hit_frac",    # hardest hit this kind dealt in an earlier fight / (hero total HP + ward)
 ]
 PRIOR_WINS, PRIOR_N = 4.0, 5.0  # kind win rate smoothing: (wins + 4) / (fights + 5)
-# Features the start-of-fight snapshots cannot teach: the hero's ward is full at the start in
-# 17,794 of 17,819 logged fights, so its weight only trades off against the intercept, and a fitted
-# negative weight (seen: -1.01) would make the live chance rise as the ward is lost. Left out of the
-# fit (weight 0); the live chance follows the hero's HP once the ward is gone.
-UNFIT = ("hero_ward_frac",)
+# Features the start-of-fight snapshots cannot teach (weight 0):
+# - hero_ward_frac: the hero's ward is full at the start in 17,794 of 17,819 logged fights, so its
+#   weight only traded off against the intercept (came out at -1.01: the live chance would rise as
+#   the ward is lost).
+# - foe_vs_hero_hp: at the start it measures the foe's size, as hits_to_kill does; fitted together,
+#   hits_to_kill came out at +1.06 on 47,780 fights (the live chance would FALL as the foe loses HP)
+#   or at 0 with SIGNS (the chance would not follow the foe's HP at all). With foe_vs_hero_hp at 0,
+#   hits_to_kill carries the size (-0.41) and the chance rises as the foe is worn down; held-out
+#   Brier 0.0504 against 0.0511 with both.
+UNFIT = ("hero_ward_frac", "foe_vs_hero_hp")
+# Directions physics fixes (-1: can only lower the chance, +1: only raise it); the fit keeps these
+# weights on their side of 0.
+SIGNS = {
+    "level_gap": -1, "hits_to_kill": -1, "foe_vs_hero_hp": -1, "kind_hit_frac": -1,
+    "hero_hp_frac": 1, "hero_mana_frac": 1, "kind_win_rate": 1,
+}
 
 JS = Path(__file__).resolve().parents[2] / "patches/src/main/resources/aethric/giga-quickhacks.js"
 
@@ -210,12 +222,40 @@ def matrix(fights):
     return np.array(X), np.array(y)
 
 
-def fit(X, y):
-    """Logistic regression with the UNFIT features held at 0 (an all-zero column gets weight 0)."""
-    X = np.array(X, dtype=float)
-    for f in UNFIT:
-        X[:, FEATURES.index(f)] = 0.0
-    return LogisticRegression(max_iter=2000).fit(X, y)
+class Model:
+    """A fitted logistic model with scikit-learn's coef_ / intercept_ / predict_proba."""
+
+    def __init__(self, w, b):
+        self.coef_ = np.array([w], dtype=float)
+        self.intercept_ = np.array([b], dtype=float)
+
+    def predict_proba(self, X):
+        p = expit(np.asarray(X, dtype=float) @ self.coef_[0] + self.intercept_[0])
+        return np.column_stack([1 - p, p])
+
+
+def fit(X, y, C=1.0, signs=True):
+    """L2 logistic regression (scikit-learn's default objective: 0.5 |w|^2 + C * log loss, intercept
+    not penalised) solved with L-BFGS-B: UNFIT weights held at 0, SIGNS weights kept on their side."""
+    X = np.asarray(X, dtype=float)
+    y = np.asarray(y, dtype=float)
+    n = X.shape[1]
+    bounds = []
+    for f in FEATURES:
+        s = SIGNS.get(f) if signs else None
+        bounds.append((0.0, 0.0) if f in UNFIT else (0.0, None) if s == 1 else (None, 0.0) if s == -1 else (None, None))
+    bounds.append((None, None))
+
+    def objective(theta):
+        w, b = theta[:n], theta[n]
+        z = X @ w + b
+        d = expit(z) - y
+        loss = 0.5 * w @ w + C * float(np.sum(np.logaddexp(0.0, z) - y * z))
+        return loss, np.concatenate([C * (X.T @ d) + w, [C * d.sum()]])
+
+    res = minimize(objective, np.zeros(n + 1), jac=True, method="L-BFGS-B", bounds=bounds,
+                   options={"maxiter": 10000, "maxfun": 20000})
+    return Model(res.x[:n], res.x[n])
 
 
 def evaluate(X, y):
