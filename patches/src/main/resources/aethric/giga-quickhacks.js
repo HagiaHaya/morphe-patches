@@ -6316,6 +6316,26 @@
         writeStored(XP_UNREACH_KEY, all);
     }
 
+    // Regions the hero was inside lately are reachable by definition: a failed trip back (seen
+    // live: Teleport To Mobs left him just outside Northern Reaches, each teleport back was followed
+    // by the next fight near the same spot, and walking stalled there) only skips them for
+    // XP_REGION_RETRY_MS. Remembered on the device for XP_REACHED_MS.
+    var XP_REACHED_KEY = 'gigaXpReached';
+    var XP_REACHED_MS = 6 * 3600000;
+
+    function noteXpReached(uuid, now) {
+        var all = readStored(XP_REACHED_KEY) || {};
+        var at = Number(all[uuid]) || 0;
+        if (at > 0 && now - at < 60000) return;
+        all[uuid] = now;
+        writeStored(XP_REACHED_KEY, all);
+    }
+
+    function xpReachedLately(uuid, now) {
+        var at = Number((readStored(XP_REACHED_KEY) || {})[uuid]) || 0;
+        return at > 0 && now - at < XP_REACHED_MS;
+    }
+
     function xpRegionOut(uuid, now) {
         return xpSkipped[uuid] > now || xpEmptySkipped(uuid, now) || xpUnreachableSkipped(uuid, now);
     }
@@ -6470,12 +6490,20 @@
         return function (id) { return inRegionBounds(api, uuid, api.mob(id)); };
     }
 
-    function skipXpRegion(api, uuid, now) {
-        var ms = noteXpUnreachable(uuid, now);
+    // `proof`: the region itself refuses the hero (no land at its centre, or he can move but gets no
+    // nearer). Only then, and only if he was not inside it lately, is it remembered as unreachable;
+    // otherwise it is skipped for XP_REGION_RETRY_MS (a walk that stalled, a fight in the way).
+    function skipXpRegion(api, uuid, now, proof) {
         xpState = null;
         xpAutoPick = null; // Best for my tier / One tier up: the next nearest region at once
-        notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + '; skipping it for ' + (ms >= XP_UNREACH_LONG_MS ? '3 days' : 'an hour') +
-            (xpAutoChoice(window.xpRegion) ? ', trying another region' : ''));
+        var also = xpAutoChoice(window.xpRegion) ? ', trying another region' : '';
+        if (!proof || xpReachedLately(uuid, now)) {
+            xpSkipped[uuid] = now + XP_REGION_RETRY_MS;
+            notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + ' right now; trying again in 5 minutes' + also);
+            return;
+        }
+        var ms = noteXpUnreachable(uuid, now);
+        notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + '; skipping it for ' + (ms >= XP_UNREACH_LONG_MS ? '3 days' : 'an hour') + also);
     }
 
     // Teleports undone and no walk moved the hero: either the game's map is stuck (an open card)
@@ -6498,7 +6526,7 @@
         }
         if (xp.probe.started && me && tileDistance(me, xp.probe.from) >= 1) {
             xp.probe = null;
-            skipXpRegion(api, uuid, now);
+            skipXpRegion(api, uuid, now, true);
             return false;
         }
         if (xp.probe.started && now - xp.probe.at < XP_PROBE_MS) return true;
@@ -6521,7 +6549,7 @@
             if (xp.phase !== 'travel') { xp.phase = 'travel'; xp.travel = null; xp.tpAt = 0; xp.tpTries = 0; xp.walk = false; xp.from = null; }
             if (!xp.from) xp.from = { x: me.x, y: me.y };
             var center = typeof api.regionCenter === 'function' ? api.regionCenter(uuid) : null;
-            if (!center) { skipXpRegion(api, uuid, now); return; }
+            if (!center) { skipXpRegion(api, uuid, now, true); return; }
             if (questTeleports() && !xp.walk) {
                 if (xp.tpAt && now - xp.tpAt < XP_REGION_ARRIVE_MS) return;
                 // Only a teleport the game undid (the hero is back where he teleported from) counts;
@@ -6531,7 +6559,7 @@
                 var land = typeof api.nearestWalkable === 'function' ? api.nearestWalkable(center) : null;
                 xp.tpAt = now;
                 xp.tpFrom = { x: me.x, y: me.y };
-                if (api.teleportTo(land && typeof land.x === 'number' ? land : center) === false) skipXpRegion(api, uuid, now);
+                if (api.teleportTo(land && typeof land.x === 'number' ? land : center) === false) skipXpRegion(api, uuid, now, true);
                 return;
             }
             if (!xp.travel) xp.travel = makeQuestTravel(center, QUEST_TRAVEL_ARRIVE);
@@ -6539,7 +6567,7 @@
             if (xp.probe) { xpProbeStep(api, xp, uuid, now); return; }
             if (questTravelStep(api, xp.travel, now) === 'failed') {
                 if (tileDistance(api.origin() || me, xp.from) < 1) xpProbeStep(api, xp, uuid, now);
-                else skipXpRegion(api, uuid, now);
+                else skipXpRegion(api, uuid, now, false); // he moved: a stalled walk, not a refusal
             }
             return;
         }
@@ -6551,6 +6579,7 @@
             xp.idleSince = now;
             forgetXpUnreachable(uuid);
         }
+        noteXpReached(uuid, now);
         // A minute without a fight (counted from the last one): find out why and move on.
         if (xpAutoChoice(window.xpRegion) && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
             xp.idleSince = now;

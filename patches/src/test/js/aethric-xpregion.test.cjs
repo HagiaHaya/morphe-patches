@@ -351,6 +351,54 @@ test('a region the hero reaches is no longer remembered as unreachable', async (
     assert.ok(!JSON.parse(storage.gigaXpUnreachable || '{}').lagoon);
 });
 
+// Seen live (Northern Reaches): Teleport To Mobs left the hero just outside the region he was
+// fighting in, every teleport back was followed by the next fight near the same spot (so it looked
+// undone), and walking stalled there: the region was marked unreachable for an hour, then 3 days.
+test('a region the hero was just inside is never marked unreachable: a failed trip back only skips it for 5 minutes', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'lagoon';
+    g.moveHero(120, 10);
+    await g.battle(4); // patrolling inside
+    g.moveHero(145, 25); // a fight left him just outside
+    refuseLagoon(g);
+    await g.battle(60);
+    assert.ok(!JSON.parse(storage.gigaXpUnreachable || '{}').lagoon, 'not stored: ' + storage.gigaXpUnreachable);
+    assert.doesNotMatch(g.toast.textContent, /an hour|3 days/);
+    // A reload: still not remembered, the lagoon is tried again at once.
+    const next = xpGame({ storage });
+    next.window.xpRegion = 'lagoon';
+    await next.battle(2);
+    assert.deepEqual(next.teleports()[0], [120, 10]);
+});
+
+test('a region reached within the last 6 hours stays reachable after a reload', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'lagoon';
+    g.moveHero(120, 10);
+    await g.battle(4);
+    const next = xpGame({ storage });
+    next.clock.now = g.clock.now + 2 * 3600000;
+    next.window.xpRegion = 'lagoon';
+    next.moveHero(0, 0);
+    refuseLagoon(next);
+    await next.battle(60);
+    assert.ok(!JSON.parse(storage.gigaXpUnreachable || '{}').lagoon, 'not stored: ' + storage.gigaXpUnreachable);
+});
+
+test('a walk towards the region that gets part of the way and stalls is not proof it is unreachable', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'lagoon';
+    g.window.autoQuestTeleport = false;
+    const walk = g.api.walkTo;
+    g.api.walkTo = loc => (g.api.origin().x >= 60 ? false : walk({ x: Math.min(loc.x, 60), y: loc.y })); // stops at 60
+    await g.battle(60);
+    assert.ok(!JSON.parse(storage.gigaXpUnreachable || '{}').lagoon, 'not stored: ' + storage.gigaXpUnreachable);
+    assert.match(g.toast.textContent, /5 minutes/);
+});
+
 // ---- Best for my tier steps down when Auto Exit has fled from most mobs there ----------------
 
 test('best for my tier drops a tier when most mobs there were fled from and nothing is left to fight', async () => {
