@@ -1478,6 +1478,7 @@
             document.body.appendChild(upgradeFab);
         }
         if (upgradeFab) upgradeFab.style.display = show ? 'block' : 'none';
+        if (show) { try { noteSmithState(window.gigaSmith, Date.now()); } catch (e) { /* ignore */ } }
         if (!show) closeUpgradePanel();
     }
     if (typeof setInterval === 'function') setInterval(function () { try { syncUpgradeFab(); } catch (e) { /* ignore */ } }, 1000);
@@ -1801,6 +1802,110 @@
         var later = Object.keys(need).filter(function (id) { return (have[id] || 0) < need[id]; });
         if (later.length && !row.blocked) row.note = 'later steps need ' + later.map(function (id) { return (need[id] - (have[id] || 0)) + ' more ' + matName(item, id); }).join(', ');
         return row;
+    }
+
+    // Running upgrades as last seen at a Blacksmith (opening one collects finished upgrades):
+    // { <uuid>: {to, from, readyAt, before: {<bonus>: n}, gold, orns, minutes, name, place, shop} }.
+    var UPGRADES_ONGOING_KEY = 'gigaUpgradesOngoing';
+    var upgradePlanCache = null;
+
+    function bonusSnapshot(item) {
+        var out = {};
+        for (var k in item) if (Object.prototype.hasOwnProperty.call(item, k) && /_bonus$/.test(k) && typeof item[k] === 'number') out[k] = item[k];
+        return out;
+    }
+
+    function upgradeLogRow(name, place, from, to, gain, gold, orns, minutes, via, now) {
+        battleLogAdd({ type: 'upgrade', ts: now, name: name, place: place, from: from, to: to, gain: gain, gold: gold, orns: orns, minutes: minutes, via: via });
+    }
+
+    function noteSmithState(smith, now) {
+        if (!smith) return;
+        var known = readStored(UPGRADES_ONGOING_KEY) || {};
+        var changed = false;
+        var shop = smith.shop && smith.shop.uuid || null;
+        var finished = Array.isArray(smith.finishedUpgrades) ? smith.finishedUpgrades : [];
+        var done = {};
+        for (var f = 0; f < finished.length; f++) {
+            var fit = finished[f] && (finished[f].item || finished[f]);
+            var k = fit && known[fit.uuid];
+            if (!k) continue;
+            done[fit.uuid] = true;
+            var after = bonusSnapshot(fit), gain = {};
+            var keys = Object.keys(after).concat(Object.keys(k.before || {}));
+            for (var j = 0; j < keys.length; j++) {
+                var d = (after[keys[j]] || 0) - ((k.before || {})[keys[j]] || 0);
+                if (d) gain[keys[j].replace(/_bonus$/, '')] = d;
+            }
+            upgradeLogRow(fit.name, fit.place || k.place, k.from, Number(finished[f].level) || k.to, gain, k.gold, k.orns, k.minutes, 'blacksmith', now);
+            delete known[fit.uuid];
+            changed = true;
+        }
+        var ongoing = smith.ongoingUpgrades;
+        if (Array.isArray(ongoing)) {
+            var seen = {};
+            for (var o = 0; o < ongoing.length; o++) {
+                var it = ongoing[o] && (ongoing[o].item || ongoing[o]);
+                if (!it || !it.uuid) continue;
+                seen[it.uuid] = true;
+                var to = Number(ongoing[o].level) || (Number(it.level) || 0) + 1;
+                var ready = now + (Number(ongoing[o].time_left) || 0) * 60000;
+                var have = known[it.uuid];
+                if (!have || have.to !== to) {
+                    var lvl = Number(it.level) || to - 1;
+                    known[it.uuid] = { to: to, from: lvl < to ? lvl : to - 1, readyAt: ready, before: bonusSnapshot(it), gold: Number(it.upgrade_cost_gold) || null,
+                        orns: Number(it.upgrade_cost_orns) || null, minutes: Number(it.upgrade_cost_time) || null, name: it.name, place: it.place, shop: shop };
+                    changed = true;
+                } else if (Math.abs((have.readyAt || 0) - ready) > 120000) {
+                    have.readyAt = ready;
+                    changed = true;
+                }
+            }
+            // Gone from this Blacksmith without finishing here: collected elsewhere or cancelled.
+            for (var u in known) {
+                if (Object.prototype.hasOwnProperty.call(known, u) && known[u].shop === shop && shop && !seen[u] && !done[u]) { delete known[u]; changed = true; }
+            }
+        }
+        if (changed) { writeStored(UPGRADES_ONGOING_KEY, known); upgradePlanCache = null; }
+    }
+
+    // The first step of a plan row: a whetstone (anywhere) or a Blacksmith step (one must be open).
+    function doUpgradeStep(row) {
+        var done = function (ok, message) { return Promise.resolve({ ok: ok, message: message }); };
+        if (!row || row.blocked) return done(false, row && row.blocked ? row.blocked.text : 'Nothing to do');
+        var step = row.steps && row.steps[0];
+        var item = row.item;
+        if (!step || !item) return done(false, 'Nothing to do');
+        if (step.whetstone) {
+            var bridge = window.gigaQuestBridge;
+            if (!bridge || typeof bridge.post !== 'function') return done(false, 'The game is not ready yet');
+            return fetchInventory().then(function (inv) {
+                var stone = (inv || []).filter(function (x) { return x && x.action_key === step.whetstone && Number(x.count) > 0; })[0];
+                if (!stone) return { ok: false, message: 'No whetstone left' };
+                return bridge.post(String(window.SERVER_URI || '') + '/api/player/', { type_id: stone.id, action: 'item', target_uuid: item.uuid }).then(function (res) {
+                    if (!res || res.success === false) return { ok: false, message: (res && res.message) || 'The game refused the whetstone' };
+                    upgradeLogRow(item.name, item.place, step.from, step.to, step.gain, 0, 0, 0, 'whetstone', Date.now());
+                    upgradePlanCache = null;
+                    return { ok: true, message: item.name + ' → +' + step.to + ' (whetstone)' };
+                }, function () { return { ok: false, message: 'Request failed' }; });
+            });
+        }
+        var smith = window.gigaSmith;
+        if (!smith || typeof smith.gigaUpgrade !== 'function') return done(false, 'Open a Blacksmith for this step');
+        try {
+            if (typeof smith.canUpgrade === 'function' && smith.canUpgrade(item) === false) return done(false, 'The Blacksmith cannot upgrade it now');
+        } catch (e) { /* the game's check failed: let the server decide */ }
+        return new Promise(function (resolve) {
+            smith.gigaUpgrade(item.uuid, function (ok, data) {
+                if (!ok) { resolve({ ok: false, message: (data && data.message) || 'The game refused the upgrade' }); return; }
+                var known = readStored(UPGRADES_ONGOING_KEY) || {};
+                known[item.uuid] = { to: step.to, from: step.from, readyAt: Date.now() + (Number(step.minutes) || 0) * 60000, before: bonusSnapshot(item),
+                    gold: step.gold, orns: step.orns, minutes: step.minutes, name: item.name, place: item.place, shop: smith.shop && smith.shop.uuid || null };
+                writeStored(UPGRADES_ONGOING_KEY, known);
+                upgradePlanCache = null;
+                resolve({ ok: true, message: item.name + ' → +' + step.to + ' started' });
+            });
+        });
     }
 
     /* ---- Auto Junk ------------------------------------------------------ */

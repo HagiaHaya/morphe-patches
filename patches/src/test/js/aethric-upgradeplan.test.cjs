@@ -231,3 +231,64 @@ test('without next-tier regions only the region now counts', () => {
     assert.equal(r.gainNext, 0);
     assert.ok(Math.abs(r.gain - r.gainNow) < 1e-12);
 });
+
+// ---- Running upgrades, upgrade log, next step ------------------------------------------------
+async function settle(g) { for (let i = 0; i < 6; i++) await g.flush(); }
+const upgradeRows = async g => plain(await g.window.__qm.battleLogAll()).filter(r => r.type === 'upgrade');
+
+test('blacksmith visit remembers running upgrades and logs finished ones', async () => {
+    const storage = {};
+    const g = questGame(storage);
+    g.clock.now = 5000000;
+    const staff = { uuid: 't1', name: 'Tiamat Staff (Level 3)', place: 'weapon', level: 3, magic_bonus: 451, upgrade_cost_gold: 2441250, upgrade_cost_orns: 60, upgrade_cost_time: 180 };
+    g.window.__qm.noteSmithState({ ongoingUpgrades: [{ item: staff, level: 4, time_left: 179 }], finishedUpgrades: [] }, g.clock.now);
+    const known = JSON.parse(storage.gigaUpgradesOngoing);
+    assert.equal(known.t1.to, 4);
+    assert.equal(known.t1.readyAt, 5000000 + 179 * 60000);
+    const done = Object.assign({}, staff, { name: 'Tiamat Staff (Level 4)', level: 4, magic_bonus: 493 });
+    g.window.__qm.noteSmithState({ ongoingUpgrades: [], finishedUpgrades: [{ item: done, level: 4 }] }, g.clock.now + 3 * 3600000);
+    await settle(g);
+    const rows = await upgradeRows(g);
+    assert.equal(rows.length, 1);
+    assert.deepEqual([rows[0].from, rows[0].to, rows[0].gain.magic, rows[0].gold, rows[0].via, rows[0].place], [3, 4, 42, 2441250, 'blacksmith', 'weapon']);
+    assert.ok(!JSON.parse(storage.gigaUpgradesOngoing).t1);
+    // Seen again (the card stays until dismissed): logged once only.
+    g.window.__qm.noteSmithState({ ongoingUpgrades: [], finishedUpgrades: [{ item: done, level: 4 }] }, g.clock.now + 3 * 3600000);
+    await settle(g);
+    assert.equal((await upgradeRows(g)).length, 1);
+});
+
+test('whetstone step posts the stone and logs it', async () => {
+    const g = questGame({});
+    g.responses['GET /api/inventory/'] = { success: true, result: [{ uuid: 'sx', id: 'stone-id', action_key: 'upgrade_weapon_2', count: 4 }] };
+    const row = { slot: 'weapon', item: tiamat(), blocked: null, steps: [{ from: 1, to: 2, gain: { magic: 84 }, gold: 813750, whetstone: 'upgrade_weapon_2', minutes: 60, orns: 20 }] };
+    const res = plain(await g.window.__qm.doUpgradeStep(row));
+    await settle(g);
+    assert.equal(res.ok, true, res.message);
+    const post = g.calls.find(c => c[0] === 'post' && /\/api\/player\/$/.test(c[1]));
+    assert.deepEqual(plain(post[2]), { type_id: 'stone-id', action: 'item', target_uuid: 't1' });
+    const rows = await upgradeRows(g);
+    assert.deepEqual([rows[0].from, rows[0].to, rows[0].via, rows[0].gold], [1, 2, 'whetstone', 0]);
+});
+
+test('blacksmith step needs the Blacksmith open, then starts and is remembered', async () => {
+    const storage = {};
+    const g = questGame(storage);
+    const t = tiamat({ level: 3, magic_bonus: 451 });
+    const row = { slot: 'weapon', item: t, blocked: null, steps: [{ from: 3, to: 4, gain: { magic: 42 }, gold: 2441250, whetstone: null, minutes: 180, orns: 60 }] };
+    const closed = plain(await g.window.__qm.doUpgradeStep(row));
+    assert.equal(closed.ok, false);
+    assert.match(closed.message, /Blacksmith/);
+    const started = [];
+    g.window.gigaSmith = { canUpgrade: () => true, gigaUpgrade: (uuid, cb) => { started.push(uuid); cb(true, { success: true }); } };
+    const res = plain(await g.window.__qm.doUpgradeStep(row));
+    assert.equal(res.ok, true, res.message);
+    assert.deepEqual(started, ['t1']);
+    assert.equal(JSON.parse(storage.gigaUpgradesOngoing).t1.to, 4);
+});
+
+test('blocked row is refused', async () => {
+    const g = questGame({});
+    const res = plain(await g.window.__qm.doUpgradeStep({ item: tiamat(), blocked: { reason: 'gold', text: 'below the gold reserve' }, steps: [] }));
+    assert.deepEqual([res.ok, res.message], [false, 'below the gold reserve']);
+});
