@@ -85,14 +85,14 @@ test('region stats: win rate, seconds, xp per region tier', () => {
     rows.push(fight(50, 'raid', 9000, 0), fight(500, 'won', 1000, 5));
     const s = plain(q.regionStats(rows, REGIONS, 7));
     assert.deepEqual([s.now.fights, s.now.p, s.now.seconds, s.now.xp, s.now.estimated], [40, 0.75, 2.5, 80000, false]);
-    assert.deepEqual([s.next.fights, s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [5, 0.5, 3, 120000, true]);
+    assert.deepEqual([s.next.fights, s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [5, 0.77, 3, 120000, true]);
 });
 
 test('no rows: estimated stats', () => {
     const { q } = qm();
     const s = plain(q.regionStats([], REGIONS, 7));
     assert.deepEqual([s.now.p, s.now.seconds, s.now.xp, s.now.estimated], [0.98, 2, 80000, true]);
-    assert.deepEqual([s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [0.5, 2, 80000, true]);
+    assert.deepEqual([s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [0.77, 2, 80000, true]);
 });
 
 test('top tier: next is null', () => {

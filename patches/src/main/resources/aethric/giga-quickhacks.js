@@ -1567,9 +1567,12 @@
     // How much a stat is worth: starting values from the 2026-12-29 gear test on the player's
     // mage (+4.5% magic: -3.3% fight time; +136 resistance on 1,971 defense+resistance: -29% HP
     // lost per fight; a death costs the lost fight plus 18 s). Phase 3 trains these on the box.
+    // estimate_p_next: the mage's first tier-8 run on the bed (Lakes of Lyonesse, 2026-12-29,
+    // 481 fights) won 76.5% (lost 7%, fled 17%); the same run found defense and resistance about
+    // equal there (swapping 549 resistance for 483 defense: HP lost 0.90 [0.68-1.32]).
     // GEAR_MODEL:BEGIN (hand-set; tools/aethric-gear-model will generate it)
     var GEAR_MODEL = {"speed_exp": 0.76, "hp_lost_exp": 5.1, "loss_from_hp": 1, "death_seconds": 18,
-        "estimate_p_now": 0.98, "estimate_p_next": 0.5, "estimate_seconds": 2, "estimate_xp": 80000,
+        "estimate_p_now": 0.98, "estimate_p_next": 0.77, "estimate_seconds": 2, "estimate_xp": 80000,
         "min_fights": 30, "blend_levels": 10, "tier_levels": {"8": 175}};
     // GEAR_MODEL:END
 
