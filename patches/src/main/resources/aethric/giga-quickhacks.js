@@ -1555,6 +1555,82 @@
         return out;
     }
 
+    // How much a stat is worth: starting values from the 2026-12-29 gear test on the player's
+    // mage (+4.5% magic: -3.3% fight time; +136 resistance on 1,971 defense+resistance: -29% HP
+    // lost per fight; a death costs the lost fight plus 18 s). Phase 3 trains these on the box.
+    // GEAR_MODEL:BEGIN (hand-set; tools/aethric-gear-model will generate it)
+    var GEAR_MODEL = {"speed_exp": 0.76, "hp_lost_exp": 5.1, "loss_from_hp": 1, "death_seconds": 18,
+        "estimate_p_now": 0.98, "estimate_p_next": 0.5, "estimate_seconds": 2, "estimate_xp": 80000,
+        "min_fights": 30, "blend_levels": 10, "tier_levels": {"8": 175}};
+    // GEAR_MODEL:END
+
+    // Battle Log rows of the last `days` days, newest first, without loading the whole log.
+    function battleLogRecent(days) {
+        var since = Date.now() - days * 86400000;
+        return battleLogDb().then(function (db) {
+            if (!db) {
+                return (readStored(BATTLE_LOG_LS_KEY) || []).filter(function (r) { return r && r.ts >= since; })
+                    .sort(function (a, b) { return b.ts - a.ts; });
+            }
+            return new Promise(function (resolve) {
+                var out = [];
+                try {
+                    var cur = db.transaction(BATTLE_LOG_STORE, 'readonly').objectStore(BATTLE_LOG_STORE).openCursor(null, 'prev');
+                    cur.onsuccess = function () {
+                        var c = cur.result;
+                        if (!c || !c.value || c.value.ts < since) { resolve(out); return; }
+                        out.push(c.value);
+                        c.continue();
+                    };
+                    cur.onerror = function () { resolve(out); };
+                } catch (e) { resolve(out); }
+            });
+        });
+    }
+
+    function regionTierAt(regions, x, y) {
+        if (x == null || y == null) return null;
+        for (var i = 0; i < regions.length; i++) {
+            var b = regions[i].bounds || [];
+            for (var j = 0; j < b.length; j++) {
+                if (x >= b[j].left && x <= b[j].right && y >= b[j].top && y <= b[j].bottom) return regions[i].tier;
+            }
+        }
+        return null;
+    }
+
+    // Win rate, seconds per fight and XP per won fight in the regions of the hero's tier (now)
+    // and of the next tier (next; null at the top tier). Under min_fights: estimated.
+    function regionStats(rows, regions, heroTier) {
+        var acc = {};
+        var list = rows || [];
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i];
+            if (!r || (r.outcome !== 'won' && r.outcome !== 'lost' && r.outcome !== 'fled')) continue;
+            var t = regionTierAt(regions || [], r.x, r.y);
+            if (t == null) continue;
+            var a = acc[t] || (acc[t] = { fights: 0, won: 0, ms: 0, xp: 0 });
+            a.fights++;
+            a.ms += Number(r.ms) || 0;
+            if (r.outcome === 'won') { a.won++; a.xp += Number(r.exp) || 0; }
+        }
+        var hasTier = function (t) { return (regions || []).some(function (g) { return g.tier === t; }); };
+        var make = function (t, fallback, estimateP) {
+            var a = acc[t];
+            var s = {
+                fights: a ? a.fights : 0,
+                p: a && a.fights ? a.won / a.fights : estimateP,
+                seconds: a && a.fights ? a.ms / a.fights / 1000 : (fallback ? fallback.seconds : GEAR_MODEL.estimate_seconds),
+                xp: a && a.won ? a.xp / a.won : (fallback ? fallback.xp : GEAR_MODEL.estimate_xp),
+                estimated: !a || a.fights < GEAR_MODEL.min_fights
+            };
+            if (s.estimated) s.p = estimateP;
+            return s;
+        };
+        var now = make(heroTier, null, GEAR_MODEL.estimate_p_now);
+        return { now: now, next: hasTier(heroTier + 1) ? make(heroTier + 1, now, GEAR_MODEL.estimate_p_next) : null };
+    }
+
     /* ---- Auto Junk ------------------------------------------------------ */
     // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
     // the shop's own "Sell junk" whenever a shop is open (potion refill trips, tours, the player).

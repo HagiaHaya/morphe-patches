@@ -68,3 +68,42 @@ test('candidates: usable by job id, unlocked, upgradable, by slot', () => {
     assert.deepEqual(c.weapon.spares.map(i => i.uuid), ['t1']);
     assert.equal(c.weapon.worn, null);
 });
+
+// ---- Region stats ---------------------------------------------------------------------------
+const REGIONS = [
+    { uuid: 'mines', tier: 7, bounds: [{ left: 0, right: 100, top: 0, bottom: 100 }] },
+    { uuid: 'lakes', tier: 8, bounds: [{ left: 200, right: 300, top: 0, bottom: 100 }] }
+];
+const fight = (x, outcome, ms, exp, ts = 1) => ({ ts, type: 'world:monster', x, y: 50, outcome, ms, exp, foes: [{ name: 'Orc', level: 160 }] });
+
+test('region stats: win rate, seconds, xp per region tier', () => {
+    const { q } = qm();
+    const rows = [];
+    for (let i = 0; i < 30; i++) rows.push(fight(50, 'won', 2000, 80000));
+    for (let i = 0; i < 10; i++) rows.push(fight(50, 'lost', 4000, 0));
+    for (let i = 0; i < 5; i++) rows.push(fight(250, 'won', 3000, 120000));
+    rows.push(fight(50, 'raid', 9000, 0), fight(500, 'won', 1000, 5));
+    const s = plain(q.regionStats(rows, REGIONS, 7));
+    assert.deepEqual([s.now.fights, s.now.p, s.now.seconds, s.now.xp, s.now.estimated], [40, 0.75, 2.5, 80000, false]);
+    assert.deepEqual([s.next.fights, s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [5, 0.5, 3, 120000, true]);
+});
+
+test('no rows: estimated stats', () => {
+    const { q } = qm();
+    const s = plain(q.regionStats([], REGIONS, 7));
+    assert.deepEqual([s.now.p, s.now.seconds, s.now.xp, s.now.estimated], [0.98, 2, 80000, true]);
+    assert.deepEqual([s.next.p, s.next.seconds, s.next.xp, s.next.estimated], [0.5, 2, 80000, true]);
+});
+
+test('top tier: next is null', () => {
+    const { q } = qm();
+    assert.equal(plain(q.regionStats([], REGIONS, 8)).next, null);
+});
+
+test('battle log recent: newest first, only the last N days', async () => {
+    const day = 86400000, now = 100 * day;
+    const g = questGame({ gigaBattleLogLite: JSON.stringify([{ ts: now - 9 * day, outcome: 'won' }, { ts: now - 2 * day, outcome: 'lost' }, { ts: now - day, outcome: 'won' }]) });
+    g.clock.now = now;
+    const rows = plain(await g.window.__qm.battleLogRecent(7));
+    assert.deepEqual(rows.map(r => r.ts), [now - day, now - 2 * day]);
+});
