@@ -1678,7 +1678,9 @@
         var life2 = (Number(after.hp) || 0) + (Number(after.ward) || 0);
         if (!(pow > 0 && pow2 > 0 && guard > 0 && guard2 > 0 && life > 0 && life2 > 0)) return 0;
         var seconds2 = S.seconds * Math.pow(pow2 / pow, -m.speed_exp);
-        var hpRatio = Math.pow(guard2 / guard, -m.hp_lost_exp) * life / life2;
+        // HP lost per fight: per-turn damage (defense, resistance) times the fight's length (a
+        // slower kill gives the monster more turns), against the hero's HP + ward.
+        var hpRatio = Math.pow(guard2 / guard, -m.hp_lost_exp) * life / life2 * seconds2 / S.seconds;
         var p2 = Math.max(0, Math.min(1, 1 - (1 - S.p) * Math.pow(hpRatio, m.loss_from_hp)));
         var e = S.p * S.xp / (S.seconds + (1 - S.p) * m.death_seconds);
         var e2 = p2 * S.xp / (seconds2 + (1 - p2) * m.death_seconds);

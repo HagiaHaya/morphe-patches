@@ -127,6 +127,20 @@ test('resistance matters more where fights are lost', () => {
     assert.equal(q.gearGain(MAGE_STATS, more, null), 0);
 });
 
+// Seen live on the mage: an ornate Crystal Staff +2 (359 magic, +36 resistance) was ranked over the
+// worn Tiamat Staff +4 (493 magic) for tier 8. A slower kill gives the monster more turns, so the
+// HP lost per fight grows with the fight's length.
+test('a much weaker weapon is not worth wearing for a little resistance, even where fights are hard', () => {
+    const { q } = qm();
+    const hero = { magic: 1159, attack: 203, defense: 415, magic_defense: 1724, hp: 2857, ward: 2952 };
+    const crystal = Object.assign({}, hero, { magic: 1159 - 493 + 359, magic_defense: 1724 + 36 });
+    assert.ok(q.gearGain(hero, crystal, { p: 0.5, seconds: 3, xp: 120000 }) < 0);
+    assert.ok(q.gearGain(hero, crystal, { p: 0.98, seconds: 2.1, xp: 83000 }) < 0);
+    // and more magic now also helps survival where fights are lost
+    const more = Object.assign({}, hero, { magic: hero.magic + 42 });
+    assert.ok(q.gearGain(hero, more, { p: 0.5, seconds: 3, xp: 120000 }) > q.gearGain(hero, more, { p: 0.98, seconds: 2.1, xp: 83000 }));
+});
+
 test('two-handed weapon loses the off-hand; ward bonus is a percentage of max HP', () => {
     const { q } = qm();
     const worn = { uuid: 'w', magic_bonus: 444, attack_bonus: 75 };
