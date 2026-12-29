@@ -1684,6 +1684,125 @@
         return Math.max(0, Math.min(1, 1 - (up - (Number(level) || 0)) / GEAR_MODEL.blend_levels));
     }
 
+    // The item with the stats it would have at level T (gains from its level up to T).
+    function itemAtLevel(item, T) {
+        var copy = {};
+        var k;
+        for (k in item) if (Object.prototype.hasOwnProperty.call(item, k)) copy[k] = item[k];
+        var steps = upgradePath(item, T);
+        for (var i = 0; i < steps.length; i++) {
+            var g = steps[i].gain;
+            for (k in g) if (Object.prototype.hasOwnProperty.call(g, k)) copy[k + '_bonus'] = (Number(copy[k + '_bonus']) || 0) + g[k];
+        }
+        copy.level = Math.max(Number(item.level) || 1, Math.min(T, MAX_ITEM_LEVEL));
+        return copy;
+    }
+
+    var PLAN_BLOCK_ORDER = { material: 1, gold: 1, running: 2, tier: 2, max: 3 };
+
+    // Ranked upgrade rows: per slot, the worn item and each usable spare on its best path
+    // (the target level with the best blended gain per gold); see the design's "Choosing".
+    function planUpgrades(inventory, equipment, hero, stats, ongoing, opts) {
+        var inv = inventory || [];
+        var eq = equipment || {};
+        var run = ongoing || {};
+        var reserve = Number(opts && opts.reserve) || 0;
+        var spendable = (Number(hero && hero.gold) || 0) - reserve;
+        var w = stats && stats.next ? blendWeight(hero.level, hero.tier) : 0;
+        var have = {}, stones = {};
+        for (var i = 0; i < inv.length; i++) {
+            var it = inv[i];
+            if (!it) continue;
+            if (it.type === 'material' && it.id) have[it.id] = (have[it.id] || 0) + (Number(it.count) || 0);
+            if (it.action_key && WHETSTONE_GOLD[it.action_key]) stones[it.action_key] = (stones[it.action_key] || 0) + (Number(it.count) || 0);
+        }
+        var cands = upgradeCandidates(inv, eq, hero);
+        var rows = [];
+        for (var s = 0; s < PLAN_SLOTS.length; s++) {
+            var slot = PLAN_SLOTS[s];
+            if (slot === 'ward' && eq.weapon && eq.weapon.is_double_handed) continue;
+            var worn = cands[slot].worn;
+            var wornEff = worn && run[worn.uuid] ? itemAtLevel(worn, run[worn.uuid].to) : worn;
+            var base = heroStatsWith(hero, worn, wornEff, slot, eq);
+            var list = (worn ? [worn] : []).concat(cands[slot].spares);
+            var slotRows = [];
+            for (var c = 0; c < list.length; c++) {
+                var row = planCandidate(list[c], list[c] === worn, slot, worn, base, hero, eq, stats, w, run, have, stones, spendable);
+                if (row) slotRows.push(row);
+            }
+            slotRows.sort(planOrder);
+            rows = rows.concat(slotRows.slice(0, 3));
+        }
+        rows.sort(planOrder);
+        return rows;
+    }
+
+    function planOrder(a, b) {
+        var ka = a.blocked ? PLAN_BLOCK_ORDER[a.blocked.reason] || 3 : 0;
+        var kb = b.blocked ? PLAN_BLOCK_ORDER[b.blocked.reason] || 3 : 0;
+        return (ka - kb) || (b.ratio - a.ratio);
+    }
+
+    function matName(item, id) {
+        var mats = item.upgrade_materials || [];
+        for (var i = 0; i < mats.length; i++) if (mats[i] && mats[i].material && mats[i].material.id === id) return mats[i].material.name || id;
+        return id;
+    }
+
+    function planCandidate(item, isWorn, slot, worn, base, hero, eq, stats, w, run, have, stones, spendable) {
+        var running = run[item.uuid];
+        var from = running ? Number(running.to) || item.level : Number(item.level) || 1;
+        var gainAt = function (T) {
+            var after = heroStatsWith(hero, worn, itemAtLevel(item, T), slot, eq);
+            var now = gearGain(base, after, stats && stats.now);
+            var next = gearGain(base, after, stats && stats.next);
+            return { now: now, next: next, gain: (1 - w) * now + w * next };
+        };
+        var overtakesAt = null;
+        if (!isWorn) {
+            for (var t0 = Number(item.level) || 1; t0 <= MAX_ITEM_LEVEL && overtakesAt == null; t0++) if (gainAt(t0).gain > 0) overtakesAt = t0;
+        }
+        var row = { slot: slot, item: item, worn: worn, from: from, to: from, steps: [], gold: 0, gainNow: 0, gainNext: 0, gain: 0, ratio: 0,
+            wear: false, overtakesAt: overtakesAt, exact: true, blocked: null, note: null };
+        if (Number(item.tier) > Number(hero.tier)) row.blocked = { reason: 'tier', text: 'after tier ' + item.tier };
+        else if (running) row.blocked = { reason: 'running', text: 'upgrading to +' + running.to };
+        else if (from >= MAX_ITEM_LEVEL) row.blocked = { reason: 'max', text: 'at +' + MAX_ITEM_LEVEL };
+        if (row.blocked && row.blocked.reason !== 'tier') return isWorn || overtakesAt != null ? row : null;
+        var best = null;
+        var path = upgradePath(item, MAX_ITEM_LEVEL, { fromLevel: from });
+        var cost = 0, gold = 0, used = {};
+        for (var p = 0; p < path.length; p++) {
+            var st = path[p];
+            var stone = st.whetstone && (stones[st.whetstone] || 0) - (used[st.whetstone] || 0) > 0 ? st.whetstone : null;
+            st.whetstone = stone;
+            if (stone) { used[stone] = (used[stone] || 0) + 1; cost += WHETSTONE_GOLD[stone]; } else { cost += st.gold; gold += st.gold; }
+            var g = gainAt(st.to);
+            if (g.gain > 0 && (!best || g.gain / Math.max(cost, 1) > best.ratio)) {
+                best = { to: st.to, steps: path.slice(0, p + 1), gold: gold, g: g, ratio: g.gain / Math.max(cost, 1) };
+            }
+        }
+        if (!best) return row.blocked ? row : null;
+        row.to = best.to; row.steps = best.steps; row.gold = best.gold; row.ratio = best.ratio;
+        row.gainNow = best.g.now; row.gainNext = best.g.next; row.gain = best.g.gain;
+        row.wear = !isWorn && best.g.gain > 0;
+        row.exact = best.steps.every(function (x) { return x.exact; });
+        if (row.blocked) return row;
+        var first = best.steps[0];
+        if (!first.whetstone) {
+            var short = Object.keys(first.mats).filter(function (id) { return (have[id] || 0) < first.mats[id]; });
+            if (short.length) {
+                row.blocked = { reason: 'material', text: 'needs ' + short.map(function (id) { return first.mats[id] + ' ' + matName(item, id) + ' (have ' + (have[id] || 0) + ')'; }).join(', ') };
+            } else if (first.gold > spendable) {
+                row.blocked = { reason: 'gold', text: 'below the gold reserve (' + formatNumber(first.gold) + ' gold needed)' };
+            }
+        }
+        var need = {};
+        best.steps.forEach(function (x) { if (!x.whetstone) Object.keys(x.mats).forEach(function (id) { need[id] = (need[id] || 0) + x.mats[id]; }); });
+        var later = Object.keys(need).filter(function (id) { return (have[id] || 0) < need[id]; });
+        if (later.length && !row.blocked) row.note = 'later steps need ' + later.map(function (id) { return (need[id] - (have[id] || 0)) + ' more ' + matName(item, id); }).join(', ');
+        return row;
+    }
+
     /* ---- Auto Junk ------------------------------------------------------ */
     // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
     // the shop's own "Sell junk" whenever a shop is open (potion refill trips, tours, the player).

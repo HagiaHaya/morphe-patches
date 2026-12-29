@@ -150,3 +150,84 @@ test('blend: 0.4 at 169 for tier 8 at 175, 0.9 at 174, 0 at 164, 0.5 when unknow
     assert.equal(q.blendWeight(175, 7), 1);
     assert.equal(q.blendWeight(180, 8), 0.5);
 });
+
+// ---- The plan --------------------------------------------------------------------------------
+const HERO = Object.assign({ job_id: MAGE, level: 169, tier: 7, gold: 30000000 }, MAGE_STATS);
+const STATS = { now: { p: 0.98, seconds: 2.1, xp: 83000 }, next: { p: 0.5, seconds: 3, xp: 120000 } };
+const stack = (id, count, extra = {}) => Object.assign({ uuid: 'm-' + id, id, type: 'material', count }, extra);
+const ornateRobe = () => robe({ uuid: 'o1', name: 'Ornate Robe', level: 1, quality_id: 'ornate', magic_defense_bonus: 307, defense_bonus: 80,
+    upgrade_stats: { magic_defense_bonus: 63, defense_bonus: 15 }, upgrade_cost_gold: 29375, upgrade_cost_orns: 10, upgrade_cost_time: 60,
+    upgrade_materials: [mat('silver', 3), mat('bone', 3)] });
+
+test('ornate spare beats worn +9 → +10', () => {
+    const { q } = qm();
+    const worn = robe();
+    const inv = [worn, ornateRobe(), stack('silver', 500), stack('bone', 500)];
+    const rows = plain(q.planUpgrades(inv, { torso: worn }, HERO, STATS, { r8: { to: 9, readyAt: 0 } }, { reserve: 10000000 }));
+    const body = rows.filter(r => r.slot === 'torso');
+    const ornate = body.find(r => r.item.uuid === 'o1');
+    const mine = body.find(r => r.item.uuid === 'r8');
+    assert.ok(ornate && !ornate.blocked, JSON.stringify(ornate && ornate.blocked));
+    assert.ok(body.indexOf(ornate) < body.indexOf(mine), 'ornate ranks first');
+    assert.equal(ornate.wear, true);
+    assert.equal(ornate.overtakesAt, 4);
+    assert.ok(ornate.to >= 5, 'to ' + ornate.to);
+    assert.ok(ornate.gainNow > 0 && ornate.gainNext > ornate.gainNow, ornate.gainNow + ' ' + ornate.gainNext);
+    assert.equal(mine.blocked.reason, 'running');
+    assert.match(mine.blocked.text, /\+9/);
+});
+
+test('blocked rows say why', () => {
+    const { q } = qm();
+    const t = tiamat({ level: 4, magic_bonus: 493, upgrade_stats: { magic_bonus: 42 }, upgrade_cost_gold: 3255000, upgrade_materials: [mat('rd', 12)] });
+    t.upgrade_materials[0].material.name = 'Red Draconite';
+    const rows = plain(q.planUpgrades([t, stack('rd', 3)], { weapon: t }, HERO, STATS, {}, { reserve: 10000000 }));
+    const r = rows.find(x => x.item.uuid === 't1');
+    assert.equal(r.blocked.reason, 'material');
+    assert.match(r.blocked.text, /12 Red Draconite/);
+    assert.match(r.blocked.text, /have 3/);
+});
+
+test('reserve blocks a step; a whetstone step needs no gold', () => {
+    const { q } = qm();
+    const worn = tiamat({ uuid: 'w0', level: 8, magic_bonus: 300, upgrade_stats: {}, upgradable: true });
+    const spare = tiamat();
+    const poor = Object.assign({}, HERO, { gold: 10500000 });
+    const noStone = plain(q.planUpgrades([worn, spare, stack('rd', 50)], { weapon: worn }, poor, STATS, {}, { reserve: 10000000 }));
+    assert.equal(noStone.find(x => x.item.uuid === 't1').blocked.reason, 'gold');
+    const stone = stack('ose', 4, { action_key: 'upgrade_weapon_2', type: 'field' });
+    const withStone = plain(q.planUpgrades([worn, spare, stack('rd', 50), stone], { weapon: worn }, poor, STATS, {}, { reserve: 10000000 }));
+    const r = withStone.find(x => x.item.uuid === 't1');
+    assert.equal(r.blocked, null);
+    assert.equal(r.steps[0].whetstone, 'upgrade_weapon_2');
+});
+
+test('higher-tier items wait', () => {
+    const { q } = qm();
+    const worn = robe();
+    const t8 = ornateRobe();
+    t8.uuid = 'h8'; t8.tier = 8;
+    const rows = plain(q.planUpgrades([worn, t8, stack('silver', 500), stack('bone', 500)], { torso: worn }, HERO, STATS, {}, { reserve: 0 }));
+    const r = rows.find(x => x.item.uuid === 'h8');
+    assert.equal(r.blocked.reason, 'tier');
+    assert.equal(r.blocked.text, 'after tier 8');
+});
+
+test('max level has no step', () => {
+    const { q } = qm();
+    const worn = robe({ level: 10, upgrade_stats: {} });
+    const rows = plain(q.planUpgrades([worn], { torso: worn }, HERO, STATS, {}, { reserve: 0 }));
+    const r = rows.find(x => x.item.uuid === 'r8');
+    assert.equal(r.blocked.reason, 'max');
+    assert.deepEqual(r.steps, []);
+});
+
+test('without next-tier regions only the region now counts', () => {
+    const { q } = qm();
+    const worn = robe();
+    const rows = plain(q.planUpgrades([worn, ornateRobe(), stack('silver', 500), stack('bone', 500)], { torso: worn }, HERO,
+        { now: STATS.now, next: null }, { r8: { to: 9 } }, { reserve: 0 }));
+    const r = rows.find(x => x.item.uuid === 'o1');
+    assert.equal(r.gainNext, 0);
+    assert.ok(Math.abs(r.gain - r.gainNow) < 1e-12);
+});
