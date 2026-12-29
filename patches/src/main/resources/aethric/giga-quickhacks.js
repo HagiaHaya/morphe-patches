@@ -1482,6 +1482,79 @@
     }
     if (typeof setInterval === 'function') setInterval(function () { try { syncUpgradeFab(); } catch (e) { /* ignore */ } }, 1000);
 
+    /* ---- Upgrade Planner ------------------------------------------------ */
+    // Ranks gear upgrade paths per slot, the worn item or a spare, by gain per gold (design:
+    // docs/superpowers/specs/2026-12-29-aethric-auto-upgrade-design.md). The game lists only an
+    // item's NEXT step exactly (upgrade_stats, upgrade_cost_*); later steps are projected from the
+    // rules seen on the player's mage: gold = base x level, materials = 3 x level, the first step
+    // adds the most and later ones about half of it each (from +2 on, the listed gain repeats).
+    var PLAN_SLOTS = ['weapon', 'ward', 'head', 'torso', 'legs'];
+    var WHETSTONE_FOR = { 1: 'upgrade_weapon_2', 2: 'upgrade_weapon_3' };
+    var WHETSTONE_GOLD = { upgrade_weapon_2: 10000, upgrade_weapon_3: 50000 };
+
+    function bonusGains(stats) {
+        var out = {};
+        var keys = Object.keys(stats || {});
+        for (var i = 0; i < keys.length; i++) {
+            var v = Number(stats[keys[i]]) || 0;
+            if (v) out[keys[i].replace(/_bonus$/, '')] = v;
+        }
+        return out;
+    }
+
+    // Steps from the item's level (or opts.fromLevel, a running upgrade's target) up to toLevel.
+    function upgradePath(item, toLevel, opts) {
+        var steps = [];
+        if (!item) return steps;
+        var now = Number(item.level) || 1;
+        var from = opts && Number(opts.fromLevel) > now ? Number(opts.fromLevel) : now;
+        var to = Math.min(Number(toLevel) || 0, MAX_ITEM_LEVEL);
+        var next = bonusGains(item.upgrade_stats);
+        var base = (Number(item.upgrade_cost_gold) || 0) / now;
+        var mats = Array.isArray(item.upgrade_materials) ? item.upgrade_materials : [];
+        for (var L = from; L < to; L++) {
+            var exact = L === now;
+            var gain = {};
+            var keys = Object.keys(next);
+            for (var k = 0; k < keys.length; k++) gain[keys[k]] = exact || now > 1 ? next[keys[k]] : Math.round(next[keys[k]] / 2);
+            var need = {};
+            for (var m = 0; m < mats.length; m++) {
+                var id = mats[m] && mats[m].material && mats[m].material.id;
+                if (id) need[id] = (need[id] || 0) + (exact ? Number(mats[m].amount) || 0 : 3 * L);
+            }
+            steps.push({
+                from: L, to: L + 1, gain: gain, gold: exact ? Number(item.upgrade_cost_gold) || 0 : Math.round(base * L), mats: need,
+                minutes: exact ? Number(item.upgrade_cost_time) || 0 : null, orns: exact ? Number(item.upgrade_cost_orns) || 0 : null,
+                exact: exact, whetstone: item.type === 'weapon' && WHETSTONE_FOR[L] ? WHETSTONE_FOR[L] : null
+            });
+        }
+        return steps;
+    }
+
+    function usableBy(item, hero) {
+        return !!item && Array.isArray(item.useable_by) && hero && item.useable_by.indexOf(hero.job_id) !== -1;
+    }
+
+    // Per upgradable slot: the worn item and the spares the hero can use and the plan may upgrade.
+    function upgradeCandidates(inventory, equipment, hero) {
+        var eq = equipment || {};
+        var wornIds = {};
+        var out = {};
+        for (var s = 0; s < PLAN_SLOTS.length; s++) {
+            var w = eq[PLAN_SLOTS[s]] || null;
+            if (w && w.uuid) wornIds[w.uuid] = true;
+            out[PLAN_SLOTS[s]] = { worn: w, spares: [] };
+        }
+        var list = inventory || [];
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            if (!it || wornIds[it.uuid] || !out[it.place] || it.locked || !it.upgradable || !usableBy(it, hero)) continue;
+            if (it.type !== 'weapon' && it.type !== 'armor') continue;
+            out[it.place].spares.push(it);
+        }
+        return out;
+    }
+
     /* ---- Auto Junk ------------------------------------------------------ */
     // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
     // the shop's own "Sell junk" whenever a shop is open (potion refill trips, tours, the player).
