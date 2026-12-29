@@ -1631,6 +1631,59 @@
         return { now: now, next: hasTier(heroTier + 1) ? make(heroTier + 1, now, GEAR_MODEL.estimate_p_next) : null };
     }
 
+    // Hero totals with `item` in `slot` instead of `worn`. Gear bonuses are treated as additive;
+    // an item's ward bonus is a percentage of max HP. A two-handed weapon also empties the
+    // off-hand.
+    var HERO_STAT_BONUS = { magic: 'magic_bonus', attack: 'attack_bonus', defense: 'defense_bonus', magic_defense: 'magic_defense_bonus',
+        hp: 'hp_bonus', mana: 'mana_bonus', dexterity: 'dex_bonus' };
+
+    function heroStatsWith(hero, worn, item, slot, equipment) {
+        var out = {};
+        var off = [worn];
+        if (slot === 'weapon' && item && item.is_double_handed && equipment && equipment.ward) off.push(equipment.ward);
+        var keys = Object.keys(HERO_STAT_BONUS);
+        for (var k = 0; k < keys.length; k++) {
+            var f = HERO_STAT_BONUS[keys[k]];
+            var v = Number(hero && hero[keys[k]]) || 0;
+            for (var o = 0; o < off.length; o++) if (off[o]) v -= Number(off[o][f]) || 0;
+            if (item) v += Number(item[f]) || 0;
+            out[keys[k]] = v;
+        }
+        var wardPct = 0;
+        for (var w = 0; w < off.length; w++) if (off[w]) wardPct -= Number(off[w].ward_bonus) || 0;
+        if (item) wardPct += Number(item.ward_bonus) || 0;
+        out.ward = Math.round((Number(hero && hero.ward) || 0) + wardPct / 100 * out.hp);
+        return out;
+    }
+
+    // Relative change of XP per hour of fighting, E = p x xp / (seconds + (1 - p) x death_seconds),
+    // when the hero's stats go from `before` to `after` against region stats S.
+    function gearGain(before, after, S) {
+        if (!S || !before || !after) return 0;
+        var m = GEAR_MODEL;
+        var pow = Math.max(Number(before.attack) || 0, Number(before.magic) || 0);
+        var pow2 = Math.max(Number(after.attack) || 0, Number(after.magic) || 0);
+        var guard = (Number(before.defense) || 0) + (Number(before.magic_defense) || 0);
+        var guard2 = (Number(after.defense) || 0) + (Number(after.magic_defense) || 0);
+        var life = (Number(before.hp) || 0) + (Number(before.ward) || 0);
+        var life2 = (Number(after.hp) || 0) + (Number(after.ward) || 0);
+        if (!(pow > 0 && pow2 > 0 && guard > 0 && guard2 > 0 && life > 0 && life2 > 0)) return 0;
+        var seconds2 = S.seconds * Math.pow(pow2 / pow, -m.speed_exp);
+        var hpRatio = Math.pow(guard2 / guard, -m.hp_lost_exp) * life / life2;
+        var p2 = Math.max(0, Math.min(1, 1 - (1 - S.p) * Math.pow(hpRatio, m.loss_from_hp)));
+        var e = S.p * S.xp / (S.seconds + (1 - S.p) * m.death_seconds);
+        var e2 = p2 * S.xp / (seconds2 + (1 - p2) * m.death_seconds);
+        return e > 0 ? e2 / e - 1 : 0;
+    }
+
+    // How much the next tier counts in the ranking: 0 blend_levels or more before the tier-up,
+    // 1 at it; 0.5 when the tier-up level is unknown.
+    function blendWeight(level, tier) {
+        var up = GEAR_MODEL.tier_levels && GEAR_MODEL.tier_levels[String((Number(tier) || 0) + 1)];
+        if (!up) return 0.5;
+        return Math.max(0, Math.min(1, 1 - (up - (Number(level) || 0)) / GEAR_MODEL.blend_levels));
+    }
+
     /* ---- Auto Junk ------------------------------------------------------ */
     // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
     // the shop's own "Sell junk" whenever a shop is open (potion refill trips, tours, the player).

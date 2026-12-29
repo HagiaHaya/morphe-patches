@@ -107,3 +107,46 @@ test('battle log recent: newest first, only the last N days', async () => {
     const rows = plain(await g.window.__qm.battleLogRecent(7));
     assert.deepEqual(rows.map(r => r.ts), [now - day, now - 2 * day]);
 });
+
+// ---- Value of a gear change ---------------------------------------------------------------
+const MAGE_STATS = { magic: 1090, attack: 297, defense: 414, magic_defense: 1557, hp: 2827, ward: 2768 };
+
+test('gear test anchor: +49 weapon magic on 1,090 magic gives about +2.9% at p 0.98', () => {
+    const { q } = qm();
+    const g = q.gearGain(MAGE_STATS, Object.assign({}, MAGE_STATS, { magic: 1139 }), { p: 0.98, seconds: 2.1, xp: 83000 });
+    assert.ok(g > 0.025 && g < 0.035, g);
+});
+
+test('resistance matters more where fights are lost', () => {
+    const { q } = qm();
+    const more = Object.assign({}, MAGE_STATS, { magic_defense: 1693 });
+    const easy = q.gearGain(MAGE_STATS, more, { p: 0.98, seconds: 2.1, xp: 83000 });
+    const hard = q.gearGain(MAGE_STATS, more, { p: 0.5, seconds: 2.1, xp: 83000 });
+    assert.ok(easy > 0 && hard > 5 * easy, easy + ' ' + hard);
+    assert.equal(q.gearGain(MAGE_STATS, MAGE_STATS, { p: 0.9, seconds: 2, xp: 1 }), 0);
+    assert.equal(q.gearGain(MAGE_STATS, more, null), 0);
+});
+
+test('two-handed weapon loses the off-hand; ward bonus is a percentage of max HP', () => {
+    const { q } = qm();
+    const worn = { uuid: 'w', magic_bonus: 444, attack_bonus: 75 };
+    const shield = { uuid: 's', ward_bonus: 39, magic_defense_bonus: 0 };
+    const big = { uuid: 'b', magic_bonus: 600, is_double_handed: true };
+    const s = plain(q.heroStatsWith(MAGE_STATS, worn, big, 'weapon', { weapon: worn, ward: shield }));
+    assert.equal(s.magic, 1090 - 444 + 600);
+    assert.equal(s.attack, 297 - 75);
+    assert.equal(s.ward, Math.round(2768 - 0.39 * 2827));
+    const one = plain(q.heroStatsWith(MAGE_STATS, shield, { uuid: 'a', ward_bonus: 43, magic_defense_bonus: 136 }, 'ward', { weapon: worn, ward: shield }));
+    assert.equal(one.magic_defense, 1557 + 136);
+    assert.equal(one.ward, Math.round(2768 + 0.04 * 2827));
+});
+
+test('blend: 0.4 at 169 for tier 8 at 175, 0.9 at 174, 0 at 164, 0.5 when unknown', () => {
+    const { q } = qm();
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    assert.ok(near(q.blendWeight(169, 7), 0.4));
+    assert.ok(near(q.blendWeight(174, 7), 0.9));
+    assert.equal(q.blendWeight(164, 7), 0);
+    assert.equal(q.blendWeight(175, 7), 1);
+    assert.equal(q.blendWeight(180, 8), 0.5);
+});
