@@ -1324,6 +1324,14 @@
         panel.style.display = 'block';
         panel.replaceChildren();
         panel.appendChild(upgradeEl('div', 'Quick Upgrade', 'giga-qh-section-title'));
+        // The Upgrade Planner's top rows (spares included), filled in when the plan is ready.
+        var planBox = upgradeEl('div', null, 'giga-up-plan');
+        panel.appendChild(planBox);
+        loadUpgradePlan().then(function (data) {
+            if (!data) return;
+            var top = data.rows.filter(function (r) { return r.steps.length; }).slice(0, 3);
+            for (var p = 0; p < top.length; p++) planBox.appendChild(planRowElement(top[p], 'Plan #' + (p + 1) + ': ', data, window.gigaOpenQuickUpgrade));
+        }).catch(function () { /* the worn list below still works */ });
         var equipment = (window.currentUser && window.currentUser.equipment) || {};
         var smith = window.gigaSmith;
         var ongoing = (smith && (smith.ongoingUpgrades || (smith.shop && smith.shop.ongoing))) || [];
@@ -1905,6 +1913,135 @@
                 upgradePlanCache = null;
                 resolve({ ok: true, message: item.name + ' → +' + step.to + ' started' });
             });
+        });
+    }
+
+    // Everything the plan needs, read fresh at most once a minute.
+    function loadUpgradePlan() {
+        if (upgradePlanCache && Date.now() - upgradePlanCache.at < 60000) return Promise.resolve(upgradePlanCache.data);
+        var api = window.gigaSceneApi;
+        var regions = [];
+        try {
+            if (api && typeof api.regions === 'function') {
+                regions = (api.regions() || []).map(function (r) {
+                    return { uuid: r.uuid, tier: r.tier, bounds: typeof api.regionBounds === 'function' ? api.regionBounds(r.uuid) || [] : [] };
+                });
+            }
+        } catch (e) { regions = []; }
+        return Promise.all([fetchInventory(), battleLogRecent(7)]).then(function (got) {
+            var inv = got[0];
+            if (!inv) return null;
+            var hero = {};
+            var src = [window.currentUser || {}, liveHero() || {}];
+            for (var s = 0; s < src.length; s++) for (var k in src[s]) if (Object.prototype.hasOwnProperty.call(src[s], k) && src[s][k] != null) hero[k] = src[s][k];
+            var worn = hero.equipment || {};
+            var eq = {};
+            for (var slot in worn) {
+                if (!Object.prototype.hasOwnProperty.call(worn, slot) || !worn[slot]) continue;
+                var full = null;
+                for (var i = 0; i < inv.length && !full; i++) if (inv[i] && inv[i].uuid === worn[slot].uuid) full = inv[i];
+                eq[slot] = full || worn[slot];
+            }
+            var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
+            var stats = regionStats(got[1], regions, Number(hero.tier) || 0);
+            var data = { rows: planUpgrades(inv, eq, hero, stats, ongoing, { reserve: Number(window.homeGoldReserve) || 0 }),
+                stats: stats, ongoing: ongoing, tier: Number(hero.tier) || 0, checkedAt: Date.now() };
+            upgradePlanCache = { at: Date.now(), data: data };
+            return data;
+        });
+    }
+
+    var PLAN_SLOT_NAMES = { weapon: 'Weapon', ward: 'Off-hand', head: 'Head', torso: 'Body', legs: 'Legs' };
+
+    function shortGold(v) {
+        v = Number(v) || 0;
+        if (v >= 1e6) return (Math.round(v / 1e4) / 100) + 'M';
+        if (v >= 1e3) return Math.round(v / 1e3) + 'k';
+        return String(v);
+    }
+
+    function planPct(g) {
+        return (g >= 0 ? '+' : '') + (Math.round(g * 1000) / 10).toFixed(1) + '%';
+    }
+
+    function planTime(steps) {
+        var mins = 0;
+        for (var i = 0; i < steps.length; i++) {
+            if (steps[i].whetstone) continue;
+            if (steps[i].minutes == null) return 'time unknown';
+            mins += steps[i].minutes;
+        }
+        if (!mins) return 'instant';
+        return mins < 60 ? mins + ' min' : Math.round(mins / 6) / 10 + ' h';
+    }
+
+    function planHeadline(row) {
+        if (!row.steps.length) return PLAN_SLOT_NAMES[row.slot] + ': ' + row.item.name + ' +' + row.from;
+        return PLAN_SLOT_NAMES[row.slot] + ': ' + row.item.name + ' +' + row.from + ' → +' + row.to + (row.wear ? ', then wear it' : '') +
+            ' · ' + shortGold(row.gold) + ' gold · ' + planTime(row.steps);
+    }
+
+    function planDetail(row, tier, hasNext) {
+        if (!row.steps.length) return '';
+        var parts = [];
+        if (row.wear && row.overtakesAt && row.worn) parts.push('overtakes worn ' + row.worn.name + ' at +' + row.overtakesAt);
+        var gains = 'now ' + planPct(row.gainNow) + (hasNext ? ', tier ' + (tier + 1) + ' ' + planPct(row.gainNext) : '');
+        parts.push(gains + ' · ' + (row.exact ? 'exact' : 'projected') + (row.note ? ' · ' + row.note : ''));
+        return parts.join('; ');
+    }
+
+    function planRowElement(row, label, data, rerender) {
+        var el = upgradeEl('div', null, 'giga-up-row');
+        el.appendChild(upgradeEl('strong', label + planHeadline(row)));
+        var detail = planDetail(row, data.tier, !!data.stats.next);
+        if (detail) el.appendChild(upgradeEl('span', detail, 'giga-up-info'));
+        if (row.blocked) el.appendChild(upgradeEl('span', row.blocked.text, 'giga-up-info'));
+        else {
+            el.appendChild(upgradeButton('Do next step', function () {
+                doUpgradeStep(row).then(function (res) {
+                    notify(res.message);
+                    upgradePlanCache = null;
+                    if (rerender) rerender();
+                });
+            }));
+        }
+        return el;
+    }
+
+    // "HH:MM" of a timestamp; empty where Date cannot be constructed (the test harness).
+    function clockTime(ms) {
+        try {
+            var d = new Date(ms);
+            return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        } catch (e) { return ''; }
+    }
+
+    function planRunningText(ongoing) {
+        var list = [];
+        for (var u in ongoing) {
+            if (!Object.prototype.hasOwnProperty.call(ongoing, u)) continue;
+            var o = ongoing[u];
+            var left = (Number(o.readyAt) || 0) - Date.now();
+            list.push((o.name || u) + ' → +' + o.to + ' (' + (left > 0 ? Math.max(1, Math.round(left / 3600000)) + ' h' : 'ready, open a Blacksmith') + ')');
+        }
+        return list.length ? 'Running at the Blacksmith: ' + list.join(', ') : 'Running upgrades: none known (updated at each Blacksmith visit)';
+    }
+
+    // The Upgrades section: the ranked plan with a Do next step button per row.
+    function renderUpgradePlan(box) {
+        box.replaceChildren();
+        box.appendChild(upgradeEl('p', 'Planning...', 'giga-qh-hint'));
+        loadUpgradePlan().then(function (data) {
+            box.replaceChildren();
+            if (!data) { box.appendChild(upgradeEl('p', 'Could not read the inventory', 'giga-qh-hint')); return; }
+            if (!data.rows.length) box.appendChild(upgradeEl('p', 'No upgrade worth it right now.', 'giga-qh-hint'));
+            for (var i = 0; i < data.rows.length; i++) box.appendChild(planRowElement(data.rows[i], (i + 1) + '. ', data, function () { renderUpgradePlan(box); }));
+            box.appendChild(upgradeEl('p', planRunningText(data.ongoing), 'giga-qh-hint'));
+            box.appendChild(upgradeEl('p', 'Checked ' + clockTime(data.checkedAt) +
+                (data.stats.now.estimated ? ' · few fights logged here yet: gains are estimated' : ''), 'giga-qh-hint'));
+        }).catch(function () {
+            box.replaceChildren();
+            box.appendChild(upgradeEl('p', 'Could not plan upgrades', 'giga-qh-hint'));
         });
     }
 
@@ -7958,6 +8095,10 @@
             syncAutoEquip();
             saveSettings();
         }));
+        wrap.appendChild(sectionTitle('Upgrades'));
+        var planBox = document.createElement('div');
+        wrap.appendChild(planBox);
+        renderUpgradePlan(planBox);
         wrap.appendChild(makeCycle('Auto Walk', 'Walk around the current position when idle', [
             { label: 'OFF', value: 0 },
             { label: '5sq radius', value: 1 },

@@ -292,3 +292,45 @@ test('blocked row is refused', async () => {
     const res = plain(await g.window.__qm.doUpgradeStep({ item: tiamat(), blocked: { reason: 'gold', text: 'below the gold reserve' }, steps: [] }));
     assert.deepEqual([res.ok, res.message], [false, 'below the gold reserve']);
 });
+
+// ---- Upgrades section ------------------------------------------------------------------------
+function texts(node, out = []) {
+    if (!node) return out;
+    if (typeof node.textContent === 'string' && node.textContent) out.push(node.textContent);
+    (node.children || []).forEach(c => texts(c, out));
+    return out;
+}
+
+function planGame() {
+    const storage = { gigaUpgradesOngoing: JSON.stringify({ r8: { to: 9, readyAt: 1e12, name: 'Legendary Robe', place: 'torso' } }) };
+    const g = questGame(storage);
+    const worn = robe();
+    Object.assign(g.window.currentUser, HERO, { equipment: { torso: worn } });
+    g.responses['GET /api/inventory/'] = { success: true, result: [worn, ornateRobe(), stack('silver', 500), stack('bone', 500)] };
+    return g;
+}
+
+test('Automation tab has an Upgrades section with ranked rows', async () => {
+    const g = planGame();
+    const tab = g.window.__qm.buildAutomationTab();
+    await settle(g);
+    const all = texts(tab);
+    assert.ok(all.includes('Upgrades'), 'section title');
+    const first = all.find(t => /^1\. /.test(t));
+    assert.match(first, /^1\. Body: Ornate Robe \+1 → \+\d+, then wear it/);
+    assert.ok(all.some(t => /overtakes worn Legendary Robe at \+4/.test(t)), 'overtakes line');
+    assert.ok(all.some(t => /now \+\d+\.\d%/.test(t) && /· projected/.test(t)), 'gain line');
+    assert.ok(all.includes('Do next step'), 'button');
+    assert.ok(all.some(t => /upgrading to \+9/.test(t)), 'running row');
+    assert.ok(all.some(t => /^Running at the Blacksmith: Legendary Robe → \+9/.test(t)), 'running footer');
+});
+
+test('Quick Upgrade panel shows the plan rank', async () => {
+    const g = planGame();
+    g.window.gigaSmith = { shop: { uuid: 'smith' }, ongoingUpgrades: [], finishedUpgrades: [], canUpgrade: () => true, gigaUpgrade() {} };
+    g.window.gigaOpenQuickUpgrade();
+    await settle(g);
+    const panel = g.document.body.children.find(c => c && c.id === 'giga-upgrade-panel');
+    const all = texts(panel);
+    assert.ok(all.some(t => /^Plan #1: Body: Ornate Robe \+1 → \+\d+, then wear it/.test(t)), all.join(' | '));
+});
