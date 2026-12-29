@@ -23,8 +23,6 @@ desktop test bed; the feature must work on both, so it lives in the mod.
 
 ## Non-goals
 
-- Dismantling items for materials automatically (the manual Quick Upgrade keeps doing that, with
-  its confirmation).
 - Buying gear or materials, crafting, enchanting, slots, anguish stones, appraisal.
 - Accessories and amity items (the game marks them not upgradable).
 - Planning for several heroes at once (each hero plans for itself).
@@ -34,6 +32,8 @@ desktop test bed; the feature must work on both, so it lives in the mod.
 - Spending below the gold reserve or the daily budget, or using the last of a material the worn
   gear still needs.
 - Upgrading an item it then never wears, or wearing an item the hero can't use.
+- Destroying an item the plan still wants, a locked or worn one, or one worth more sold than the
+  material it gives.
 - Fighting the existing Auto Equip (the server's Optimize would swap gear back and forth).
 - Trips that interrupt a dungeon run, a raid, a potion refill, Auto Quests or a fight.
 - A plan the player can't follow: every number shown must say whether it is exact (from the game)
@@ -68,6 +68,15 @@ desktop test bed; the feature must work on both, so it lives in the mod.
   the player refreshes (reload or the game's player-updated signal).
 - Gear in the Battle Log: every fight row carries the worn gear (`gear.<slot>` with the item TYPE
   `id`, `name`, `level`, `element`, bonuses). Identify an item by name + level, not by that id.
+- Dismantling (from the Quick Upgrade design, 2026-12-23): `POST /api/inventory/ {uuid, quantity: 1,
+  action: "dismantle"}` gives the item's OWN upgrade material (its `upgrade_materials[0]`); the mod
+  learns the yield per base name (`gigaDismantleYields`) and marks a kind that broke the rule as
+  never usable. The only Red Draconite sources in the mage's bag (2026-12-29) are 9 Tiamat / Typhon
+  boss weapons (T7, standard to ornate), each with `price_gold` 3.2M-6.2M. Whether `price_gold` is
+  what selling pays is not verified (phase 2 checks it against the shop's sell answer).
+- Existing automation that already removes gear: Auto Junk marks weak spares as junk and sells them
+  (keeps locked, worn, ornate and better, and Quick Upgrade spares); Story Dismantle dismantles junk
+  for quests. The bag holds 1,494 spare gear items (48 locked).
 
 ## What the gear test showed (bed, 2026-12-29, Myrkheim Mines, 1,452 fights)
 
@@ -108,19 +117,21 @@ Running at Kuźnia: Glacial Staff → +9 (19 h), 3 armor pieces → +9 (20 h)
   a material, below the reserve, upgrade running, item tier above the hero).
 - "Do next step" does the first step of that row: a whetstone now, or a Blacksmith step (at a
   Blacksmith right away, otherwise a trip). Manual use ignores the daily budget but not the reserve.
-- Settings: Auto Upgrade (toggle), Keep Gold, Daily Budget, Check Every, Keep Whetstones (see
-  Rules). All saved with the profile.
+- Settings: Auto Upgrade (toggle), Keep Gold, Daily Budget, Check Every, Keep Whetstones, Auto
+  Dismantle (on with Auto Upgrade, can be turned off on its own) (see Rules). All saved with the
+  profile.
 
 ### On the Blacksmith screen
 
 The existing Quick Upgrade panel gets the planner's rank on each worn item and also lists the spare
-items the plan wants to upgrade, with the same Do-next-step button (a spare item never goes through
-the dismantle flow).
+items the plan wants to upgrade, with the same Do-next-step button. An item the plan wants is never
+offered for dismantling, by hand or automatically.
 
 ### Messages
 
 One toast per action, as Potion Refill does: "Upgrade trip: Archrune Shield → +4 (42k gold)",
 "Collected: Tiamat Staff +4", "Wearing Ornate Fomorian Robe +4 (beats Legendary Robe +9)",
+"Dismantled 3 spares → 3 Silver for Ornate Fomorian Robe +3",
 "Auto Upgrade: nothing worth it (next check 20:05)".
 
 ## The planner
@@ -207,9 +218,35 @@ a better one appears. Switching gear happens when the spare's real stats beat th
 | Minimum value | a step must be worth at least 0.2% objective per 1M gold |
 | Materials | never below the amount the worn items' next steps need |
 | Whetstones | keep 5 of each |
-| Dismantling | never (Auto Upgrade) |
+| Dismantling | for a planned step's missing material only, within the rules above; at most 20 items a day |
 | Auto Equip | Auto Upgrade's own equipping is off while Auto Equip (server Optimize) is on, and says so |
 | Tier | no items above the hero's tier |
+
+### Dismantling (automatic, within rules)
+
+When a planned step is short of a material, Auto Upgrade may dismantle spare items whose own upgrade
+material is that one. Each candidate must pass every rule:
+
+- not worn, not in any loadout, not locked;
+- not on any ranked path of the plan (all candidates of all slots, any target level), and not one of
+  the best 3 spares per slot by blended value (they may be wanted after the next tier-up);
+- weaker than the item being upgraded (the Quick Upgrade rule: lower tier, or the same tier with
+  lower quality and no higher level) and below ornate quality (as Auto Junk keeps ornate and
+  better);
+- worth less sold than what it gives: its sale value (`price_gold` until phase 2 verifies the real
+  sell price) counts as part of the step's cost, so the step still has to clear the value rule with
+  those items destroyed;
+- a kind never dismantled before is tried one item at a time and its yield is learned before more go.
+
+Weakest first (tier, quality, level), only as many as the step needs. The planner's protected set
+(paths and the best spares) is shared with Auto Junk and Story Dismantle, so they never sell or
+dismantle what the plan wants. Each dismantle writes a `type: "dismantle"` Battle Log row (item,
+material and count).
+
+Example from the mage's bag: Tiamat staff +4 → +5 needs 12 Red Draconite (has 3). The only sources
+are 9 Tiamat / Typhon boss weapons at 3.2M-6.2M gold each; if each gives 1, the step would destroy
+about 30M gold of items for +42 magic, so the planner refuses it and says so ("needs 9 Red Draconite:
+dismantling would cost about 30M in item value").
 
 ### The trip
 
@@ -252,7 +289,8 @@ row stop Auto Upgrade with a toast.
 
 1. Planner and Upgrades section (read-only plan, Do-next-step by hand), upgrade log rows. Starting
    value weights from the gear test.
-2. Auto Upgrade: checks, whetstones, trips, equipping, rules.
+2. Auto Upgrade: checks, whetstones, trips, equipping, dismantling, rules; verify the real sell
+   price against `price_gold` first.
 3. Fight-cost model and Win Chance defense feature on the box; forecasts.
 
 Each phase ships as its own PR with tests in `patches/src/test/js/` and a live check on the bed.
@@ -277,7 +315,9 @@ when the home town has no Blacksmith.
 ## Calls made while writing this (check them)
 
 - Items above the hero's tier are planned but never upgraded or worn early.
-- Auto Upgrade does not dismantle; manual Quick Upgrade still can, with its confirmation.
+- Auto Upgrade dismantles only for a planned step's missing material, below ornate quality,
+  never anything on a plan path or among the best 3 spares per slot, counting the items' sale value
+  as cost, at most 20 a day; Auto Junk and Story Dismantle respect the same protected set.
 - Auto Upgrade's equipping stays off while Auto Equip (server Optimize) is on.
 - Default rules: keep 10M gold, 5M a day, keep 5 of each whetstone, check every 6 hours.
 - Blend: `w` is 0 ten or more levels before the tier-up and 1 at it (the 10-level span is a
