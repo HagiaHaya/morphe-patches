@@ -222,6 +222,18 @@ test('max level has no step', () => {
     assert.deepEqual(r.steps, []);
 });
 
+test('the worn item keeps its row when three better spares fill the slot', () => {
+    const { q } = qm();
+    const worn = tiamat({ uuid: 'worn', level: 4, magic_bonus: 493, upgrade_stats: { magic_bonus: 42 }, upgrade_cost_gold: 3255000, upgrade_materials: [mat('rd', 12)] });
+    const spares = [1, 2, 3].map(i => tiamat({ uuid: 's' + i, magic_bonus: 480 + i, upgrade_stats: { magic_bonus: 120 }, upgrade_cost_gold: 1000, upgrade_materials: [mat('wood', 3)] }));
+    const rows = plain(q.planUpgrades([worn].concat(spares, [stack('rd', 3), stack('wood', 99)]), { weapon: worn }, HERO, STATS, {}, { reserve: 0 }));
+    const weapon = rows.filter(r => r.slot === 'weapon');
+    assert.equal(weapon.length, 3);
+    const mine = weapon.find(r => r.item.uuid === 'worn');
+    assert.ok(mine, 'worn row kept');
+    assert.equal(mine.blocked.reason, 'material');
+});
+
 test('without next-tier regions only the region now counts', () => {
     const { q } = qm();
     const worn = robe();

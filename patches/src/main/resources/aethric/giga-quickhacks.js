@@ -1740,7 +1740,15 @@
                 if (row) slotRows.push(row);
             }
             slotRows.sort(planOrder);
-            rows = rows.concat(slotRows.slice(0, 3));
+            // The best two spares, and the worn item's own row (what to do with it, or why not).
+            var wornRow = null, keep = [];
+            for (var r = 0; r < slotRows.length; r++) {
+                if (worn && slotRows[r].item === worn) wornRow = slotRows[r];
+                else if (keep.length < (worn ? 2 : 3)) keep.push(slotRows[r]);
+            }
+            if (wornRow) keep.push(wornRow);
+            else if (slotRows.length > keep.length) keep = slotRows.slice(0, 3);
+            rows = rows.concat(keep.sort(planOrder));
         }
         rows.sort(planOrder);
         return rows;
