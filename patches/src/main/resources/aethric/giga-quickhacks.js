@@ -1991,11 +1991,11 @@
             ' · ' + shortGold(row.gold) + ' gold · ' + planTime(row.steps);
     }
 
-    function planDetail(row, tier, hasNext) {
+    function planDetail(row, tier, next) {
         if (!row.steps.length) return '';
         var parts = [];
         if (row.wear && row.overtakesAt && row.worn) parts.push('overtakes worn ' + row.worn.name + ' at +' + row.overtakesAt);
-        var gains = 'now ' + planPct(row.gainNow) + (hasNext ? ', tier ' + (tier + 1) + ' ' + planPct(row.gainNext) : '');
+        var gains = 'now ' + planPct(row.gainNow) + (next ? ', tier ' + (tier + 1) + ' ' + planPct(row.gainNext) + (next.estimated ? ' (estimated)' : '') : '');
         parts.push(gains + ' · ' + (row.exact ? 'exact' : 'projected') + (row.note ? ' · ' + row.note : ''));
         return parts.join('; ');
     }
@@ -2003,7 +2003,7 @@
     function planRowElement(row, label, data, rerender) {
         var el = upgradeEl('div', null, 'giga-up-row');
         el.appendChild(upgradeEl('strong', label + planHeadline(row)));
-        var detail = planDetail(row, data.tier, !!data.stats.next);
+        var detail = planDetail(row, data.tier, data.stats.next);
         if (detail) el.appendChild(upgradeEl('span', detail, 'giga-up-info'));
         if (row.blocked) el.appendChild(upgradeEl('span', row.blocked.text, 'giga-up-info'));
         else {
