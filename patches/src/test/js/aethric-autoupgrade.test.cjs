@@ -453,3 +453,35 @@ test('the game bridge can ask the game to refresh the player', () => {
     const { itemSource } = require('./aethric-quest-harness.cjs');
     assert.match(itemSource, /refreshPlayer: \(\) => \{\s*b\.emit\(Ge\);/);
 });
+
+// ---- Shared materials (2026-12-30) ----------------------------------------------------------
+// Seen live: a robe and a hood step in one trip both needed Bone (18 held); each passed on its own
+// and the second was refused by the game. And spares used up the Bone the worn items' next steps need.
+test('steps in one trip share the material stock', () => {
+    const { q } = qm();
+    const robe = row({ slot: 'torso', item: { uuid: 'r' }, gain: 0.05, steps: [step({ gold: 1000, mats: { bone: 12 } })] });
+    const hood = row({ slot: 'head', item: { uuid: 'h' }, gain: 0.04, steps: [step({ gold: 1000, mats: { bone: 12 } })] });
+    assert.deepEqual(plain(q.chooseUpgradeActions([robe, hood], ctx({ materials: { bone: 18 } }))).smith.map(r => r.item.uuid), ['r']);
+    assert.deepEqual(plain(q.chooseUpgradeActions([robe, hood], ctx({ materials: { bone: 30 } }))).smith.map(r => r.item.uuid), ['r', 'h']);
+});
+
+test('a spare never uses the material the worn items next steps need', () => {
+    const { q } = qm();
+    const wornRobe = { uuid: 'wr' };
+    const spare = row({ slot: 'head', item: { uuid: 'spare' }, worn: { uuid: 'wh' }, gain: 0.05, steps: [step({ gold: 1000, mats: { bone: 6 } })] });
+    const worn = row({ slot: 'torso', item: wornRobe, worn: wornRobe, gain: 0.001, steps: [step({ gold: 1000, mats: { bone: 15 } })] });
+    // 18 Bone: the worn robe's next step needs 15, so the spare may not take 6
+    assert.deepEqual(plain(q.chooseUpgradeActions([spare, worn], ctx({ materials: { bone: 18 }, wornNeeds: { bone: 15 } }))).smith.map(r => r.item.uuid), ['wr'], 'not the spare; the worn robe may');
+    assert.deepEqual(plain(q.chooseUpgradeActions([spare], ctx({ materials: { bone: 25 }, wornNeeds: { bone: 15 } }))).smith.map(r => r.item.uuid), ['spare']);
+    // the worn item's own step may use its reserve
+    const wornGood = row({ slot: 'torso', item: wornRobe, worn: wornRobe, gain: 0.05, steps: [step({ gold: 1000, mats: { bone: 15 } })] });
+    assert.deepEqual(plain(q.chooseUpgradeActions([wornGood], ctx({ materials: { bone: 18 }, wornNeeds: { bone: 15 } }))).smith.map(r => r.item.uuid), ['wr']);
+});
+
+test('the check passes the held materials and the worn items needs to the choice', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    const data = await q.loadUpgradePlan();
+    const c = plain(q.upgradeContextFor(data, g.clock.now));
+    assert.equal(c.materials.silver, 500);
+    assert.ok(c.wornNeeds.silver >= 24, 'the worn robe +8 needs 24 Silver next: ' + JSON.stringify(c.wornNeeds));
+});

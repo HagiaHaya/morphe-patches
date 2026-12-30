@@ -2146,6 +2146,7 @@
         }
         var stonesLeft = {};
         var worn = {}; // at most one spare worn per slot: the best (rows come best first)
+        var matLeft = {}; // material stock left after the steps picked so far
         var keys = Object.keys(ctx.stones || {});
         for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
         for (var i = 0; i < (rows || []).length; i++) {
@@ -2178,6 +2179,22 @@
                 continue;
             }
             if (spent + first.gold > ctx.budgetLeft || ctx.gold - spent - first.gold < ctx.reserve) continue;
+            // Materials: one stock for every step of this trip, and a spare never digs into what
+            // the worn items' next steps need (the worn item itself may use its own reserve).
+            if (ctx.materials) {
+                var isWorn = !!(r.worn && r.item && r.worn.uuid === r.item.uuid);
+                var needs = first.mats || {}, fits = true;
+                for (var mid in needs) {
+                    if (!Object.prototype.hasOwnProperty.call(needs, mid)) continue;
+                    var keepFor = isWorn ? 0 : Number((ctx.wornNeeds || {})[mid]) || 0;
+                    if ((matLeft[mid] != null ? matLeft[mid] : Number(ctx.materials[mid]) || 0) - needs[mid] < keepFor) fits = false;
+                }
+                if (!fits) continue;
+                for (var mu in needs) {
+                    if (!Object.prototype.hasOwnProperty.call(needs, mu)) continue;
+                    matLeft[mu] = (matLeft[mu] != null ? matLeft[mu] : Number(ctx.materials[mu]) || 0) - needs[mu];
+                }
+            }
             spent += first.gold;
             out.smith.push(r);
             slotTaken[r.slot] = true;
@@ -2321,6 +2338,19 @@
         var stones = {};
         var inv = data.inventory || [];
         for (var i = 0; i < inv.length; i++) if (inv[i] && inv[i].action_key && WHETSTONE_GOLD[inv[i].action_key]) stones[inv[i].action_key] = (stones[inv[i].action_key] || 0) + (Number(inv[i].count) || 0);
+        // Materials held, and what each worn item's next step needs (kept for it: design rule).
+        var materials = {}, wornNeeds = {};
+        for (var mi = 0; mi < inv.length; mi++) if (inv[mi] && inv[mi].type === 'material' && inv[mi].id) materials[inv[mi].id] = (materials[inv[mi].id] || 0) + (Number(inv[mi].count) || 0);
+        var eqw = data.equipment || {};
+        for (var ws = 0; ws < PLAN_SLOTS.length; ws++) {
+            var wit = eqw[PLAN_SLOTS[ws]];
+            var wmats = wit && Array.isArray(wit.upgrade_materials) ? wit.upgrade_materials : [];
+            if (!wit || !wit.upgradable || (Number(wit.level) || 0) >= MAX_ITEM_LEVEL) continue;
+            for (var wm = 0; wm < wmats.length; wm++) {
+                var wid = wmats[wm] && wmats[wm].material && wmats[wm].material.id;
+                if (wid) wornNeeds[wid] = (wornNeeds[wid] || 0) + (Number(wmats[wm].amount) || 0);
+            }
+        }
         var spend = upgradeSpend(now);
         // Slots with a spare (not the worn item) upgrading: the plan is mid-path there.
         var busySlots = {};
@@ -2332,8 +2362,10 @@
         }
         return { gold: Number(data.hero.gold) || 0, reserve: Number(window.homeGoldReserve) || 0, budgetLeft: Math.max(0, (Number(window.upgradeDailyBudget) || 0) - spend.gold),
             stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled, busySlots: busySlots,
-            swappedAt: readStored(UPGRADE_SWAPS_KEY) || {}, estimated: !!(data.stats && data.stats.now && data.stats.now.estimated) };
+            swappedAt: readStored(UPGRADE_SWAPS_KEY) || {}, estimated: !!(data.stats && data.stats.now && data.stats.now.estimated),
+            materials: materials, wornNeeds: wornNeeds };
     }
+    function upgradeContextFor(data, now) { return upgradeContext(data, now); }
 
     // Wear `item` in `place` with the equip screen's request; the local copies follow, the game is
     // asked to refresh the player (fresh totals), and the swap is remembered and logged with why.
