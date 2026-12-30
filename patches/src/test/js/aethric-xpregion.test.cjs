@@ -611,3 +611,88 @@ test('the manual-move hold keeps asking the map for monsters too', async () => {
     assert.deepEqual(g.teleports(), []);
 });
 
+
+// ---- Region hops (2026-12-30, the player's mage on the bed) ----------------------------------
+// Seen live: in Suddun Dunes the patrol's walks ended on the nearest walkable tile, just outside
+// the region, and back inside: every re-entry restarted "a minute without a fight", so the hero
+// patrolled an empty region for 20+ minutes (and very likely all night: no fight 00:42-07:02).
+test('a patrol that keeps stepping just outside the region still leaves an empty region after a minute', async () => {
+    const g = xpGame();
+    g.window.xpRegion = 'auto';
+    await g.battle(2);
+    assert.deepEqual(g.teleports()[0], [120, 10], 'lagoon first');
+    g.setMobs([]);
+    let n = 0;
+    const walk = g.api.walkTo;
+    g.api.walkTo = loc => { n++; const r = walk(loc); if (n % 2) g.moveHero(141, 10); return r; }; // every other walk ends outside
+    await g.battle(75);
+    assert.match(g.toast.textContent, /no monsters in Fen Lagoon/);
+});
+
+// Seen live: with its own tier and the one below cleared, Best for my tier went down to tier 5
+// (Suddun Dunes), where nothing passes a level-171 hero's level filter.
+function tier3(storage) {
+    const g = xpGame({ storage });
+    g.window.currentUser.tier = 3;
+    g.window.xpRegion = 'auto';
+    return g;
+}
+
+test('best for my tier goes at most one tier down; with those cleared it waits where monsters come back first', async () => {
+    const g = tier3({});
+    const now = g.clock.now;
+    g.storage.gigaXpEmpty = JSON.stringify({
+        cradle: { n: 1, at: now - 20 * 60000, until: now + 10 * 60000 },
+        lagoon: { n: 1, at: now - 25 * 60000, until: now + 5 * 60000 },
+        bridge: { n: 1, at: now - 10 * 60000, until: now + 20 * 60000 }
+    });
+    g.setMobs([]);
+    await g.battle(90);
+    assert.ok(!g.teleports().some(([x]) => x <= 20), 'never to the tier-1 region: ' + JSON.stringify(g.teleports()));
+    assert.deepEqual(g.teleports()[0], [120, 10], 'waits in the lagoon, the first to come back');
+    assert.match(g.toast.textContent, /waiting in Fen Lagoon/);
+    assert.ok(!/no monsters in Fen Lagoon/.test(g.toast.textContent));
+    g.setMobs([mob('back', 110, 5)]);
+    await g.battle(3);
+    assert.deepEqual(g.engaged(), ['back'], 'fights as soon as they come back');
+});
+
+test('while waiting, a region that comes free is farmed at once', async () => {
+    const g = tier3({});
+    const now = g.clock.now;
+    g.storage.gigaXpEmpty = JSON.stringify({
+        cradle: { n: 1, at: now - 29 * 60000, until: now + 60000 },
+        lagoon: { n: 1, at: now - 25 * 60000, until: now + 5 * 60000 },
+        bridge: { n: 1, at: now - 10 * 60000, until: now + 20 * 60000 }
+    });
+    g.setMobs([]);
+    await g.battle(10);
+    assert.deepEqual(g.teleports()[0], [520, 10], 'waits in the cradle (comes back first)');
+    await g.battle(60);
+    assert.ok(g.teleports().filter(([x]) => x === 520).length >= 1);
+    assert.ok(!g.teleports().some(([x]) => x <= 20));
+});
+
+// A farming region cleared twice within 3 days is not a region that never spawns: only regions
+// never fought in lately get the day-long skip (Myrkheim Descent: no fight ever).
+test('a region fought in lately is never skipped for a day for being found empty', async () => {
+    const storage = {};
+    const g = xpGame({ storage });
+    g.window.xpRegion = 'auto';
+    await g.battle(2);
+    g.setMobs([mob('a', 110, 5)]);
+    await g.battle(2);
+    g.api.lastEngage.ok();
+    await g.battle(2);
+    g.setMobs([]);
+    await g.battle(75);
+    assert.match(g.toast.textContent, /no monsters in Fen Lagoon/);
+    const k = xpGame({ storage });
+    k.clock.now = g.clock.now + 31 * 60000;
+    k.window.xpRegion = 'auto';
+    await k.battle(2);
+    k.setMobs([]);
+    await k.battle(75);
+    assert.match(k.toast.textContent, /no monsters in Fen Lagoon; trying another region/);
+    assert.ok(JSON.parse(storage.gigaXpEmpty).lagoon.until - k.clock.now <= 30 * 60000, 'half an hour, not a day');
+});

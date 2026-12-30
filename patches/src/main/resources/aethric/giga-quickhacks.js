@@ -7318,6 +7318,7 @@
     var XP_REGION_TELEPORT_TRIES = 3;
     var xpState = null;   // { uuid, phase: 'travel'|'patrol', travel, tpAt, patrol, index, scanAt }
     var xpSkipped = {};   // region uuid -> time it may be tried again
+    var xpSkipReason = {}; // region uuid -> 'reach' when skipped for being out of reach
     var xpAutoPick = null; // { tier, uuid }
     var xpStuckUntil = 0;  // map not moving the hero at all: XP Region pauses until then
     var xpHardTier = null; // { tier, until }: Best for my tier farms below this tier until then
@@ -7337,16 +7338,36 @@
         return !!(e && Number(e.until) > now);
     }
 
-    // Returns true when this was the second empty patrol (skipped for a day).
+    // Returns true when this was the second empty patrol (skipped for a day). A region the hero
+    // fought in within the window is a farming region that was simply cleared (monsters come back
+    // within half an hour): it never gets the day.
     function noteXpEmpty(uuid, now) {
         var all = readStored(XP_EMPTY_KEY) || {};
         var e = all[uuid];
         var n = e && now - (Number(e.at) || 0) < XP_EMPTY_WINDOW_MS ? (Number(e.n) || 0) + 1 : 1;
-        var until = now + (n >= 2 ? XP_EMPTY_DAY_MS : XP_REGION_HARD_MS);
+        var day = n >= 2 && !xpFoughtLately(uuid, now);
+        var until = now + (day ? XP_EMPTY_DAY_MS : XP_REGION_HARD_MS);
         all[uuid] = { n: n, at: now, until: until };
         writeStored(XP_EMPTY_KEY, all);
         xpSkipped[uuid] = until;
-        return n >= 2;
+        xpSkipReason[uuid] = 'empty';
+        return day;
+    }
+
+    var XP_FOUGHT_KEY = 'gigaXpFought';
+
+    function noteXpFought(uuid, now) {
+        if (!uuid) return;
+        var all = readStored(XP_FOUGHT_KEY) || {};
+        var at = Number(all[uuid]) || 0;
+        if (at > 0 && now - at < 60000) return;
+        all[uuid] = now;
+        writeStored(XP_FOUGHT_KEY, all);
+    }
+
+    function xpFoughtLately(uuid, now) {
+        var at = Number((readStored(XP_FOUGHT_KEY) || {})[uuid]) || 0;
+        return at > 0 && now - at < XP_EMPTY_WINDOW_MS;
     }
 
     function forgetXpEmpty(uuid) {
@@ -7447,10 +7468,17 @@
         var me = api.origin();
         var best = null, bestTier = -1, bestD = Infinity;
         var all = xpRegions(api);
+        // At most one tier below the cap: lower regions' monsters are far under the hero's level
+        // (seen live: tier 5 Suddun Dunes for a level-171 tier-7 hero, nothing in his level filter).
+        // Only when the map has no region that high does the old "highest below" fallback apply.
+        var floor = cap - 1;
+        var anyAtFloor = false;
+        for (var f = 0; f < all.length; f++) if (typeof all[f].tier === 'number' && all[f].tier >= floor && all[f].tier <= cap) anyAtFloor = true;
+        if (!anyAtFloor) floor = -Infinity;
         for (var i = 0; i < all.length; i++) {
             var r = all[i];
             var rt = typeof r.tier === 'number' ? r.tier : 0;
-            if (rt > cap || xpRegionOut(r.uuid, now)) continue;
+            if (rt > cap || rt < floor || xpRegionOut(r.uuid, now)) continue;
             var c = typeof api.regionCenter === 'function' ? api.regionCenter(r.uuid) : null;
             if (!c) continue;
             var d = me ? tileDistance(me, c) : 0;
@@ -7470,8 +7498,36 @@
             }
             if (questBest) best = questBest;
         }
+        if (!best && floor > -Infinity) return xpWaitRegion(api, all, floor, cap, now);
+        if (xpWaiting) xpWaiting = null;
         xpAutoPick = best ? { tier: tier, cap: cap, uuid: best } : null;
         return best;
+    }
+
+    // Every region the hero may farm is skipped as cleared (or all filtered out): instead of going
+    // further down, wait in the one whose skip ends first; it refills soonest (regions refill on
+    // a ~30-minute cycle). Regions skipped for being out of reach are not waited in.
+    var xpWaiting = null; // { uuid, until }
+    function xpWaitRegion(api, all, floor, cap, now) {
+        var emptyAll = readStored(XP_EMPTY_KEY) || {};
+        var pick = null, pickUntil = Infinity, pickTier = -1;
+        for (var i = 0; i < all.length; i++) {
+            var r = all[i];
+            var rt = typeof r.tier === 'number' ? r.tier : 0;
+            if (rt > cap || rt < floor || xpUnreachableSkipped(r.uuid, now) || xpSkipReason[r.uuid] === 'reach') continue;
+            if (typeof api.regionCenter === 'function' && !api.regionCenter(r.uuid)) continue;
+            var e = emptyAll[r.uuid];
+            var until = Math.max(Number(xpSkipped[r.uuid]) || 0, e ? Number(e.until) || 0 : 0);
+            if (until > now + XP_REGION_HARD_MS) continue; // a day-long skip: a region that never spawns
+            if (until < pickUntil || (until === pickUntil && rt > pickTier)) { pick = r.uuid; pickUntil = until; pickTier = rt; }
+        }
+        xpAutoPick = null;
+        if (!pick) { xpWaiting = null; return null; }
+        if (!xpWaiting || xpWaiting.uuid !== pick) {
+            xpWaiting = { uuid: pick, until: pickUntil };
+            notify('XP Region: every region of tier ' + (cap > floor ? floor + '-' + cap : cap) + ' is cleared; waiting in ' + xpRegionName(api, pick) + ' for its monsters to come back');
+        }
+        return pick;
     }
 
     function xpRegionMobCount(api, uuid) {
@@ -7571,6 +7627,7 @@
         var also = xpAutoChoice(window.xpRegion) ? ', trying another region' : '';
         if (!proof || xpReachedLately(uuid, now)) {
             xpSkipped[uuid] = now + XP_REGION_RETRY_MS;
+            xpSkipReason[uuid] = 'reach';
             notify('XP Region: cannot reach ' + xpRegionName(api, uuid) + ' right now; trying again in 5 minutes' + also);
             return;
         }
@@ -7648,10 +7705,16 @@
             xp.phase = 'patrol';
             xp.patrol = null;
             xp.travel = null;
-            xp.idleSince = now;
+            // A walk that ends on the nearest walkable tile just outside and back is not a new
+            // arrival: keep counting the minute (seen live: Suddun Dunes, 20+ minutes empty).
+            if (!xp.idleSince) xp.idleSince = now;
             forgetXpUnreachable(uuid);
         }
         noteXpReached(uuid, now);
+        // Every region the hero may farm is cleared: wait here for its monsters to come back.
+        if (xpWaiting && xpWaiting.uuid === uuid) {
+            if (xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) xp.idleSince = now;
+        } else
         // A minute without a fight (counted from the last one): find out why and move on.
         if (xpAutoChoice(window.xpRegion) && xp.idleSince && now - xp.idleSince >= XP_REGION_HARD_IDLE_MS) {
             xp.idleSince = now;
@@ -7676,6 +7739,7 @@
             // window, losing kind, fled from). Nobody kills them, so the server keeps sending the
             // same ones (seen live in Valhalla Bay for 10+ minutes): farm another region a while.
             xpSkipped[uuid] = now + XP_REGION_HARD_MS;
+            xpSkipReason[uuid] = 'filtered';
             xpAutoPick = null;
             xpState = null;
             notify('XP Region: nothing to fight in ' + xpRegionName(api, uuid) + '; trying another region');
@@ -7815,7 +7879,7 @@
             var target = pickMobElement(xpUuid ? regionAccept(api, xpUuid) : questFilter(api));
             id = target ? target.getAttribute('id') : null;
             // A monster to fight in the region: it is not empty (any more).
-            if (id && xpUuid && xpEmptyForgetFor !== xpUuid) { xpEmptyForgetFor = xpUuid; forgetXpEmpty(xpUuid); }
+            if (id && xpUuid && xpEmptyForgetFor !== xpUuid) { xpEmptyForgetFor = xpUuid; forgetXpEmpty(xpUuid); delete xpSkipped[xpUuid]; delete xpSkipReason[xpUuid]; }
             if (wanted === null) noteQuestMobs(!!target);
             // Quest Kills Only: a wanted type on the live map counts even if the bar hides it.
             else if (!id && wanted) id = pickTargetMobId(api, wanted);
@@ -7857,6 +7921,8 @@
             skipMob(id);
             // XP Region's "a minute with nothing to fight" counts from the last fight.
             if (xpState) xpState.idleSince = Date.now();
+            // A fight inside an XP region: it is a farming region (no day-long "empty" skip).
+            if (xpUuid && mob && inRegionBounds(api, xpUuid, mob)) noteXpFought(xpUuid, Date.now());
         }, function () {
             engageFails[id] = (engageFails[id] || 0) + 1;
             if (engageFails[id] >= ENGAGE_MAX_FAILS) skipMob(id);
