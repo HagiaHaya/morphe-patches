@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Code in `patches/src/main/resources/aethric/giga-quickhacks.js` (new section `/* ---- Auto Upgrade ---- */` after the Upgrade Planner section); settings also in `patches/src/main/kotlin/app/hagiahaya/patches/aethric/GigaAethricPatch.kt` (default, saveProfile, loadProfile key list); tests in `patches/src/test/js/aethric-autoupgrade.test.cjs`; harness `EXPOSED` gains the new functions.
-- Settings (globals, saved): `autoUpgrade` false; `upgradeDailyBudget` 5,000,000; `upgradeCheckHours` 6; `upgradeKeepStones` 5; `autoDismantle` true. The gold reserve is the existing `homeGoldReserve` (10M), as in phase 1.
+- Settings (globals, saved): `autoUpgrade` false; `upgradeDailyBudget` 5,000,000; `upgradeCheckHours` 6; `upgradeKeepStones` 0; `autoDismantle` true. The gold reserve is the existing `homeGoldReserve` (10M), as in phase 1.
 - Constants: `UPGRADE_MIN_VALUE = 0.002` (gain per 1M gold of cost); `DISMANTLE_DAY_MAX = 20`; `UPGRADE_TRIP_PHASE_MS = 60000`; `UPGRADE_TICK_MS = 5000`.
 - Daily ledger in localStorage `gigaUpgradeSpend` `{day, gold, dismantled}`; `day = Math.floor(now / 86400000)`.
 - Sale value of an item = `floor(price_gold / 4)` (the game's own shop shows that).

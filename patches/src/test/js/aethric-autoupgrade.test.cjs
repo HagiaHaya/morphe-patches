@@ -294,7 +294,7 @@ test('Auto Upgrade settings: defaults, saved with the profile', () => {
     const storage = {};
     const g = questGame(storage);
     assert.deepEqual([g.window.autoUpgrade, g.window.upgradeDailyBudget, g.window.upgradeCheckHours, g.window.upgradeKeepStones, g.window.autoDismantle],
-        [false, 5000000, 6, 5, true]);
+        [false, 5000000, 6, 0, true]);
     Object.assign(g.window, { autoUpgrade: true, upgradeDailyBudget: 10000000, upgradeCheckHours: 3, upgradeKeepStones: 10, autoDismantle: false });
     g.window.saveProfile();
     const w = questGame(storage).window;

@@ -96,7 +96,7 @@
     ensureGlobal('autoUpgrade', false);
     ensureGlobal('upgradeDailyBudget', 5000000);
     ensureGlobal('upgradeCheckHours', 6);
-    ensureGlobal('upgradeKeepStones', 5);
+    ensureGlobal('upgradeKeepStones', 0);
     ensureGlobal('autoDismantle', true);
     ensureGlobal('battleLogServer', '');
     ensureGlobal('autoRecover', false);
@@ -8618,7 +8618,7 @@
         wrap.appendChild(makeCycle('Check Every', 'How often Auto Upgrade looks at the plan (also after a level-up and when an upgrade is ready)', [
             { label: '1 h', value: 1 }, { label: '3 h', value: 3 }, { label: '6 h', value: 6 }, { label: '12 h', value: 12 }, { label: '24 h', value: 24 }
         ], function () { return Number(window.upgradeCheckHours) || 6; }, function (v) { window.upgradeCheckHours = v; }));
-        wrap.appendChild(makeCycle('Keep Whetstones', 'Whetstones of each kind Auto Upgrade never uses', [
+        wrap.appendChild(makeCycle('Keep Whetstones', 'Whetstones of each kind Auto Upgrade leaves unused (0: use them all)', [
             { label: '0', value: 0 }, { label: '5', value: 5 }, { label: '10', value: 10 }, { label: '20', value: 20 }
         ], function () { return Number(window.upgradeKeepStones) || 0; }, function (v) { window.upgradeKeepStones = v; }));
         wrap.appendChild(makeToggle('Auto Dismantle', 'Dismantle weak spares for a planned step\'s missing material (never plan items, worn, locked or ornate+; at most ' + DISMANTLE_DAY_MAX + ' a day)', window.autoDismantle, function (checked) {

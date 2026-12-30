@@ -217,7 +217,7 @@ a better one appears. Switching gear happens when the spare's real stats beat th
 | Daily budget | 5M gold |
 | Minimum value | a step must be worth at least 0.2% objective per 1M gold |
 | Materials | never below the amount the worn items' next steps need |
-| Whetstones | keep 5 of each |
+| Whetstones | use them all (the player's choice: they are meant to be used); a stock can be kept with Keep Whetstones |
 | Dismantling | for a planned step's missing material only, within the rules above; at most 20 items a day |
 | Auto Equip | Auto Upgrade's own equipping is off while Auto Equip (server Optimize) is on, and says so |
 | Tier | no items above the hero's tier |
@@ -319,7 +319,7 @@ when the home town has no Blacksmith.
   never anything on a plan path or among the best 3 spares per slot, counting the items' sale value
   as cost, at most 20 a day; Auto Junk and Story Dismantle respect the same protected set.
 - Auto Upgrade's equipping stays off while Auto Equip (server Optimize) is on.
-- Default rules: keep 10M gold, 5M a day, keep 5 of each whetstone, check every 6 hours.
+- Default rules: keep 10M gold, 5M a day, use every whetstone (no stock), check every 6 hours.
 - Blend: `w` is 0 ten or more levels before the tier-up and 1 at it (the 10-level span is a
   constant to start, a setting if it proves wrong).
 - A region's monsters come from the hero's own last 7 days there; a death costs the lost fight
