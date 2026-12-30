@@ -244,6 +244,18 @@ test('one action per slot: only the best path is followed', () => {
     assert.deepEqual(plain(q.chooseUpgradeActions([a, b, c], ctx())).smith.map(r => r.item.uuid), ['a', 'c']);
 });
 
+test('a slot whose spare is upgrading starts nothing else; the worn item upgrading does not block', () => {
+    const { q } = qm();
+    const wornHood = { uuid: 'wornhood' };
+    const running = row({ slot: 'head', item: { uuid: 'hood1' }, worn: wornHood, gain: 0.05, blocked: { reason: 'running', text: 'upgrading to +2' } });
+    const next = row({ slot: 'head', item: { uuid: 'hood2' }, worn: wornHood, gain: 0.04 });
+    const wornRobe = { uuid: 'robe9' };
+    const robeRunning = row({ slot: 'torso', item: wornRobe, worn: wornRobe, gain: 0.02, blocked: { reason: 'running', text: 'upgrading to +9' } });
+    const ornate = row({ slot: 'torso', item: { uuid: 'ornate' }, worn: wornRobe, gain: 0.06 });
+    const acts = plain(q.chooseUpgradeActions([ornate, next, running, robeRunning], ctx()));
+    assert.deepEqual(acts.smith.map(r => r.item.uuid), ['ornate']);
+});
+
 test('trips wait for other work; Potion Refill waits for an upgrade trip', async () => {
     const { g, q } = checkGame({ window: { autoEquip: true } });
     smithTown(g, []);
@@ -323,4 +335,22 @@ test('a step the Blacksmith refuses is recorded with the game\'s reason', async 
     assert.match(q.autoUpgradeState().last, /refused at the Blacksmith: .*Too many upgrades/);
     const rows = plain(await q.battleLogAll()).filter(r => r.type === 'upgrade-refused');
     assert.equal(rows.length, 1);
+});
+
+// Seen live: the running spares had dropped out of the plan's per-slot shortlist, so a second
+// trip started other hoods and robes. The busy slots come from the running upgrades themselves.
+test('busy slots come from the running upgrades, even when their rows are not in the plan', async () => {
+    const storage = { gigaUpgradesOngoing: JSON.stringify({ spareHood: { to: 2, readyAt: 1e15, place: 'head', name: 'Spare hood' } }) };
+    const { g, q } = checkGame({ storage, window: { autoEquip: true } });
+    const data = await q.loadUpgradePlan();
+    const st = q.autoUpgradeState();
+    assert.equal(data.rows.some(r => r.item.uuid === 'spareHood'), false, 'not in the plan rows');
+    const res = plain(await q.upgradeCheck(g.clock.now));
+    assert.equal(res.trip, true);
+    const started = [];
+    smithTown(g, started);
+    st.trip = null;
+    q.startUpgradeTrip(g.clock.now);
+    for (let i = 0; i < 40; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.ok(!started.includes('hood'), 'head slot is busy: ' + started);
 });

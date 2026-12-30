@@ -2101,7 +2101,16 @@
     function chooseUpgradeActions(rows, ctx) {
         var out = { stones: [], smith: [], dismantleFor: [], equip: [] };
         var spent = 0;
-        var slotTaken = {}; // only the best path per slot counts (rows come best first)
+        // Only the best path per slot counts (rows come best first), and a slot whose spare is
+        // already upgrading starts nothing else: a running row ranks low, so the next-best item
+        // of the same slot would otherwise be started too (seen live: two hoods, two robes).
+        var slotTaken = {};
+        var busy = ctx.busySlots || {};
+        for (var bs in busy) if (Object.prototype.hasOwnProperty.call(busy, bs) && busy[bs]) slotTaken[bs] = true;
+        for (var b = 0; b < (rows || []).length; b++) {
+            var rb = rows[b];
+            if (rb && rb.blocked && rb.blocked.reason === 'running' && !(rb.worn && rb.item && rb.item.uuid === rb.worn.uuid)) slotTaken[rb.slot] = true;
+        }
         var stonesLeft = {};
         var keys = Object.keys(ctx.stones || {});
         for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
@@ -2275,8 +2284,16 @@
         var inv = data.inventory || [];
         for (var i = 0; i < inv.length; i++) if (inv[i] && inv[i].action_key && WHETSTONE_GOLD[inv[i].action_key]) stones[inv[i].action_key] = (stones[inv[i].action_key] || 0) + (Number(inv[i].count) || 0);
         var spend = upgradeSpend(now);
+        // Slots with a spare (not the worn item) upgrading: the plan is mid-path there.
+        var busySlots = {};
+        var ongoing = data.ongoing || {};
+        for (var u in ongoing) {
+            if (!Object.prototype.hasOwnProperty.call(ongoing, u) || !ongoing[u] || !ongoing[u].place) continue;
+            var wornThere = (data.equipment || {})[ongoing[u].place];
+            if (!(wornThere && wornThere.uuid === u)) busySlots[ongoing[u].place] = true;
+        }
         return { gold: Number(data.hero.gold) || 0, reserve: Number(window.homeGoldReserve) || 0, budgetLeft: Math.max(0, (Number(window.upgradeDailyBudget) || 0) - spend.gold),
-            stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled };
+            stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled, busySlots: busySlots };
     }
 
     // Wear `item` in `place` with the equip screen's request; the local copies follow.
