@@ -1640,6 +1640,12 @@ window.gigaQuestBridge = {
         r.data && r.data.success && b.emit(Ge);
         return r.data;
     }),
+    //GIGA: Upgrade Planner: after its own equip request, the player refresh the equip screen sends
+    //GIGA: (fresh totals in currentUser before the next decision)
+    refreshPlayer: () => {
+        b.emit(Ge);
+        return true;
+    },
     //GIGA: Auto World Raid: the raid preflight's details (can_battle, cooldown, damage limit) and
     //GIGA: its solo "Hold to battle" (startRaid without a lobby), opening the battle on success
     raidInfo: (uuid, context) => V(ri, {
