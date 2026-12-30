@@ -93,6 +93,11 @@
     ensureGlobal('autoGuildQuests', false);
     ensureGlobal('preferBestMobs', false);
     ensureGlobal('edgeFights', false);
+    ensureGlobal('autoUpgrade', false);
+    ensureGlobal('upgradeDailyBudget', 5000000);
+    ensureGlobal('upgradeCheckHours', 6);
+    ensureGlobal('upgradeKeepStones', 5);
+    ensureGlobal('autoDismantle', true);
     ensureGlobal('battleLogServer', '');
     ensureGlobal('autoRecover', false);
     ensureGlobal('xpRegion', 'off');
@@ -2482,6 +2487,17 @@
         if (!window.autoUpgrade) { upgradeTimer = null; return; }
         try { performAutoUpgrade(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] autoUpgrade error:', e); }
         upgradeTimer = setTimeout(autoUpgradeTick, UPGRADE_TICK_MS);
+    }
+
+    function autoUpgradeStatusText(now) {
+        var spend = upgradeSpend(now);
+        var money = 'spent today ' + shortGold(spend.gold) + ' of ' + shortGold(window.upgradeDailyBudget) + (spend.dismantled ? ', ' + spend.dismantled + ' dismantled' : '');
+        if (!window.autoUpgrade) return 'Auto Upgrade: off · ' + money;
+        if (upgradeState.halted) return 'Auto Upgrade: stopped after two failed trips (switch it off and on) · ' + money;
+        if (upgradeState.trip) return 'Auto Upgrade: on a Blacksmith trip · ' + money;
+        if (upgradeState.busy) return 'Auto Upgrade: checking · ' + money;
+        var next = upgradeNextCheckAt();
+        return 'Auto Upgrade: next check ' + (next <= now ? 'now' : clockTime(next)) + ' · ' + money + (upgradeState.last ? ' · last: ' + upgradeState.last : '');
     }
 
     function syncAutoUpgrade() {
@@ -8046,6 +8062,7 @@
         syncAutoWalk();
         syncAutoEquip();
         syncAutoJunk();
+        syncAutoUpgrade();
         syncUpkeep();
         syncDungeon();
         syncAutoBattle();
@@ -8548,6 +8565,26 @@
             saveSettings();
         }));
         wrap.appendChild(sectionTitle('Upgrades'));
+        wrap.appendChild(makeToggle('Auto Upgrade', 'Do the plan\'s steps by itself: whetstones, Blacksmith trips, wearing better gear; never below the gold reserve', window.autoUpgrade, function (checked) {
+            window.autoUpgrade = checked;
+            syncAutoUpgrade();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Daily Budget', 'Most gold Auto Upgrade spends in a day (dismantled spares count at their sale value)', [
+            { label: '1M', value: 1000000 }, { label: '2M', value: 2000000 }, { label: '5M', value: 5000000 },
+            { label: '10M', value: 10000000 }, { label: '25M', value: 25000000 }
+        ], function () { return Number(window.upgradeDailyBudget) || 0; }, function (v) { window.upgradeDailyBudget = v; }));
+        wrap.appendChild(makeCycle('Check Every', 'How often Auto Upgrade looks at the plan (also after a level-up and when an upgrade is ready)', [
+            { label: '1 h', value: 1 }, { label: '3 h', value: 3 }, { label: '6 h', value: 6 }, { label: '12 h', value: 12 }, { label: '24 h', value: 24 }
+        ], function () { return Number(window.upgradeCheckHours) || 6; }, function (v) { window.upgradeCheckHours = v; }));
+        wrap.appendChild(makeCycle('Keep Whetstones', 'Whetstones of each kind Auto Upgrade never uses', [
+            { label: '0', value: 0 }, { label: '5', value: 5 }, { label: '10', value: 10 }, { label: '20', value: 20 }
+        ], function () { return Number(window.upgradeKeepStones) || 0; }, function (v) { window.upgradeKeepStones = v; }));
+        wrap.appendChild(makeToggle('Auto Dismantle', 'Dismantle weak spares for a planned step\'s missing material (never plan items, worn, locked or ornate+; at most ' + DISMANTLE_DAY_MAX + ' a day)', window.autoDismantle, function (checked) {
+            window.autoDismantle = checked;
+            saveSettings();
+        }));
+        wrap.appendChild(upgradeEl('p', autoUpgradeStatusText(Date.now()), 'giga-qh-hint'));
         var planBox = document.createElement('div');
         wrap.appendChild(planBox);
         renderUpgradePlan(planBox);
