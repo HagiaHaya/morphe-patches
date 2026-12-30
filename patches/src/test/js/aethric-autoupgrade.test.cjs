@@ -56,6 +56,16 @@ test('a spare that already beats the worn item is worn', () => {
     assert.deepEqual(plain(q.chooseUpgradeActions([now, later], ctx())).equip.map(r => r.item.uuid), ['s']);
 });
 
+// Seen in an offline replay of the mage's bag: two hoods both "beat" the worn one, and both were
+// put on the wear list for the one head slot (the second would replace the first at once).
+test('only the best spare per slot is worn', () => {
+    const { q } = qm();
+    const worn = { uuid: 'w', place: 'head' };
+    const a = row({ slot: 'head', item: { uuid: 'a', level: 4, place: 'head' }, worn, wear: true, overtakesAt: 4, from: 4, wearNow: 0.03, wearNext: 0.05 });
+    const b = row({ slot: 'head', item: { uuid: 'b', level: 2, place: 'head' }, worn, wear: true, overtakesAt: 2, from: 2, wearNow: 0.01, wearNext: 0.02 });
+    assert.deepEqual(plain(q.chooseUpgradeActions([a, b], ctx())).equip.map(r => r.item.uuid), ['a']);
+});
+
 // Seen offline on the mage's real bag: an ornate Crystal Staff at +4 (about 419 magic) "overtook"
 // the worn Tiamat Staff +4 (493 magic) on the blended gain, driven by the tier-8 estimate alone.
 test('a spare that is worse for farming now is not worn, even if the blend favours it', () => {
