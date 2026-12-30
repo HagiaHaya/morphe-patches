@@ -1968,6 +1968,10 @@
     }
 
     // Everything the plan needs, read fresh at most once a minute.
+    // In town the map (and its regions) is gone: use the regions last seen on the map, so trips
+    // judge gear by the hero's real fights, not the "no data" estimate (seen live: swaps for magic).
+    var planRegionsSeen = null;
+    var PLAN_REGIONS_KEY = 'gigaPlanRegions';
     function loadUpgradePlan() {
         if (upgradePlanCache && Date.now() - upgradePlanCache.at < 60000) return Promise.resolve(upgradePlanCache.data);
         var api = window.gigaSceneApi;
@@ -1979,6 +1983,12 @@
                 });
             }
         } catch (e) { regions = []; }
+        if (regions.length) {
+            if (!planRegionsSeen || planRegionsSeen.length !== regions.length) writeStored(PLAN_REGIONS_KEY, regions);
+            planRegionsSeen = regions;
+        } else {
+            regions = planRegionsSeen || readStored(PLAN_REGIONS_KEY) || [];
+        }
         return Promise.all([fetchInventory(), battleLogRecent(7)]).then(function (got) {
             var inv = got[0];
             if (!inv) return null;
@@ -2102,6 +2112,9 @@
     // whetstones anywhere, Blacksmith trips for the rest, dismantling spares for a missing
     // material, and wearing an upgraded spare once it beats the worn item.
     var UPGRADE_MIN_VALUE = 0.002;       // blended gain per 1M gold of cost
+    var UPGRADE_WEAR_MARGIN = 0.01;      // a swap must gain 1% (now and next tier)
+    var UPGRADE_SWAP_COOLDOWN_MS = 6 * 3600000;
+    var UPGRADE_SWAPS_KEY = 'gigaUpgradeSwaps';
     var DISMANTLE_DAY_MAX = 20;
     var UPGRADE_SPEND_KEY = 'gigaUpgradeSpend';
 
@@ -2138,10 +2151,14 @@
         for (var i = 0; i < (rows || []).length; i++) {
             var r = rows[i];
             // Wear a spare only when it already beats the worn item for farming now AND for the
-            // next tier: the blend alone could swap a stronger weapon for a weaker one on the
-            // strength of an estimate.
+            // next tier by at least UPGRADE_WEAR_MARGIN (the blend alone could swap a stronger
+            // weapon for a weaker one on the strength of an estimate), never on guessed fight data,
+            // at most one swap per check (the totals are stale until the player refreshes) and
+            // not in a slot swapped in the last UPGRADE_SWAP_COOLDOWN_MS (no flip-flopping).
+            var swapped = ctx.swappedAt && Number(ctx.swappedAt[r.slot]) || 0;
             if (r.wear && r.overtakesAt != null && r.overtakesAt <= (Number(r.item.level) || 1) && r.from === (Number(r.item.level) || 1) &&
-                r.wearNow != null && r.wearNow > 0 && r.wearNext > 0 && !worn[r.slot] &&
+                r.wearNow != null && r.wearNow >= UPGRADE_WEAR_MARGIN && r.wearNext >= UPGRADE_WEAR_MARGIN && !worn[r.slot] && !out.equip.length &&
+                !ctx.estimated && !(swapped && (Number(ctx.now) || 0) - swapped < UPGRADE_SWAP_COOLDOWN_MS) &&
                 (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) { out.equip.push(r); worn[r.slot] = true; }
             if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotTaken[r.slot]) continue;
             var first = r.steps[0];
@@ -2281,7 +2298,7 @@
     // ---- the check and the trip ----
     var UPGRADE_TRIP_PHASE_MS = 60000;
     var UPGRADE_TICK_MS = 5000;
-    var upgradeState = { lastCheck: 0, lastLevel: null, lastTier: null, failedTrips: 0, halted: false, busy: false, trip: null, last: '' };
+    var upgradeState = { lastCheck: 0, lastLevel: null, lastTier: null, failedTrips: 0, halted: false, busy: false, trip: null, tripDue: false, last: '' };
     var upgradeTimer = null;
 
     function autoUpgradeState() { return upgradeState; }
@@ -2314,18 +2331,26 @@
             if (!(wornThere && wornThere.uuid === u)) busySlots[ongoing[u].place] = true;
         }
         return { gold: Number(data.hero.gold) || 0, reserve: Number(window.homeGoldReserve) || 0, budgetLeft: Math.max(0, (Number(window.upgradeDailyBudget) || 0) - spend.gold),
-            stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled, busySlots: busySlots };
+            stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled, busySlots: busySlots,
+            swappedAt: readStored(UPGRADE_SWAPS_KEY) || {}, estimated: !!(data.stats && data.stats.now && data.stats.now.estimated) };
     }
 
-    // Wear `item` in `place` with the equip screen's request; the local copies follow.
-    function equipItem(place, item) {
+    // Wear `item` in `place` with the equip screen's request; the local copies follow, the game is
+    // asked to refresh the player (fresh totals), and the swap is remembered and logged with why.
+    function equipItem(place, item, row) {
         var bridge = window.gigaQuestBridge;
         if (!bridge || typeof bridge.post !== 'function') return Promise.resolve(false);
         return bridge.post(String(window.SERVER_URI || '') + '/api/equip/', { place: place, item_id: item.uuid, type: 'world' }).then(function (res) {
             if (!res || res.success === false) return false;
             var heroes = [window.currentUser, liveHero()];
             for (var i = 0; i < heroes.length; i++) if (heroes[i] && heroes[i].equipment) heroes[i].equipment[place] = item;
-            battleLogAdd({ type: 'equip', ts: Date.now(), place: place, name: item.name, level: item.level, via: 'auto-upgrade' });
+            var swaps = readStored(UPGRADE_SWAPS_KEY) || {};
+            swaps[place] = Date.now();
+            writeStored(UPGRADE_SWAPS_KEY, swaps);
+            battleLogAdd({ type: 'equip', ts: Date.now(), place: place, name: item.name, level: item.level, via: 'auto-upgrade',
+                replaces: row && row.worn ? row.worn.name : null, replaces_level: row && row.worn ? row.worn.level : null,
+                gain_now: row ? row.wearNow : null, gain_next: row ? row.wearNext : null });
+            try { if (typeof bridge.refreshPlayer === 'function') bridge.refreshPlayer(); } catch (e) { /* ignore */ }
             upgradePlanCache = null;
             return true;
         }, function () { return false; });
@@ -2374,7 +2399,7 @@
             }).then(function () {
                 if (window.autoEquip || !acts.equip.length) return [];
                 return runSequential(acts.equip, function (row) {
-                    return equipItem(row.slot, row.item).then(function (ok) {
+                    return equipItem(row.slot, row.item, row).then(function (ok) {
                         return ok ? 'Wearing ' + row.item.name + (row.worn ? ' (beats ' + row.worn.name + ')' : '') : null;
                     });
                 });
@@ -2504,7 +2529,7 @@
                         }
                         if (window.autoEquip || !acts.equip.length) return msgs;
                         return runSequential(acts.equip, function (row) {
-                            return equipItem(row.slot, row.item).then(function (ok) { return ok ? 'Wearing ' + row.item.name : null; });
+                            return equipItem(row.slot, row.item, row).then(function (ok) { return ok ? 'Wearing ' + row.item.name : null; });
                         }).then(function (w) { return msgs.concat(w); });
                     });
                 }).then(function (msgs) {
@@ -2534,6 +2559,11 @@
     function performAutoUpgrade(now) {
         if (!window.autoUpgrade || upgradeState.halted) return;
         if (upgradeState.trip) { advanceUpgradeTrip(now); return; }
+        // A trip found due while a fight (or other work) was running: start it once that ends.
+        if (upgradeState.tripDue) {
+            if (upgradeTripCanStart(now)) { upgradeState.tripDue = false; startUpgradeTrip(now); }
+            return;
+        }
         if (upgradeState.busy || now < upgradeNextCheckAt() || now < (upgradeState.retryAt || 0)) return;
         if (!upgradeTripCanStart(now)) return;
         var hero = window.currentUser || {};
@@ -2550,7 +2580,10 @@
                 return;
             }
             upgradeState.last = res.did.length ? res.did[res.did.length - 1] : (res.trip ? 'Blacksmith steps due' : 'nothing worth it');
-            if (res.trip && upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
+            if (res.trip) {
+                if (upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
+                else upgradeState.tripDue = true;
+            }
         }, function () { upgradeState.busy = false; upgradeState.lastCheck = 0; upgradeState.retryAt = now + 30000; });
     }
 
@@ -2579,6 +2612,7 @@
         }
         if (!window.autoUpgrade) {
             if (upgradeTimer) { clearTimeout(upgradeTimer); upgradeTimer = null; }
+            upgradeState.tripDue = false;
             if (upgradeState.trip) endUpgradeTrip(false, null);
         }
     }

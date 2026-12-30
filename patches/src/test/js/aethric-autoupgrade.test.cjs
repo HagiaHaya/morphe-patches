@@ -165,6 +165,13 @@ function checkGame(over = {}) {
         { uuid: 'st2', id: 'stone2', type: 'field', action_key: 'upgrade_weapon_2', count: 10 }].concat(over.extra || []);
     g.responses['GET /api/inventory/'] = { success: true, result: inv };
     Object.assign(g.window, { autoQuest: false, autoUpgrade: true, autoDismantle: true, upgradeDailyBudget: 5000000, upgradeCheckHours: 6, upgradeKeepStones: 5, homeGoldReserve: 10000000 }, over.window || {});
+    // The hero's own fights in a tier-7 region (swaps are never decided on the "no data" estimate).
+    if (over.fights !== false) {
+        const area = { left: 0, right: 100, top: 0, bottom: 100 };
+        g.api.regions = () => [{ uuid: 'mines', tier: 7 }];
+        g.api.regionBounds = () => [area];
+        if (!storage.gigaBattleLogLite) storage.gigaBattleLogLite = JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ ts: g.clock.now - i * 1000, x: 50, y: 50, outcome: i % 10 ? 'won' : 'lost', ms: 2500, exp: 120000 })));
+    }
     return { g, storage, q: g.window.__qm, equipment };
 }
 async function settle(g, n = 10) { for (let i = 0; i < n; i++) await g.flush(); }
@@ -284,6 +291,24 @@ test('trips wait for other work; Potion Refill waits for an upgrade trip', async
     assert.equal(g.calls.filter(c => c[0] === 'enter' || c[0] === 'leave').length, 0, 'refill did not start');
 });
 
+// Seen live (2026-12-30 20:33): the check found Blacksmith steps due, but a fight had started
+// while it ran, so the trip was dropped until the next check 2.5 hours later.
+test('a trip found due while a fight runs starts when the fight ends', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    const started = [];
+    smithTown(g, started);
+    q.performAutoUpgrade(g.clock.now);
+    g.window.inBattle = true; // the fight starts while the check runs
+    await settle(g);
+    assert.equal(q.autoUpgradeState().tripDue, true, 'the trip is remembered');
+    for (let i = 0; i < 5; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.equal(g.calls.filter(c => c[0] === 'enter').length, 0, 'no trip during the fight');
+    g.window.inBattle = false;
+    for (let i = 0; i < 40; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.deepEqual(g.calls.filter(c => c[0] === 'enter').map(c => c[1]), ['home'], 'the trip starts after the fight');
+    assert.ok(started.length >= 1);
+});
+
 test('two failed trips stop Auto Upgrade', async () => {
     const { g, q } = checkGame({ window: { autoEquip: true } });
     g.api.enterTown = () => { g.calls.push(['enter', 'home']); return false; };
@@ -376,4 +401,55 @@ test('upgrades finishing within 10 minutes of each other are collected on one tr
     assert.equal(q.upgradeNextCheckAt(), t0 + 6 * 60000, 'waits for the cluster');
     g.storage.gigaUpgradesOngoing = JSON.stringify({ a: { to: 2, readyAt: t0 }, d: { to: 9, readyAt: t0 + 60 * 60000 } });
     assert.equal(q.upgradeNextCheckAt(), t0, 'a lone upgrade is collected when ready');
+});
+
+// ---- Equip decisions in town (2026-12-30) --------------------------------------------------------
+// Seen live: Blacksmith trips decided swaps in town, where the map (and its regions) is gone, so the
+// planner used the "easy fights" estimate and swapped the Archrune Shield for a Dragon Scroll, and
+// a hood three times in two minutes.
+test('in town the plan uses the regions and fights last seen on the map', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    const regs = [{ uuid: 'mines', tier: 7, b: { left: 0, right: 100, top: 0, bottom: 100 } }];
+    g.api.regions = () => regs.map(r => ({ uuid: r.uuid, tier: r.tier }));
+    g.api.regionBounds = () => [regs[0].b];
+    g.storage.gigaBattleLogLite = JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ ts: g.clock.now - i * 1000, x: 50, y: 50, outcome: i % 4 ? 'won' : 'lost', ms: 3000, exp: 150000 })));
+    const onMap = await q.loadUpgradePlan();
+    assert.equal(onMap.stats.now.estimated, false);
+    g.window.gigaSceneApi = null; // in town
+    q.autoUpgradeState().lastCheck = 0;
+    g.clock.now += 61000;
+    const inTown = await q.loadUpgradePlan();
+    assert.equal(inTown.stats.now.estimated, false, 'not the easy-fights estimate');
+    assert.equal(inTown.stats.now.p, 0.75);
+});
+
+test('a swap needs at least 1% on both views, once per slot per 6 hours, one per check', () => {
+    const { q } = qm();
+    const worn = { uuid: 'w', place: 'head' };
+    const small = row({ slot: 'head', item: { uuid: 's', level: 2, place: 'head' }, worn, wear: true, overtakesAt: 2, from: 2, wearNow: 0.004, wearNext: 0.03 });
+    assert.deepEqual(plain(q.chooseUpgradeActions([small], ctx())).equip, [], 'under 1% now');
+    const big = row({ slot: 'head', item: { uuid: 'b', level: 2, place: 'head' }, worn, wear: true, overtakesAt: 2, from: 2, wearNow: 0.03, wearNext: 0.03 });
+    const legs = row({ slot: 'legs', item: { uuid: 'l', level: 2, place: 'legs' }, worn: { uuid: 'wl' }, wear: true, overtakesAt: 2, from: 2, wearNow: 0.02, wearNext: 0.02 });
+    assert.deepEqual(plain(q.chooseUpgradeActions([big, legs], ctx())).equip.map(r => r.item.uuid), ['b'], 'one swap per check');
+    assert.deepEqual(plain(q.chooseUpgradeActions([big], ctx({ swappedAt: { head: 1 - 3600000 }, now: 1 }))).equip, [], 'head swapped an hour ago');
+    assert.deepEqual(plain(q.chooseUpgradeActions([big], ctx({ swappedAt: { head: 1 - 7 * 3600000 }, now: 1 }))).equip.map(r => r.item.uuid), ['b']);
+});
+
+test('a swap is remembered, logged with what it replaced and why, and the player is refreshed', async () => {
+    const { g, q, storage } = checkGame();
+    let refreshed = 0;
+    g.bridge.refreshPlayer = () => { refreshed++; };
+    await q.upgradeCheck(g.clock.now);
+    await settle(g);
+    assert.equal(refreshed, 1);
+    assert.ok(JSON.parse(storage.gigaUpgradeSwaps).torso > 0);
+    const rows = plain(await q.battleLogAll()).filter(r => r.type === 'equip');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].replaces, 'robe');
+    assert.ok(rows[0].gain_now > 0.01 && rows[0].gain_next > 0.01);
+});
+
+test('the game bridge can ask the game to refresh the player', () => {
+    const { itemSource } = require('./aethric-quest-harness.cjs');
+    assert.match(itemSource, /refreshPlayer: \(\) => \{\s*b\.emit\(Ge\);/);
 });
