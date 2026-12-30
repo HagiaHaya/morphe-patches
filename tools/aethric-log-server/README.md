@@ -3,6 +3,7 @@
 Phones running the Quick Hacks mod send their new Battle Log fights here (**Filters > Battle Log > Send To Server**), so the log no longer has to be copied out in parts. Meant for the home network only.
 
 - **Data:** `~/.local/share/aethric-logs/<hero>-<uuid8>/rows.jsonl` (one fight per line, the same rows as Download JSON) and `meta.json`. `tools/aethric-fight-model/train.py` reads `rows.jsonl` as it is: one file per hero.
+- **One hero, several devices** (the phone, then the test bed): rows go to the hero's folder whichever device sends them. A row is stored once, matched by its start time `ts` together with its Battle Log `id`: the id alone repeats (every device numbers its fights from 1), and the time alone does too (rewards claimed together share one time).
 - **Phone side:** every 5 minutes the mod sends the fights logged since the last confirmed send, in batches of 500 (the whole log the first time, about 90 s for 20,000 fights). A fight counts as sent only once the receiver answers `ok`; away from home it retries every 10 minutes. Only fight rows go out, with the character's name and uuid; never the login or e-mail.
 
 ## Run
