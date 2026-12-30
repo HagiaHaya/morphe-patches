@@ -126,3 +126,144 @@ test('dismantling posts each item, learns the yield and logs it', async () => {
     const rows = plain(await g.window.__qm.battleLogAll()).filter(r => r.type === 'dismantle');
     assert.equal(rows.length, 2);
 });
+
+// ---- Tasks 3-4: the check and the trip ---------------------------------------------------------
+const HERO = { job_id: MAGE, level: 169, tier: 7, gold: 30000000, magic: 1090, attack: 297, defense: 414, magic_defense: 1557, hp: 2827, ward: 2768 };
+const gear = (uuid, place, o = {}) => Object.assign({ uuid, name: uuid, base_name: uuid, place, type: place === 'weapon' ? 'weapon' : 'armor', level: 1, tier: 7,
+    quality_id: 'legendary', upgradable: true, useable_by: [MAGE], upgrade_cost_time: 60, upgrade_cost_orns: 10, upgrade_materials: [mat('silver', 3)] }, o);
+
+function checkGame(over = {}) {
+    const storage = over.storage || {};
+    const g = questGame(storage);
+    const staff = gear('staff', 'weapon', { magic_bonus: 300, upgrade_stats: { magic_bonus: 80 }, upgrade_cost_gold: 10000 });
+    const robe = gear('robe', 'torso', { level: 8, magic_defense_bonus: 405, defense_bonus: 103, upgrade_stats: { magic_defense_bonus: 22 }, upgrade_cost_gold: 235000,
+        upgrade_materials: [mat('silver', 24)] });
+    const better = gear('better', 'torso', { level: 4, quality_id: 'ornate', magic_defense_bonus: 520, defense_bonus: 130, upgrade_stats: { magic_defense_bonus: 30 }, upgrade_cost_gold: 117000 });
+    const hood = gear('hood', 'head', { level: 3, magic_defense_bonus: 300, upgrade_stats: { magic_defense_bonus: 30 }, upgrade_cost_gold: 50000 });
+    const equipment = { weapon: staff, torso: robe, head: hood };
+    Object.assign(g.window.currentUser, HERO, { equipment }, over.hero || {});
+    const inv = [staff, robe, better, hood, { uuid: 'ms', id: 'silver', type: 'material', count: 500 },
+        { uuid: 'st2', id: 'stone2', type: 'field', action_key: 'upgrade_weapon_2', count: 10 }].concat(over.extra || []);
+    g.responses['GET /api/inventory/'] = { success: true, result: inv };
+    Object.assign(g.window, { autoQuest: false, autoUpgrade: true, autoDismantle: true, upgradeDailyBudget: 5000000, upgradeCheckHours: 6, upgradeKeepStones: 5, homeGoldReserve: 10000000 }, over.window || {});
+    return { g, storage, q: g.window.__qm, equipment };
+}
+async function settle(g, n = 10) { for (let i = 0; i < n; i++) await g.flush(); }
+const posts = (g, re) => g.calls.filter(c => c[0] === 'post' && re.test(c[1])).map(c => plain(c[2]));
+
+test('check does stones and equips at once and asks for a trip', async () => {
+    const { g, q } = checkGame();
+    const res = plain(await q.upgradeCheck(g.clock.now));
+    await settle(g);
+    assert.deepEqual(posts(g, /\/api\/player\/$/), [{ type_id: 'stone2', action: 'item', target_uuid: 'staff' }], 'whetstone on the staff');
+    assert.deepEqual(posts(g, /\/api\/equip\/$/), [{ place: 'torso', item_id: 'better', type: 'world' }], 'wears the better robe');
+    assert.equal(g.window.currentUser.equipment.torso.uuid, 'better');
+    assert.equal(res.trip, true, 'the hood step needs a Blacksmith');
+});
+
+test('Auto Equip on: Auto Upgrade does not change gear', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    await q.upgradeCheck(g.clock.now);
+    await settle(g);
+    assert.deepEqual(posts(g, /\/api\/equip\/$/), []);
+});
+
+test('no trip when nothing is due; a ready upgrade asks for one', async () => {
+    const poor = checkGame({ hero: { gold: 10040000 } });
+    const r1 = plain(await poor.q.upgradeCheck(poor.g.clock.now));
+    assert.equal(r1.trip, false, 'the reserve leaves nothing for a Blacksmith step');
+    const storage = { gigaUpgradesOngoing: JSON.stringify({ x: { to: 9, readyAt: 5, name: 'X' } }) };
+    const ready = checkGame({ storage, hero: { gold: 10040000 } });
+    const r2 = plain(await ready.q.upgradeCheck(ready.g.clock.now + 10));
+    assert.equal(r2.trip, true, 'collect the finished upgrade');
+});
+
+test('next check: every N hours, sooner when an upgrade is ready or the level changes', () => {
+    const { g, q } = checkGame();
+    const st = q.autoUpgradeState();
+    st.lastCheck = 1000; st.lastLevel = 169; st.lastTier = 7;
+    assert.equal(q.upgradeNextCheckAt(), 1000 + 6 * 3600000);
+    g.storage.gigaUpgradesOngoing = JSON.stringify({ x: { to: 9, readyAt: 1000 + 3600000 } });
+    assert.equal(q.upgradeNextCheckAt(), 1000 + 3600000);
+    g.window.currentUser.level = 170;
+    assert.equal(q.upgradeNextCheckAt(), 0);
+});
+
+function smithTown(g, started) {
+    g.api.enterTown = uuid => {
+        g.calls.push(['enter', uuid]);
+        fakeTown(g.window, g.calls, uuid, [], [{ uuid: 'smith', name: 'Kuźnia', shop_type: 1, type: 'building' }, { uuid: 'shop', name: 'Sklep', shop_type: 0 }]);
+        g.window.gigaTownApi.openShop = s => {
+            g.calls.push(['open', s.uuid]);
+            g.window.gigaSmith = { shop: { uuid: s.uuid }, ongoingUpgrades: [], finishedUpgrades: [], canUpgrade: () => true,
+                gigaUpgrade: (uuid, cb) => { started.push(uuid); cb(true, { success: true }); } };
+        };
+        return true;
+    };
+}
+
+async function run(g, q, seconds) {
+    for (let i = 0; i < seconds; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+}
+
+test('trip: home, Blacksmith, steps, leave; Auto Battle waits meanwhile', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    const started = [];
+    smithTown(g, started);
+    let sawActive = false;
+    for (let i = 0; i < 40; i++) {
+        g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4);
+        if (g.window.gigaRefillActive) sawActive = true;
+    }
+    assert.ok(sawActive, 'the trip holds Auto Battle (gigaRefillActive)');
+    assert.deepEqual(g.calls.filter(c => c[0] === 'enter').map(c => c[1]), ['home']);
+    assert.deepEqual(g.calls.filter(c => c[0] === 'open').map(c => c[1]), ['smith']);
+    assert.equal(started.length, 2, 'one step per slot: ' + started);
+    assert.ok(started.includes('hood'));
+    assert.equal(started.filter(u => u === 'robe' || u === 'better').length, 1, 'not both robes');
+    assert.ok(g.calls.some(c => c[0] === 'leave'), 'left the town');
+    assert.equal(g.window.gigaRefillActive, false);
+    const spend = JSON.parse(g.storage.gigaUpgradeSpend);
+    assert.ok(spend.gold === 50000 + 117000 || spend.gold === 50000 + 235000, 'spent ' + spend.gold);
+});
+
+test('one action per slot: only the best path is followed', () => {
+    const { q } = qm();
+    const a = row({ slot: 'torso', item: { uuid: 'a' }, gain: 0.05 });
+    const b = row({ slot: 'torso', item: { uuid: 'b' }, gain: 0.04 });
+    const c = row({ slot: 'head', item: { uuid: 'c' }, gain: 0.03 });
+    assert.deepEqual(plain(q.chooseUpgradeActions([a, b, c], ctx())).smith.map(r => r.item.uuid), ['a', 'c']);
+});
+
+test('trips wait for other work; Potion Refill waits for an upgrade trip', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    smithTown(g, []);
+    g.window.inBattle = true;
+    await run(g, q, 10);
+    assert.equal(g.calls.filter(c => c[0] === 'enter').length, 0, 'no trip during a fight');
+    g.window.inBattle = false;
+    g.window.gigaTourActive = true;
+    await run(g, q, 10);
+    assert.equal(g.calls.filter(c => c[0] === 'enter').length, 0, 'no trip during a town tour');
+    g.window.gigaTourActive = false;
+    g.window.autoPotionRefill = true;
+    g.window.gigaRefillActive = true; // an upgrade trip in progress
+    g.window.potionRefillHealth = 'all';
+    q.performPotionRefill();
+    assert.equal(g.calls.filter(c => c[0] === 'enter' || c[0] === 'leave').length, 0, 'refill did not start');
+});
+
+test('two failed trips stop Auto Upgrade', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    g.api.enterTown = () => { g.calls.push(['enter', 'home']); return false; };
+    await run(g, q, 20);
+    assert.equal(q.autoUpgradeState().failedTrips, 1);
+    q.autoUpgradeState().lastCheck = 0;
+    await run(g, q, 20);
+    assert.equal(q.autoUpgradeState().halted, true);
+    assert.match(g.toast.textContent, /stopped after two failed trips/);
+    const enters = g.calls.filter(c => c[0] === 'enter').length;
+    q.autoUpgradeState().lastCheck = 0;
+    await run(g, q, 20);
+    assert.equal(g.calls.filter(c => c[0] === 'enter').length, enters, 'no more trips');
+});

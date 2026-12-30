@@ -1965,7 +1965,7 @@
             var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
             var stats = regionStats(got[1], regions, Number(hero.tier) || 0);
             var data = { rows: planUpgrades(inv, eq, hero, stats, ongoing, { reserve: Number(window.homeGoldReserve) || 0 }),
-                stats: stats, ongoing: ongoing, tier: Number(hero.tier) || 0, checkedAt: Date.now() };
+                stats: stats, ongoing: ongoing, tier: Number(hero.tier) || 0, checkedAt: Date.now(), inventory: inv, equipment: eq, hero: hero };
             upgradePlanCache = { at: Date.now(), data: data };
             notePlanProtected(data.rows);
             return data;
@@ -2090,6 +2090,7 @@
     function chooseUpgradeActions(rows, ctx) {
         var out = { stones: [], smith: [], dismantleFor: [], equip: [] };
         var spent = 0;
+        var slotTaken = {}; // only the best path per slot counts (rows come best first)
         var stonesLeft = {};
         var keys = Object.keys(ctx.stones || {});
         for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
@@ -2097,22 +2098,27 @@
             var r = rows[i];
             if (r.wear && r.overtakesAt != null && r.overtakesAt <= (Number(r.item.level) || 1) && r.from === (Number(r.item.level) || 1) &&
                 (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) out.equip.push(r);
-            if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE) continue;
+            if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotTaken[r.slot]) continue;
             var first = r.steps[0];
             if (r.blocked) {
-                if (r.blocked.reason === 'material' && (ctx.gold - spent - first.gold >= ctx.reserve) && spent + first.gold <= ctx.budgetLeft) out.dismantleFor.push(r);
+                if (r.blocked.reason === 'material' && (ctx.gold - spent - first.gold >= ctx.reserve) && spent + first.gold <= ctx.budgetLeft) {
+                    out.dismantleFor.push(r);
+                    slotTaken[r.slot] = true;
+                }
                 continue;
             }
             if (first.whetstone) {
                 if ((stonesLeft[first.whetstone] || 0) > (Number(ctx.keepStones) || 0)) {
                     stonesLeft[first.whetstone]--;
                     out.stones.push(r);
+                    slotTaken[r.slot] = true;
                 }
                 continue;
             }
             if (spent + first.gold > ctx.budgetLeft || ctx.gold - spent - first.gold < ctx.reserve) continue;
             spent += first.gold;
             out.smith.push(r);
+            slotTaken[r.slot] = true;
         }
         return out;
     }
@@ -2225,6 +2231,269 @@
             });
         });
         return chain.then(function () { upgradePlanCache = null; return { gained: gained, stopped: stopped }; });
+    }
+
+    // ---- the check and the trip ----
+    var UPGRADE_TRIP_PHASE_MS = 60000;
+    var UPGRADE_TICK_MS = 5000;
+    var upgradeState = { lastCheck: 0, lastLevel: null, lastTier: null, failedTrips: 0, halted: false, busy: false, trip: null, last: '' };
+    var upgradeTimer = null;
+
+    function autoUpgradeState() { return upgradeState; }
+
+    function upgradeSpend(now) {
+        var day = Math.floor(now / 86400000);
+        var s = readStored(UPGRADE_SPEND_KEY);
+        if (!s || s.day !== day) s = { day: day, gold: 0, dismantled: 0 };
+        return s;
+    }
+
+    function addUpgradeSpend(now, gold, dismantled) {
+        var s = upgradeSpend(now);
+        s.gold += Number(gold) || 0;
+        s.dismantled += Number(dismantled) || 0;
+        writeStored(UPGRADE_SPEND_KEY, s);
+    }
+
+    function upgradeContext(data, now) {
+        var stones = {};
+        var inv = data.inventory || [];
+        for (var i = 0; i < inv.length; i++) if (inv[i] && inv[i].action_key && WHETSTONE_GOLD[inv[i].action_key]) stones[inv[i].action_key] = (stones[inv[i].action_key] || 0) + (Number(inv[i].count) || 0);
+        var spend = upgradeSpend(now);
+        return { gold: Number(data.hero.gold) || 0, reserve: Number(window.homeGoldReserve) || 0, budgetLeft: Math.max(0, (Number(window.upgradeDailyBudget) || 0) - spend.gold),
+            stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled };
+    }
+
+    // Wear `item` in `place` with the equip screen's request; the local copies follow.
+    function equipItem(place, item) {
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.post !== 'function') return Promise.resolve(false);
+        return bridge.post(String(window.SERVER_URI || '') + '/api/equip/', { place: place, item_id: item.uuid, type: 'world' }).then(function (res) {
+            if (!res || res.success === false) return false;
+            var heroes = [window.currentUser, liveHero()];
+            for (var i = 0; i < heroes.length; i++) if (heroes[i] && heroes[i].equipment) heroes[i].equipment[place] = item;
+            battleLogAdd({ type: 'equip', ts: Date.now(), place: place, name: item.name, level: item.level, via: 'auto-upgrade' });
+            upgradePlanCache = null;
+            return true;
+        }, function () { return false; });
+    }
+
+    function runSequential(list, fn) {
+        var chain = Promise.resolve();
+        var out = [];
+        list.forEach(function (x) { chain = chain.then(function () { return fn(x); }).then(function (r) { if (r) out.push(r); }); });
+        return chain.then(function () { return out; });
+    }
+
+    function readyUpgrades(now) {
+        var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
+        for (var u in ongoing) if (Object.prototype.hasOwnProperty.call(ongoing, u) && Number(ongoing[u].readyAt) <= now) return true;
+        return false;
+    }
+
+    // One check: whetstones, dismantling and wearing better gear at once; says whether a
+    // Blacksmith trip is due (steps to start, or finished upgrades to collect).
+    function upgradeCheck(now) {
+        upgradePlanCache = null;
+        return loadUpgradePlan().then(function (data) {
+            if (!data) return { did: [], trip: false };
+            var ctx = upgradeContext(data, now);
+            var acts = chooseUpgradeActions(data.rows, ctx);
+            var did = [];
+            return runSequential(acts.stones, function (row) {
+                return doUpgradeStep(row).then(function (r) { return r.ok ? r.message : null; });
+            }).then(function (msgs) {
+                did = did.concat(msgs);
+                if (!window.autoDismantle || !acts.dismantleFor.length) return null;
+                var yields = readStored(DISMANTLE_YIELDS_KEY) || {};
+                var protect = protectedUuids(data.equipment);
+                var row = acts.dismantleFor[0];
+                var pick = pickDismantle(data.inventory, row, protect, yields, ctx);
+                var learning = !pick.ok && pick.items.length === 1 && /^learning/.test(pick.reason);
+                if (!pick.ok && !learning) { upgradeState.last = row.item.name + ': not dismantling (' + pick.reason + ')'; return null; }
+                if (!pick.items.length) return null;
+                var matId = pick.items[0].upgrade_materials[0].material.id;
+                return dismantleItems(pick.items, matId).then(function (r) {
+                    addUpgradeSpend(now, pick.saleValue, pick.items.length);
+                    did.push('Dismantled ' + pick.items.length + ' spare' + (pick.items.length === 1 ? '' : 's') + ' → ' + r.gained + ' ' +
+                        pick.items[0].upgrade_materials[0].material.name + ' for ' + row.item.name + (r.stopped ? ' (stopped: ' + r.stopped + ')' : ''));
+                });
+            }).then(function () {
+                if (window.autoEquip || !acts.equip.length) return [];
+                return runSequential(acts.equip, function (row) {
+                    return equipItem(row.slot, row.item).then(function (ok) {
+                        return ok ? 'Wearing ' + row.item.name + (row.worn ? ' (beats ' + row.worn.name + ')' : '') : null;
+                    });
+                });
+            }).then(function (worn) {
+                did = did.concat(worn || []);
+                for (var i = 0; i < did.length; i++) notify(did[i]);
+                // Smith steps decided on this plan; the trip re-plans at the Blacksmith.
+                var again = acts.smith.length > 0 || readyUpgrades(now);
+                if (!again && acts.dismantleFor.length && did.some(function (d) { return /^Dismantled/.test(d); })) again = true;
+                return { did: did, trip: again };
+            });
+        });
+    }
+
+    function upgradeNextCheckAt() {
+        var hero = window.currentUser || {};
+        if (!upgradeState.lastCheck) return 0; // first check right after switching it on or a reload
+        if (upgradeState.lastLevel != null && (hero.level !== upgradeState.lastLevel || hero.tier !== upgradeState.lastTier)) return 0;
+        var next = upgradeState.lastCheck + Math.max(1, Number(window.upgradeCheckHours) || 6) * 3600000;
+        var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
+        for (var u in ongoing) {
+            if (!Object.prototype.hasOwnProperty.call(ongoing, u)) continue;
+            var at = Number(ongoing[u].readyAt) || 0;
+            if (at > upgradeState.lastCheck && at < next) next = at;
+        }
+        return next;
+    }
+
+    function upgradeTripCanStart(now) {
+        return !window.inBattle && !window.gigaRefillActive && !window.gigaTourActive && !window.gigaDungeonActive &&
+            !(window.autoQuest && !questIsIdle(now)) && !isFishingScene();
+    }
+
+    function startUpgradeTrip(now) {
+        upgradeState.trip = { phase: 'start', at: now, entered: false, busy: false };
+        window.gigaRefillActive = true;
+        notify('Upgrade trip to the Blacksmith');
+    }
+
+    function setTripPhase(phase, now) {
+        upgradeState.trip.phase = phase;
+        upgradeState.trip.at = now;
+    }
+
+    function endUpgradeTrip(failed, message) {
+        var trip = upgradeState.trip;
+        upgradeState.trip = null;
+        window.gigaRefillActive = false;
+        if (trip && trip.entered && window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') {
+            try { window.gigaTownApi.leave(); } catch (e) { /* ignore */ }
+        }
+        if (failed) {
+            upgradeState.failedTrips += 1;
+            if (upgradeState.failedTrips >= 2) {
+                upgradeState.halted = true;
+                notify('Auto Upgrade stopped after two failed trips; switch it off and on to retry');
+                return;
+            }
+        } else {
+            upgradeState.failedTrips = 0;
+        }
+        if (message) notify(message);
+    }
+
+    function advanceUpgradeTrip(now) {
+        var trip = upgradeState.trip;
+        if (!trip || trip.busy) return;
+        if (now - trip.at > UPGRADE_TRIP_PHASE_MS) { endUpgradeTrip(true, 'Upgrade trip timed out'); return; }
+        var townApi = window.gigaTownApi;
+        var scene = window.gigaSceneApi;
+        switch (trip.phase) {
+            case 'start':
+                if (townApi) {
+                    if (townApi.uuid && townApi.uuid() === 'home') { setTripPhase('wait-town', now); break; }
+                    if (typeof townApi.leave === 'function') townApi.leave();
+                    break;
+                }
+                if (!scene || typeof scene.enterTown !== 'function') { endUpgradeTrip(true, 'Upgrade trip: the map is not ready'); break; }
+                var ok = false;
+                try { ok = scene.enterTown('home') !== false; } catch (e) { ok = false; }
+                if (!ok) { endUpgradeTrip(true, 'Upgrade trip: could not enter the home town'); break; }
+                trip.entered = true;
+                setTripPhase('wait-town', now);
+                break;
+            case 'wait-town':
+                if (townApi && townApi.uuid && townApi.uuid() === 'home' && (!townApi.loaded || townApi.loaded())) setTripPhase('open-smith', now);
+                break;
+            case 'open-smith': {
+                var shops = (townApi && townApi.shops && townApi.shops()) || [];
+                var smith = shops.filter(function (s) { return s && s.shop_type === 1; })[0];
+                if (!smith || typeof townApi.openShop !== 'function') { endUpgradeTrip(true, 'Upgrade trip: no Blacksmith in the home town'); break; }
+                try { townApi.openShop(smith); } catch (e) { endUpgradeTrip(true, 'Upgrade trip: could not open the Blacksmith'); break; }
+                setTripPhase('wait-smith', now);
+                break;
+            }
+            case 'wait-smith':
+                if (window.gigaSmith && typeof window.gigaSmith.gigaUpgrade === 'function') setTripPhase('work', now);
+                break;
+            case 'work':
+                trip.busy = true;
+                try { noteSmithState(window.gigaSmith, now); } catch (e) { /* ignore */ }
+                upgradePlanCache = null;
+                loadUpgradePlan().then(function (data) {
+                    if (!data) return [];
+                    var acts = chooseUpgradeActions(data.rows, upgradeContext(data, now));
+                    return runSequential(acts.smith, function (row) {
+                        return doUpgradeStep(row).then(function (r) {
+                            if (r.ok) addUpgradeSpend(now, row.steps[0].gold, 0);
+                            return r.ok ? r.message : null;
+                        });
+                    }).then(function (msgs) {
+                        if (window.autoEquip || !acts.equip.length) return msgs;
+                        return runSequential(acts.equip, function (row) {
+                            return equipItem(row.slot, row.item).then(function (ok) { return ok ? 'Wearing ' + row.item.name : null; });
+                        }).then(function (w) { return msgs.concat(w); });
+                    });
+                }).then(function (msgs) {
+                    for (var i = 0; i < msgs.length; i++) notify(msgs[i]);
+                    trip.busy = false;
+                    setTripPhase('leave', Date.now());
+                }, function () {
+                    trip.busy = false;
+                    endUpgradeTrip(true, 'Upgrade trip: planning at the Blacksmith failed');
+                });
+                break;
+            case 'leave':
+                if (window.gigaTownApi && typeof window.gigaTownApi.leave === 'function') window.gigaTownApi.leave();
+                trip.entered = false;
+                setTripPhase('wait-world', now);
+                break;
+            case 'wait-world':
+                if (!window.gigaTownApi) endUpgradeTrip(false, null);
+                break;
+            default:
+                endUpgradeTrip(true, 'Upgrade trip failed');
+        }
+    }
+
+    // One tick: advance a running trip, or run the check when it is due.
+    function performAutoUpgrade(now) {
+        if (!window.autoUpgrade || upgradeState.halted) return;
+        if (upgradeState.trip) { advanceUpgradeTrip(now); return; }
+        if (upgradeState.busy || now < upgradeNextCheckAt()) return;
+        if (!upgradeTripCanStart(now)) return;
+        var hero = window.currentUser || {};
+        upgradeState.busy = true;
+        upgradeState.lastCheck = now;
+        upgradeState.lastLevel = hero.level;
+        upgradeState.lastTier = hero.tier;
+        upgradeCheck(now).then(function (res) {
+            upgradeState.busy = false;
+            if (!res.did.length && !res.trip) upgradeState.last = upgradeState.last || 'nothing worth it';
+            if (res.trip && upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
+        }, function () { upgradeState.busy = false; });
+    }
+
+    function autoUpgradeTick() {
+        if (!window.autoUpgrade) { upgradeTimer = null; return; }
+        try { performAutoUpgrade(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] autoUpgrade error:', e); }
+        upgradeTimer = setTimeout(autoUpgradeTick, UPGRADE_TICK_MS);
+    }
+
+    function syncAutoUpgrade() {
+        if (window.autoUpgrade && !upgradeTimer) {
+            upgradeState.halted = false;
+            upgradeState.failedTrips = 0;
+            autoUpgradeTick();
+        }
+        if (!window.autoUpgrade) {
+            if (upgradeTimer) { clearTimeout(upgradeTimer); upgradeTimer = null; }
+            if (upgradeState.trip) endUpgradeTrip(false, null);
+        }
     }
 
     /* ---- Auto Junk ------------------------------------------------------ */
@@ -4495,6 +4764,7 @@
             advanceRefillTrip(now);
             return;
         }
+        if (window.gigaRefillActive) return; // another town trip (Auto Upgrade) is under way
         if (now < refillNextAt) return;
         if (window.inBattle || isFishingScene()) return;
         var inventory = potionInventory();
