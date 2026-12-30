@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T18:19:30",
-  "description": "## [1.6.0-dev.78](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.77...v1.6.0-dev.78) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Upgrade Planner weighs resistance from all three gear tests (tier-8 weapon test); one spare worn per slot ([a0e404d](https://github.com/HagiaHaya/morphe-patches/commit/a0e404dd8b2cf11d3a1248f8264f63dcc9a4144c))\n* **Aethric:** Win Chance trainer drops ghost fights logged with one turn; retrain checked, not shipped ([69b36bd](https://github.com/HagiaHaya/morphe-patches/commit/69b36bda9c95d2609f13fa4764afbb28e5ef4073))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.78/patches-1.6.0-dev.78.mpp",
+  "created_at": "2026-12-30T20:59:48",
+  "description": "## [1.6.0-dev.79](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.78...v1.6.0-dev.79) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Upgrade judges swaps on the hero's real fights in town too; 1% margin, one swap per check, 6 h per slot, player refresh ([7cc41cd](https://github.com/HagiaHaya/morphe-patches/commit/7cc41cdc56994ee484dbbb7a17e000cc93ed3cbe))\n* **Aethric:** Auto Upgrade starts a due Blacksmith trip once the current fight ends ([67e4730](https://github.com/HagiaHaya/morphe-patches/commit/67e47303a0bbf2df69d98f7b7dd2fe7bba91df84))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.79/patches-1.6.0-dev.79.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.78"
+  "version": "1.6.0-dev.79"
 }
