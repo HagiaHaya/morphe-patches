@@ -163,6 +163,11 @@ window.autoWorldRaid = false;
 window.autoGuildQuests = false;
 window.preferBestMobs = false;
 window.edgeFights = false;
+window.autoUpgrade = false;
+window.upgradeDailyBudget = 5000000;
+window.upgradeCheckHours = 6;
+window.upgradeKeepStones = 0;
+window.autoDismantle = true;
 window.battleLogServer = "";
 window.autoRecover = false;
 window.xpRegion = "off";
@@ -289,6 +294,11 @@ window.saveProfile = function() {
         autoGuildQuests: window.autoGuildQuests,
         preferBestMobs: window.preferBestMobs,
         edgeFights: window.edgeFights,
+        autoUpgrade: window.autoUpgrade,
+        upgradeDailyBudget: window.upgradeDailyBudget,
+        upgradeCheckHours: window.upgradeCheckHours,
+        upgradeKeepStones: window.upgradeKeepStones,
+        autoDismantle: window.autoDismantle,
         battleLogServer: window.battleLogServer,
         autoRecover: window.autoRecover,
         xpRegion: window.xpRegion,
@@ -360,7 +370,7 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
-        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer'].forEach(function (k) {
+        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer', 'autoUpgrade', 'upgradeDailyBudget', 'upgradeCheckHours', 'upgradeKeepStones', 'autoDismantle'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;
