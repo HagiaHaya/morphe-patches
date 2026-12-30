@@ -1882,6 +1882,10 @@
             var fit = finished[f] && (finished[f].item || finished[f]);
             var k = fit && known[fit.uuid];
             if (!k) continue;
+            // The card stays until dismissed: once this step's next one is running, the old card
+            // (a lower level) must not be taken for it.
+            var flevel = Number(finished[f].level) || Number(fit.level) || 0;
+            if (k.to && flevel && flevel !== Number(k.to)) continue;
             done[fit.uuid] = true;
             var after = bonusSnapshot(fit), gain = {};
             var keys = Object.keys(after).concat(Object.keys(k.before || {}));

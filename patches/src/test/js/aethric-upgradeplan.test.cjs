@@ -360,3 +360,23 @@ test('Quick Upgrade panel shows the plan rank', async () => {
     const all = texts(panel);
     assert.ok(all.some(t => /^Plan #1: Body: Ornate Robe \+1 → \+\d+, then wear it/.test(t)), all.join(' | '));
 });
+
+// Seen live (2026-12-30): after collecting legs +1 -> +2, Auto Upgrade started +2 -> +3 on the same
+// visit; the "finished" card (level 2) was then matched to the NEW running upgrade, logged as a
+// bogus "2 -> 2" row every second, and the running upgrade was forgotten (so the slot looked free
+// and the game refused a second start).
+test('a finished card is only matched to the upgrade it finished; the next step on the same item stays known', async () => {
+    const storage = {};
+    const g = questGame(storage);
+    g.clock.now = 5000000;
+    const legs1 = { uuid: 'L', name: 'Boots', place: 'legs', level: 1, defense_bonus: 100, upgrade_cost_gold: 1000, upgrade_cost_time: 60 };
+    g.window.__qm.noteSmithState({ ongoingUpgrades: [{ item: legs1, level: 2, time_left: 1 }], finishedUpgrades: [] }, g.clock.now);
+    const legs2 = Object.assign({}, legs1, { level: 2, defense_bonus: 120, upgrade_cost_gold: 2000, upgrade_cost_time: 120 });
+    // collected (finished card shows level 2) and the next step started at once
+    const smith = { ongoingUpgrades: [{ item: legs2, level: 3, time_left: 120 }], finishedUpgrades: [{ item: legs2, level: 2 }] };
+    for (let i = 0; i < 5; i++) { g.window.__qm.noteSmithState(smith, g.clock.now + 120000 + i * 1000); await settle(g); }
+    const rows = await upgradeRows(g);
+    assert.deepEqual(rows.map(r => [r.from, r.to]), [[1, 2]], 'one row for the finished step only');
+    assert.equal(rows[0].gain.defense, 20);
+    assert.equal(JSON.parse(storage.gigaUpgradesOngoing).L.to, 3, 'the next step is still known as running');
+});
