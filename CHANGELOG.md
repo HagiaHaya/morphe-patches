@@ -1,3 +1,10 @@
+## [1.6.0-dev.78](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.77...v1.6.0-dev.78) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Upgrade Planner weighs resistance from all three gear tests (tier-8 weapon test); one spare worn per slot ([a0e404d](https://github.com/HagiaHaya/morphe-patches/commit/a0e404dd8b2cf11d3a1248f8264f63dcc9a4144c))
+* **Aethric:** Win Chance trainer drops ghost fights logged with one turn; retrain checked, not shipped ([69b36bd](https://github.com/HagiaHaya/morphe-patches/commit/69b36bda9c95d2609f13fa4764afbb28e5ef4073))
+
 ## [1.6.0-dev.77](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.76...v1.6.0-dev.77) (2026-12-30)
 
 ### 🐛 Bug Fixes
