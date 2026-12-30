@@ -1,3 +1,10 @@
+## [1.6.0-dev.79](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.78...v1.6.0-dev.79) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Upgrade judges swaps on the hero's real fights in town too; 1% margin, one swap per check, 6 h per slot, player refresh ([7cc41cd](https://github.com/HagiaHaya/morphe-patches/commit/7cc41cdc56994ee484dbbb7a17e000cc93ed3cbe))
+* **Aethric:** Auto Upgrade starts a due Blacksmith trip once the current fight ends ([67e4730](https://github.com/HagiaHaya/morphe-patches/commit/67e47303a0bbf2df69d98f7b7dd2fe7bba91df84))
+
 ## [1.6.0-dev.78](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.77...v1.6.0-dev.78) (2026-12-30)
 
 ### 🐛 Bug Fixes
