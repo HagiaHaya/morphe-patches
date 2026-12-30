@@ -1192,7 +1192,9 @@
     var upgradeBusy = false;
 
     function qualityRank(item) {
-        var r = QUALITY_RANK[String(item && item.quality || 'standard').toLowerCase()];
+        // quality_id is the game's id (ornate, legendary ...); quality is display text in the
+        // player's language (Polish: "ornamentowej jakości"), so it is only a fallback.
+        var r = QUALITY_RANK[String(item && (item.quality_id || item.quality) || 'standard').toLowerCase()];
         return typeof r === 'number' ? r : 2;
     }
 
@@ -1207,8 +1209,13 @@
         var loadouts = hero.loadouts || {};
         var names = Object.keys(loadouts);
         for (var l = 0; l < names.length; l++) add(loadouts[names[l]]);
+        // Items on the Upgrade Planner's plan: never junked, sold or dismantled.
+        var plan = planProtected || readStored(PLAN_PROTECTED_KEY) || {};
+        for (var p in plan) if (Object.prototype.hasOwnProperty.call(plan, p)) out[p] = true;
         return out;
     }
+    var PLAN_PROTECTED_KEY = 'gigaPlanProtected';
+    var planProtected = null;
 
     function materialCount(inventory, matId) {
         var n = 0;
@@ -1960,6 +1967,7 @@
             var data = { rows: planUpgrades(inv, eq, hero, stats, ongoing, { reserve: Number(window.homeGoldReserve) || 0 }),
                 stats: stats, ongoing: ongoing, tier: Number(hero.tier) || 0, checkedAt: Date.now() };
             upgradePlanCache = { at: Date.now(), data: data };
+            notePlanProtected(data.rows);
             return data;
         });
     }
@@ -2056,6 +2064,167 @@
             box.replaceChildren();
             box.appendChild(upgradeEl('p', 'Could not plan upgrades', 'giga-qh-hint'));
         });
+    }
+
+    /* ---- Auto Upgrade --------------------------------------------------- */
+    // Carries out the Upgrade Planner's plan within the player's rules (design phase 2):
+    // whetstones anywhere, Blacksmith trips for the rest, dismantling spares for a missing
+    // material, and wearing an upgraded spare once it beats the worn item.
+    var UPGRADE_MIN_VALUE = 0.002;       // blended gain per 1M gold of cost
+    var DISMANTLE_DAY_MAX = 20;
+    var UPGRADE_SPEND_KEY = 'gigaUpgradeSpend';
+
+    function planCost(row) {
+        var c = 0;
+        for (var i = 0; i < row.steps.length; i++) c += row.steps[i].whetstone ? WHETSTONE_GOLD[row.steps[i].whetstone] || 0 : Number(row.steps[i].gold) || 0;
+        return c;
+    }
+
+    function planValue(row, extraCost) {
+        return (Number(row.gain) || 0) / Math.max(1, planCost(row) + (Number(extraCost) || 0)) * 1e6;
+    }
+
+    // What to do now with the plan's rows: whetstone steps (keeping the last few stones),
+    // Blacksmith steps within the daily budget and above the gold reserve, rows short only of a
+    // material (to dismantle for), and spares that already beat the worn item (to wear).
+    function chooseUpgradeActions(rows, ctx) {
+        var out = { stones: [], smith: [], dismantleFor: [], equip: [] };
+        var spent = 0;
+        var stonesLeft = {};
+        var keys = Object.keys(ctx.stones || {});
+        for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
+        for (var i = 0; i < (rows || []).length; i++) {
+            var r = rows[i];
+            if (r.wear && r.overtakesAt != null && r.overtakesAt <= (Number(r.item.level) || 1) && r.from === (Number(r.item.level) || 1) &&
+                (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) out.equip.push(r);
+            if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE) continue;
+            var first = r.steps[0];
+            if (r.blocked) {
+                if (r.blocked.reason === 'material' && (ctx.gold - spent - first.gold >= ctx.reserve) && spent + first.gold <= ctx.budgetLeft) out.dismantleFor.push(r);
+                continue;
+            }
+            if (first.whetstone) {
+                if ((stonesLeft[first.whetstone] || 0) > (Number(ctx.keepStones) || 0)) {
+                    stonesLeft[first.whetstone]--;
+                    out.stones.push(r);
+                }
+                continue;
+            }
+            if (spent + first.gold > ctx.budgetLeft || ctx.gold - spent - first.gold < ctx.reserve) continue;
+            spent += first.gold;
+            out.smith.push(r);
+        }
+        return out;
+    }
+
+    function notePlanProtected(rows) {
+        var p = {};
+        for (var i = 0; i < (rows || []).length; i++) if (rows[i] && rows[i].item && rows[i].item.uuid) p[rows[i].item.uuid] = true;
+        var before = JSON.stringify(planProtected || readStored(PLAN_PROTECTED_KEY) || {});
+        planProtected = p;
+        if (JSON.stringify(p) !== before) writeStored(PLAN_PROTECTED_KEY, p);
+        return p;
+    }
+
+    function saleValue(item) {
+        return Math.floor((Number(item && item.price_gold) || 0) / 4);
+    }
+
+    function weakerThan(s, item) {
+        return (s.tier || 0) < (item.tier || 0) ||
+            ((s.tier || 0) === (item.tier || 0) && qualityRank(s) < qualityRank(item) && (s.level || 0) <= (item.level || 0));
+    }
+
+    // Spares to dismantle for the first step of `row` (short of one material). The items' sale
+    // value counts as part of the step's cost; a kind never dismantled goes one item at a time.
+    function pickDismantle(inventory, row, protect, yields, ctx) {
+        var first = row.steps[0];
+        var item = row.item;
+        var inv = inventory || [];
+        var res = { items: [], gives: 0, saleValue: 0, ok: false, reason: '' };
+        var have = {};
+        for (var h = 0; h < inv.length; h++) if (inv[h] && inv[h].type === 'material' && inv[h].id) have[inv[h].id] = (have[inv[h].id] || 0) + (Number(inv[h].count) || 0);
+        var shortId = null, short = 0;
+        var need = first.mats || {};
+        for (var id in need) {
+            if (!Object.prototype.hasOwnProperty.call(need, id)) continue;
+            var miss = need[id] - (have[id] || 0);
+            if (miss > 0) { if (shortId) { res.reason = 'short of more than one material'; return res; } shortId = id; short = miss; }
+        }
+        if (!shortId) { res.ok = true; return res; }
+        var keep = protect || {};
+        var sources = inv.filter(function (s) {
+            if (!s || s.uuid === item.uuid || keep[s.uuid] || s.locked || (s.type !== 'weapon' && s.type !== 'armor')) return false;
+            if (qualityRank(s) >= QUALITY_RANK.ornate || !weakerThan(s, item)) return false;
+            var own = Array.isArray(s.upgrade_materials) && s.upgrade_materials[0] && s.upgrade_materials[0].material;
+            if (!own || own.id !== shortId) return false;
+            var learned = yields && yields[s.base_name || s.name];
+            return !(learned && learned.broken);
+        });
+        sources.sort(function (a, b) { return ((a.tier || 0) - (b.tier || 0)) || (qualityRank(a) - qualityRank(b)) || ((a.level || 0) - (b.level || 0)) || (saleValue(a) - saleValue(b)); });
+        for (var i = 0; i < sources.length && res.gives < short; i++) {
+            var learnedYield = yields && yields[sources[i].base_name || sources[i].name];
+            if (!learnedYield || !(Number(learnedYield[shortId]) > 0)) {
+                // A kind never dismantled: learn what it gives from one item first.
+                res.items = [sources[i]];
+                res.gives = 0;
+                res.saleValue = saleValue(sources[i]);
+                res.reason = 'learning what ' + (sources[i].base_name || sources[i].name) + ' gives';
+                return res;
+            }
+            res.items.push(sources[i]);
+            res.gives += Number(learnedYield[shortId]);
+            res.saleValue += saleValue(sources[i]);
+        }
+        if (res.gives < short) { res.reason = 'not enough spares'; return res; }
+        if ((Number(ctx && ctx.dismantledToday) || 0) + res.items.length > DISMANTLE_DAY_MAX) { res.reason = 'daily limit'; return res; }
+        // Destroying items is spending: their sale value counts against the value rule and the
+        // daily budget together with the step's gold.
+        var budget = ctx && ctx.budgetLeft != null ? Number(ctx.budgetLeft) : Infinity;
+        if (planValue(row, res.saleValue) < UPGRADE_MIN_VALUE || first.gold + res.saleValue > budget) {
+            res.reason = 'the spares are worth ' + shortGold(res.saleValue) + ' gold sold';
+            return res;
+        }
+        res.ok = true;
+        return res;
+    }
+
+    // Dismantles the items one by one, checking the material count after each; learns yields
+    // and logs each as a Battle Log row. Stops at the first surprise.
+    function dismantleItems(items, materialId) {
+        var bridge = window.gigaQuestBridge;
+        var gained = 0;
+        if (!bridge || typeof bridge.post !== 'function') return Promise.resolve({ gained: 0, stopped: 'no bridge' });
+        var count = function () { return fetchInventory().then(function (inv) { return inv ? materialCount(inv, materialId) : null; }); };
+        var chain = count();
+        var stopped = null;
+        items.forEach(function (it) {
+            chain = chain.then(function (before) {
+                if (stopped || before == null) { stopped = stopped || 'inventory unreadable'; return before; }
+                return bridge.post(String(window.SERVER_URI || '') + '/api/inventory/', { uuid: it.uuid, quantity: 1, action: 'dismantle' }).then(function (res) {
+                    if (!res || res.success === false) { stopped = 'the game refused to dismantle ' + it.name; return before; }
+                    return count().then(function (after) {
+                        var got = after == null ? 0 : after - before;
+                        var yields = readStored(DISMANTLE_YIELDS_KEY) || {};
+                        var key = it.base_name || it.name;
+                        if (got > 0) {
+                            var learned = yields[key] || {};
+                            learned[materialId] = got;
+                            yields[key] = learned;
+                            gained += got;
+                        } else {
+                            yields[key] = { broken: true };
+                            stopped = it.name + ' gave none of the material';
+                        }
+                        writeStored(DISMANTLE_YIELDS_KEY, yields);
+                        battleLogAdd({ type: 'dismantle', ts: Date.now(), name: it.name, place: it.place, tier: it.tier, quality: it.quality_id,
+                            level: it.level, sale: saleValue(it), material: materialId, gave: got });
+                        return after;
+                    });
+                }, function () { stopped = 'request failed'; return before; });
+            });
+        });
+        return chain.then(function () { upgradePlanCache = null; return { gained: gained, stopped: stopped }; });
     }
 
     /* ---- Auto Junk ------------------------------------------------------ */

@@ -20,7 +20,9 @@ const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'ite
     'dropSources', 'shopBuyRequest', 'findShopOffer', 'chooseQuestObjective', 'makeQuestTravel', 'questTravelStep',
     'rememberShop', 'findItemSources', 'startAllTownsTour', 'stopAllTownsTour', 'allTownsTourStatus', 'itemSourceLine', 'catalogSummary', 'planUpgrade', 'upgradeCostText', 'findClickableByText', 'chooseJunk', 'pickAstralNode', 'pickNextJob', 'pickBuildable', 'pickGuildAccepts', 'trackFights', 'mobScore', 'freezeGuardCheck', 'buildFiltersTab', 'performArena',
     'performAutoHeal', 'performContinue', 'sessionXp', 'performExpPotion', 'tryBattlePotion', 'losingMobs', 'forgetMobStats', 'xpRegionTooHard', 'homeWallet', 'performStoryDismantle', 'noteBattleTurn', 'battleLogAll', 'battleLogCsv', 'monsterSearch', 'watchNameScan', 'winChance', 'updateWinChance', 'setFightModel', 'battleExportParts', 'markBattlesCopied', 'battlesToCopy', 'mapMobChance', 'foeSizeEstimate', 'sendBattleLog', 'battleLogSendStatus', 'battleLogServerChanged',
-    'upgradePath', 'upgradeCandidates', 'battleLogRecent', 'regionStats', 'heroStatsWith', 'gearGain', 'blendWeight', 'planUpgrades', 'noteSmithState', 'doUpgradeStep', 'loadUpgradePlan'];
+    'upgradePath', 'upgradeCandidates', 'battleLogRecent', 'regionStats', 'heroStatsWith', 'gearGain', 'blendWeight', 'planUpgrades', 'noteSmithState', 'doUpgradeStep', 'loadUpgradePlan',
+    'chooseUpgradeActions', 'notePlanProtected', 'pickDismantle', 'dismantleItems', 'protectedUuids', 'chooseJunk', 'upgradeCheck', 'upgradeNextCheckAt',
+    'startUpgradeTrip', 'advanceUpgradeTrip', 'autoUpgradeState', 'performPotionRefill', 'syncAutoUpgrade'];
 
 function element() {
     return {
