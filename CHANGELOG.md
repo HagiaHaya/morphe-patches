@@ -1,3 +1,15 @@
+## [1.6.0-dev.76](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.75...v1.6.0-dev.76) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Upgrade collects upgrades finishing close together on one trip ([ab5ffe3](https://github.com/HagiaHaya/morphe-patches/commit/ab5ffe3e2e01a8a2610c257f31976adea93f4f69))
+* **Aethric:** Log receiver matches rows by time and Battle Log id ([908b963](https://github.com/HagiaHaya/morphe-patches/commit/908b96311e929c12d476d250877276fd891a424b)), closes [1-#5](https://github.com/HagiaHaya/1-/issues/5)
+* **Aethric:** XP Region leaves empty regions despite edge steps, goes at most one tier down and waits there; farmed regions never get the day-long empty skip ([bf5be26](https://github.com/HagiaHaya/morphe-patches/commit/bf5be26a1a53c71107b8d5b07db26a98e815189d))
+
+### ✨ New Features
+
+* **Aethric:** XP Region Deeper Waves: when everything is cleared, fight 20 levels further down per wave, highest first ([41f4810](https://github.com/HagiaHaya/morphe-patches/commit/41f481046c7740ee20284713274be432caac5f48))
+
 ## [1.6.0-dev.75](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.74...v1.6.0-dev.75) (2026-12-30)
 
 ### 🐛 Bug Fixes
