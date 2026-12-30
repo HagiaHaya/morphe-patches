@@ -7129,7 +7129,10 @@ var Ac = Ti((Kc, Ie) => {
                     if ((isMob && window.onlyQuest != 1) || (isMob && value.is_quest && window.onlyQuest == 1)) allowed = true;
                     if (isBoss && window.onlyBosses < 2) allowed = true;
                     if (level != null) {
-                        if (window.minBelow != 0 && value.level < level - parseInt(window.minBelow)) allowed = false;
+                        //GIGA: XP Region's deeper waves lower this floor 20 levels at a time when
+                        //GIGA: every region is cleared (gigaMinBelowNow); otherwise Show Below Level
+                        const gigaBelow = typeof window.gigaMinBelowNow === 'function' ? window.gigaMinBelowNow() : parseInt(window.minBelow);
+                        if (window.minBelow != 0 && value.level < level - gigaBelow) allowed = false;
                         if (window.maxAbove != 0 && value.level > level + parseInt(window.maxAbove)) allowed = false;
                     }
                     if (window.onlyBosses == 3 && isBoss) allowed = true;
