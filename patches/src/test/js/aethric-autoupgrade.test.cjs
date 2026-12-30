@@ -354,3 +354,16 @@ test('busy slots come from the running upgrades, even when their rows are not in
     for (let i = 0; i < 40; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
     assert.ok(!started.includes('hood'), 'head slot is busy: ' + started);
 });
+
+// Seen live: three upgrades finishing 08:13, 08:18 and 08:19 made three Blacksmith trips.
+test('upgrades finishing within 10 minutes of each other are collected on one trip', () => {
+    const { g, q } = checkGame();
+    const st = q.autoUpgradeState();
+    st.lastCheck = 1000; st.lastLevel = 169; st.lastTier = 7;
+    const t0 = 1000 + 3600000;
+    g.storage.gigaUpgradesOngoing = JSON.stringify({ a: { to: 2, readyAt: t0 }, b: { to: 2, readyAt: t0 + 5 * 60000 }, c: { to: 2, readyAt: t0 + 6 * 60000 },
+        d: { to: 9, readyAt: t0 + 60 * 60000 } });
+    assert.equal(q.upgradeNextCheckAt(), t0 + 6 * 60000, 'waits for the cluster');
+    g.storage.gigaUpgradesOngoing = JSON.stringify({ a: { to: 2, readyAt: t0 }, d: { to: 9, readyAt: t0 + 60 * 60000 } });
+    assert.equal(q.upgradeNextCheckAt(), t0, 'a lone upgrade is collected when ready');
+});

@@ -2374,10 +2374,19 @@
         if (upgradeState.lastLevel != null && (hero.level !== upgradeState.lastLevel || hero.tier !== upgradeState.lastTier)) return 0;
         var next = upgradeState.lastCheck + Math.max(1, Number(window.upgradeCheckHours) || 6) * 3600000;
         var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
+        var ready = [];
         for (var u in ongoing) {
             if (!Object.prototype.hasOwnProperty.call(ongoing, u)) continue;
             var at = Number(ongoing[u].readyAt) || 0;
-            if (at > upgradeState.lastCheck && at < next) next = at;
+            if (at > upgradeState.lastCheck) ready.push(at);
+        }
+        ready.sort(function (a, b) { return a - b; });
+        if (ready.length) {
+            // Upgrades finishing close together are collected on one trip: wait for the last
+            // one that finishes within 10 minutes of the one before it.
+            var at2 = ready[0];
+            for (var k = 1; k < ready.length && ready[k] - at2 <= 10 * 60000; k++) at2 = ready[k];
+            if (at2 < next) next = at2;
         }
         return next;
     }
