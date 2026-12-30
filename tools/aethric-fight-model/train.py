@@ -80,6 +80,16 @@ def _bool(v):
     return v is True or str(v).lower() == "true"
 
 
+def _contact(r):
+    """Did anything happen in the fight? With per-hit logs: any hit that dealt damage or broke
+    ward. Rows logged before per-hit logs (no "hits" key): any turn counts, as before."""
+    hits = r.get("hits")
+    if hits is None:
+        return bool(r.get("turns"))
+    return any(h.get("by") in ("me", "foe", "ally") and ((_num(h.get("dmg")) or 0) > 0 or (_num(h.get("ward")) or 0) > 0)
+               for h in hits if isinstance(h, dict))
+
+
 def csv_rows(path, text=None):
     """Copy CSV / Download CSV: flat hero_* / foe1_* columns back into the JSON row shape."""
     import csv
@@ -165,9 +175,11 @@ def load(path):
             continue
         won = r["outcome"] == "won"
         end = r.get("foes_hp_end") or []
-        # A battle that closed before anything happened (no hero turn, no hit, no HP lost; the next
-        # fight opened at once) is not a fight: seen live as "fled" rows of ~0.3 s.
-        if r["outcome"] == "fled" and not r.get("turns") and not r.get("hits") and not (end and end[0] == 0) and \
+        # A battle that closed before anything happened (no damage either way, no HP lost, under
+        # 1.5 s; the next fight opened at once) is not a fight: seen live as "fled" rows of ~0.3 s
+        # with no turn, and in the receiver's files (2026-12-30) as 258 rows with 1 turn and only
+        # misses or no hits at all.
+        if r["outcome"] == "fled" and not (end and end[0] == 0) and not _contact(r) and \
                 _num(r.get("hero_hp_end")) == _num(h.get("hp")) and (_num(r.get("ms")) or 0) < 1500:
             continue
         # Before the quick-fight fix a 1-turn kill could be logged as fled: the foe was dead.

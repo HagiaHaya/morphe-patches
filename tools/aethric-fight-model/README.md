@@ -46,4 +46,8 @@ First run (test warrior, level 169, Lakes of Lyonesse, tier 8, 10.5 min): 161 fi
 
 The held-out quarter is the warrior's first day at tier 9, harder than anything before it: ratings of 0.70-0.85 were won 64% (shipped model: 47%), 0.85-0.95 won 86%.
 
+Retrain checked 2026-12-30, **not shipped**: 57,065 fights after the ghost-row fix (test warrior 42,653 + player's mage 14,412, incl. its first 262 tier-8 fights). Held-out last 25%: shipped AUC 0.956 / Brier 0.0419, retrained 0.954 / 0.0436; on the mage's fights since 12-29 12:00 (5,650) both AUC 0.90 / Brier 0.0267. The new data adds nothing these 14 features can use, so the 47,798-fight weights stay. Both models rate the mage's tier-8 fights 0.75 and it won 0.86 (262 fights): too few to fit yet.
+
+Ghost rows: `load` drops a "fled" row in which nothing happened (no hit dealt damage or broke ward, hero HP unchanged, foe not dead, under 1.5 s) also when it was logged with 1 turn. The old filter only knew rows with no turn and no hit log, and let 258 such rows through as losses (120 warrior, 138 mage). With them the shipped model looked much worse on the mage than it is (AUC 0.854; without them 0.933). Tests: `test_train.py`.
+
 Earlier note (17,819-fight run): still overconfident in the 0.50-0.70 bin (rated 0.60, won 0.37 on the held-out fights: 164 fights, 117 of them edge picks, 92 lost and 12 fled) and under 0.50 (0.33 against 0.16: 146 fights, 73 lost, 49 fled, 30 berserk). Edge Fights picks monsters by this very rating, which favours the ones the model overrates, so this bin will look worse than the model's average error.
