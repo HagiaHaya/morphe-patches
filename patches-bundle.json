@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T15:04:37",
-  "description": "## [1.6.0-dev.77](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.76...v1.6.0-dev.77) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** a finished upgrade card is only matched to the step it finished (no bogus log rows, next step stays known) ([851d723](https://github.com/HagiaHaya/morphe-patches/commit/851d7239db252dd1765303b695cb7e0c2e99d228))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.77/patches-1.6.0-dev.77.mpp",
+  "created_at": "2026-12-30T18:19:30",
+  "description": "## [1.6.0-dev.78](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.77...v1.6.0-dev.78) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Upgrade Planner weighs resistance from all three gear tests (tier-8 weapon test); one spare worn per slot ([a0e404d](https://github.com/HagiaHaya/morphe-patches/commit/a0e404dd8b2cf11d3a1248f8264f63dcc9a4144c))\n* **Aethric:** Win Chance trainer drops ghost fights logged with one turn; retrain checked, not shipped ([69b36bd](https://github.com/HagiaHaya/morphe-patches/commit/69b36bda9c95d2609f13fa4764afbb28e5ef4073))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.78/patches-1.6.0-dev.78.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.77"
+  "version": "1.6.0-dev.78"
 }
