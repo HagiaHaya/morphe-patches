@@ -1,3 +1,18 @@
+## [1.6.0-dev.75](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.74...v1.6.0-dev.75) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Upgrade retries a check the game could not answer; wears a spare only if better now and next tier ([9aa1f9b](https://github.com/HagiaHaya/morphe-patches/commit/9aa1f9b338c07b7338a18ad37244d74589dafc89))
+* **Aethric:** Auto Upgrade starts nothing else in a slot whose spare is upgrading ([3933be3](https://github.com/HagiaHaya/morphe-patches/commit/3933be39c6fedbf506d884dfa3bfe2f452a36ea6))
+
+### ✨ New Features
+
+* **Aethric:** Auto Upgrade records steps the Blacksmith refuses ([32c2ddf](https://github.com/HagiaHaya/morphe-patches/commit/32c2ddf493109655d11459c6757e929b3455a2a9))
+* **Aethric:** Auto Upgrade uses every whetstone by default (Keep Whetstones 0) ([d5c4716](https://github.com/HagiaHaya/morphe-patches/commit/d5c471614ab3fddcb6773869e502ffeb6c5801ae))
+* **Aethric:** Auto Upgrade: choosing actions and dismantling within rules; quality from quality_id ([20df353](https://github.com/HagiaHaya/morphe-patches/commit/20df353d5ba3c4c91f7621e84d91830620c7f160))
+* **Aethric:** Auto Upgrade: settings, profile, status line ([be95d4f](https://github.com/HagiaHaya/morphe-patches/commit/be95d4f5fde3432c6794b17dcfdd210996b260de))
+* **Aethric:** Auto Upgrade: the check, Blacksmith trips, one path per slot ([762cabe](https://github.com/HagiaHaya/morphe-patches/commit/762cabeecede15943afe2b66b6c378ae23aa48da))
+
 ## [1.6.0-dev.74](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.73...v1.6.0-dev.74) (2026-12-30)
 
 ### 🐛 Bug Fixes
