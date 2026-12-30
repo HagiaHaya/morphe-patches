@@ -2281,7 +2281,7 @@
     // ---- the check and the trip ----
     var UPGRADE_TRIP_PHASE_MS = 60000;
     var UPGRADE_TICK_MS = 5000;
-    var upgradeState = { lastCheck: 0, lastLevel: null, lastTier: null, failedTrips: 0, halted: false, busy: false, trip: null, last: '' };
+    var upgradeState = { lastCheck: 0, lastLevel: null, lastTier: null, failedTrips: 0, halted: false, busy: false, trip: null, tripDue: false, last: '' };
     var upgradeTimer = null;
 
     function autoUpgradeState() { return upgradeState; }
@@ -2534,6 +2534,11 @@
     function performAutoUpgrade(now) {
         if (!window.autoUpgrade || upgradeState.halted) return;
         if (upgradeState.trip) { advanceUpgradeTrip(now); return; }
+        // A trip found due while a fight (or other work) was running: start it once that ends.
+        if (upgradeState.tripDue) {
+            if (upgradeTripCanStart(now)) { upgradeState.tripDue = false; startUpgradeTrip(now); }
+            return;
+        }
         if (upgradeState.busy || now < upgradeNextCheckAt() || now < (upgradeState.retryAt || 0)) return;
         if (!upgradeTripCanStart(now)) return;
         var hero = window.currentUser || {};
@@ -2550,7 +2555,10 @@
                 return;
             }
             upgradeState.last = res.did.length ? res.did[res.did.length - 1] : (res.trip ? 'Blacksmith steps due' : 'nothing worth it');
-            if (res.trip && upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
+            if (res.trip) {
+                if (upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
+                else upgradeState.tripDue = true;
+            }
         }, function () { upgradeState.busy = false; upgradeState.lastCheck = 0; upgradeState.retryAt = now + 30000; });
     }
 
@@ -2579,6 +2587,7 @@
         }
         if (!window.autoUpgrade) {
             if (upgradeTimer) { clearTimeout(upgradeTimer); upgradeTimer = null; }
+            upgradeState.tripDue = false;
             if (upgradeState.trip) endUpgradeTrip(false, null);
         }
     }

@@ -284,6 +284,24 @@ test('trips wait for other work; Potion Refill waits for an upgrade trip', async
     assert.equal(g.calls.filter(c => c[0] === 'enter' || c[0] === 'leave').length, 0, 'refill did not start');
 });
 
+// Seen live (2026-12-30 20:33): the check found Blacksmith steps due, but a fight had started
+// while it ran, so the trip was dropped until the next check 2.5 hours later.
+test('a trip found due while a fight runs starts when the fight ends', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    const started = [];
+    smithTown(g, started);
+    q.performAutoUpgrade(g.clock.now);
+    g.window.inBattle = true; // the fight starts while the check runs
+    await settle(g);
+    assert.equal(q.autoUpgradeState().tripDue, true, 'the trip is remembered');
+    for (let i = 0; i < 5; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.equal(g.calls.filter(c => c[0] === 'enter').length, 0, 'no trip during the fight');
+    g.window.inBattle = false;
+    for (let i = 0; i < 40; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.deepEqual(g.calls.filter(c => c[0] === 'enter').map(c => c[1]), ['home'], 'the trip starts after the fight');
+    assert.ok(started.length >= 1);
+});
+
 test('two failed trips stop Auto Upgrade', async () => {
     const { g, q } = checkGame({ window: { autoEquip: true } });
     g.api.enterTown = () => { g.calls.push(['enter', 'home']); return false; };
