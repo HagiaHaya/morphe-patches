@@ -1324,6 +1324,14 @@
         panel.style.display = 'block';
         panel.replaceChildren();
         panel.appendChild(upgradeEl('div', 'Quick Upgrade', 'giga-qh-section-title'));
+        // The Upgrade Planner's top rows (spares included), filled in when the plan is ready.
+        var planBox = upgradeEl('div', null, 'giga-up-plan');
+        panel.appendChild(planBox);
+        loadUpgradePlan().then(function (data) {
+            if (!data) return;
+            var top = data.rows.filter(function (r) { return r.steps.length; }).slice(0, 3);
+            for (var p = 0; p < top.length; p++) planBox.appendChild(planRowElement(top[p], 'Plan #' + (p + 1) + ': ', data, window.gigaOpenQuickUpgrade));
+        }).catch(function () { /* the worn list below still works */ });
         var equipment = (window.currentUser && window.currentUser.equipment) || {};
         var smith = window.gigaSmith;
         var ongoing = (smith && (smith.ongoingUpgrades || (smith.shop && smith.shop.ongoing))) || [];
@@ -1478,9 +1486,577 @@
             document.body.appendChild(upgradeFab);
         }
         if (upgradeFab) upgradeFab.style.display = show ? 'block' : 'none';
+        if (show) { try { noteSmithState(window.gigaSmith, Date.now()); } catch (e) { /* ignore */ } }
         if (!show) closeUpgradePanel();
     }
     if (typeof setInterval === 'function') setInterval(function () { try { syncUpgradeFab(); } catch (e) { /* ignore */ } }, 1000);
+
+    /* ---- Upgrade Planner ------------------------------------------------ */
+    // Ranks gear upgrade paths per slot, the worn item or a spare, by gain per gold (design:
+    // docs/superpowers/specs/2026-12-29-aethric-auto-upgrade-design.md). The game lists only an
+    // item's NEXT step exactly (upgrade_stats, upgrade_cost_*); later steps are projected from the
+    // rules seen on the player's mage: gold = base x level, materials = 3 x level, the first step
+    // adds the most and later ones about half of it each (from +2 on, the listed gain repeats).
+    var PLAN_SLOTS = ['weapon', 'ward', 'head', 'torso', 'legs'];
+    var WHETSTONE_FOR = { 1: 'upgrade_weapon_2', 2: 'upgrade_weapon_3' };
+    var WHETSTONE_GOLD = { upgrade_weapon_2: 10000, upgrade_weapon_3: 50000 };
+
+    function bonusGains(stats) {
+        var out = {};
+        var keys = Object.keys(stats || {});
+        for (var i = 0; i < keys.length; i++) {
+            var v = Number(stats[keys[i]]) || 0;
+            if (v) out[keys[i].replace(/_bonus$/, '')] = v;
+        }
+        return out;
+    }
+
+    // Steps from the item's level (or opts.fromLevel, a running upgrade's target) up to toLevel.
+    function upgradePath(item, toLevel, opts) {
+        var steps = [];
+        if (!item) return steps;
+        var now = Number(item.level) || 1;
+        var from = opts && Number(opts.fromLevel) > now ? Number(opts.fromLevel) : now;
+        var to = Math.min(Number(toLevel) || 0, MAX_ITEM_LEVEL);
+        var next = bonusGains(item.upgrade_stats);
+        var base = (Number(item.upgrade_cost_gold) || 0) / now;
+        var mats = Array.isArray(item.upgrade_materials) ? item.upgrade_materials : [];
+        for (var L = from; L < to; L++) {
+            var exact = L === now;
+            var gain = {};
+            var keys = Object.keys(next);
+            for (var k = 0; k < keys.length; k++) gain[keys[k]] = exact || now > 1 ? next[keys[k]] : Math.round(next[keys[k]] / 2);
+            var need = {};
+            for (var m = 0; m < mats.length; m++) {
+                var id = mats[m] && mats[m].material && mats[m].material.id;
+                if (id) need[id] = (need[id] || 0) + (exact ? Number(mats[m].amount) || 0 : 3 * L);
+            }
+            steps.push({
+                from: L, to: L + 1, gain: gain, gold: exact ? Number(item.upgrade_cost_gold) || 0 : Math.round(base * L), mats: need,
+                minutes: exact ? Number(item.upgrade_cost_time) || 0 : null, orns: exact ? Number(item.upgrade_cost_orns) || 0 : null,
+                exact: exact, whetstone: item.type === 'weapon' && WHETSTONE_FOR[L] ? WHETSTONE_FOR[L] : null
+            });
+        }
+        return steps;
+    }
+
+    function usableBy(item, hero) {
+        return !!item && Array.isArray(item.useable_by) && hero && item.useable_by.indexOf(hero.job_id) !== -1;
+    }
+
+    // Per upgradable slot: the worn item and the spares the hero can use and the plan may upgrade.
+    function upgradeCandidates(inventory, equipment, hero) {
+        var eq = equipment || {};
+        var wornIds = {};
+        var out = {};
+        for (var s = 0; s < PLAN_SLOTS.length; s++) {
+            var w = eq[PLAN_SLOTS[s]] || null;
+            if (w && w.uuid) wornIds[w.uuid] = true;
+            out[PLAN_SLOTS[s]] = { worn: w, spares: [] };
+        }
+        var list = inventory || [];
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            if (!it || wornIds[it.uuid] || !out[it.place] || it.locked || !it.upgradable || !usableBy(it, hero)) continue;
+            if (it.type !== 'weapon' && it.type !== 'armor') continue;
+            out[it.place].spares.push(it);
+        }
+        return out;
+    }
+
+    // How much a stat is worth: starting values from the 2026-12-29 gear test on the player's
+    // mage (+4.5% magic: -3.3% fight time; +136 resistance on 1,971 defense+resistance: -29% HP
+    // lost per fight; a death costs the lost fight plus 18 s). Phase 3 trains these on the box.
+    // estimate_p_next: the mage's first tier-8 run on the bed (Lakes of Lyonesse, 2026-12-29,
+    // 481 fights) won 76.5% (lost 7%, fled 17%); the same run found defense and resistance about
+    // equal there (swapping 549 resistance for 483 defense: HP lost 0.90 [0.68-1.32]).
+    // GEAR_MODEL:BEGIN (hand-set; tools/aethric-gear-model will generate it)
+    var GEAR_MODEL = {"speed_exp": 0.76, "hp_lost_exp": 5.1, "loss_from_hp": 1, "death_seconds": 18,
+        "estimate_p_now": 0.98, "estimate_p_next": 0.77, "estimate_seconds": 2, "estimate_xp": 80000,
+        "min_fights": 30, "blend_levels": 10, "tier_levels": {"8": 175}};
+    // GEAR_MODEL:END
+
+    // Battle Log rows of the last `days` days, newest first, without loading the whole log.
+    function battleLogRecent(days) {
+        var since = Date.now() - days * 86400000;
+        return battleLogDb().then(function (db) {
+            if (!db) {
+                return (readStored(BATTLE_LOG_LS_KEY) || []).filter(function (r) { return r && r.ts >= since; })
+                    .sort(function (a, b) { return b.ts - a.ts; });
+            }
+            return new Promise(function (resolve) {
+                var out = [];
+                try {
+                    var cur = db.transaction(BATTLE_LOG_STORE, 'readonly').objectStore(BATTLE_LOG_STORE).openCursor(null, 'prev');
+                    cur.onsuccess = function () {
+                        var c = cur.result;
+                        if (!c || !c.value || c.value.ts < since) { resolve(out); return; }
+                        out.push(c.value);
+                        c.continue();
+                    };
+                    cur.onerror = function () { resolve(out); };
+                } catch (e) { resolve(out); }
+            });
+        });
+    }
+
+    function regionTierAt(regions, x, y) {
+        if (x == null || y == null) return null;
+        for (var i = 0; i < regions.length; i++) {
+            var b = regions[i].bounds || [];
+            for (var j = 0; j < b.length; j++) {
+                if (x >= b[j].left && x <= b[j].right && y >= b[j].top && y <= b[j].bottom) return regions[i].tier;
+            }
+        }
+        return null;
+    }
+
+    // Win rate, seconds per fight and XP per won fight in the regions of the hero's tier (now)
+    // and of the next tier (next; null at the top tier). Under min_fights: estimated.
+    function regionStats(rows, regions, heroTier) {
+        var acc = {};
+        var list = rows || [];
+        for (var i = 0; i < list.length; i++) {
+            var r = list[i];
+            if (!r || (r.outcome !== 'won' && r.outcome !== 'lost' && r.outcome !== 'fled')) continue;
+            var t = regionTierAt(regions || [], r.x, r.y);
+            if (t == null) continue;
+            var a = acc[t] || (acc[t] = { fights: 0, won: 0, ms: 0, xp: 0 });
+            a.fights++;
+            a.ms += Number(r.ms) || 0;
+            if (r.outcome === 'won') { a.won++; a.xp += Number(r.exp) || 0; }
+        }
+        var hasTier = function (t) { return (regions || []).some(function (g) { return g.tier === t; }); };
+        var make = function (t, fallback, estimateP) {
+            var a = acc[t];
+            var s = {
+                fights: a ? a.fights : 0,
+                p: a && a.fights ? a.won / a.fights : estimateP,
+                seconds: a && a.fights ? a.ms / a.fights / 1000 : (fallback ? fallback.seconds : GEAR_MODEL.estimate_seconds),
+                xp: a && a.won ? a.xp / a.won : (fallback ? fallback.xp : GEAR_MODEL.estimate_xp),
+                estimated: !a || a.fights < GEAR_MODEL.min_fights
+            };
+            if (s.estimated) s.p = estimateP;
+            return s;
+        };
+        var now = make(heroTier, null, GEAR_MODEL.estimate_p_now);
+        return { now: now, next: hasTier(heroTier + 1) ? make(heroTier + 1, now, GEAR_MODEL.estimate_p_next) : null };
+    }
+
+    // Hero totals with `item` in `slot` instead of `worn`. Gear bonuses are treated as additive;
+    // an item's ward bonus is a percentage of max HP. A two-handed weapon also empties the
+    // off-hand.
+    var HERO_STAT_BONUS = { magic: 'magic_bonus', attack: 'attack_bonus', defense: 'defense_bonus', magic_defense: 'magic_defense_bonus',
+        hp: 'hp_bonus', mana: 'mana_bonus', dexterity: 'dex_bonus' };
+
+    function heroStatsWith(hero, worn, item, slot, equipment) {
+        var out = {};
+        var off = [worn];
+        if (slot === 'weapon' && item && item.is_double_handed && equipment && equipment.ward) off.push(equipment.ward);
+        var keys = Object.keys(HERO_STAT_BONUS);
+        for (var k = 0; k < keys.length; k++) {
+            var f = HERO_STAT_BONUS[keys[k]];
+            var v = Number(hero && hero[keys[k]]) || 0;
+            for (var o = 0; o < off.length; o++) if (off[o]) v -= Number(off[o][f]) || 0;
+            if (item) v += Number(item[f]) || 0;
+            out[keys[k]] = v;
+        }
+        var wardPct = 0;
+        for (var w = 0; w < off.length; w++) if (off[w]) wardPct -= Number(off[w].ward_bonus) || 0;
+        if (item) wardPct += Number(item.ward_bonus) || 0;
+        out.ward = Math.round((Number(hero && hero.ward) || 0) + wardPct / 100 * out.hp);
+        return out;
+    }
+
+    // Relative change of XP per hour of fighting, E = p x xp / (seconds + (1 - p) x death_seconds),
+    // when the hero's stats go from `before` to `after` against region stats S.
+    function gearGain(before, after, S) {
+        if (!S || !before || !after) return 0;
+        var m = GEAR_MODEL;
+        var pow = Math.max(Number(before.attack) || 0, Number(before.magic) || 0);
+        var pow2 = Math.max(Number(after.attack) || 0, Number(after.magic) || 0);
+        var guard = (Number(before.defense) || 0) + (Number(before.magic_defense) || 0);
+        var guard2 = (Number(after.defense) || 0) + (Number(after.magic_defense) || 0);
+        var life = (Number(before.hp) || 0) + (Number(before.ward) || 0);
+        var life2 = (Number(after.hp) || 0) + (Number(after.ward) || 0);
+        if (!(pow > 0 && pow2 > 0 && guard > 0 && guard2 > 0 && life > 0 && life2 > 0)) return 0;
+        var seconds2 = S.seconds * Math.pow(pow2 / pow, -m.speed_exp);
+        // HP lost per fight: per-turn damage (defense, resistance) times the fight's length (a
+        // slower kill gives the monster more turns), against the hero's HP + ward.
+        var hpRatio = Math.pow(guard2 / guard, -m.hp_lost_exp) * life / life2 * seconds2 / S.seconds;
+        var p2 = Math.max(0, Math.min(1, 1 - (1 - S.p) * Math.pow(hpRatio, m.loss_from_hp)));
+        var e = S.p * S.xp / (S.seconds + (1 - S.p) * m.death_seconds);
+        var e2 = p2 * S.xp / (seconds2 + (1 - p2) * m.death_seconds);
+        return e > 0 ? e2 / e - 1 : 0;
+    }
+
+    // How much the next tier counts in the ranking: 0 blend_levels or more before the tier-up,
+    // 1 at it; 0.5 when the tier-up level is unknown.
+    function blendWeight(level, tier) {
+        var up = GEAR_MODEL.tier_levels && GEAR_MODEL.tier_levels[String((Number(tier) || 0) + 1)];
+        if (!up) return 0.5;
+        return Math.max(0, Math.min(1, 1 - (up - (Number(level) || 0)) / GEAR_MODEL.blend_levels));
+    }
+
+    // The item with the stats it would have at level T (gains from its level up to T).
+    function itemAtLevel(item, T) {
+        var copy = {};
+        var k;
+        for (k in item) if (Object.prototype.hasOwnProperty.call(item, k)) copy[k] = item[k];
+        var steps = upgradePath(item, T);
+        for (var i = 0; i < steps.length; i++) {
+            var g = steps[i].gain;
+            for (k in g) if (Object.prototype.hasOwnProperty.call(g, k)) copy[k + '_bonus'] = (Number(copy[k + '_bonus']) || 0) + g[k];
+        }
+        copy.level = Math.max(Number(item.level) || 1, Math.min(T, MAX_ITEM_LEVEL));
+        return copy;
+    }
+
+    var PLAN_BLOCK_ORDER = { material: 1, gold: 1, running: 2, tier: 2, max: 3 };
+
+    // Ranked upgrade rows: per slot, the worn item and each usable spare on its best path
+    // (the target level with the best blended gain per gold); see the design's "Choosing".
+    function planUpgrades(inventory, equipment, hero, stats, ongoing, opts) {
+        var inv = inventory || [];
+        var eq = equipment || {};
+        var run = ongoing || {};
+        var reserve = Number(opts && opts.reserve) || 0;
+        var spendable = (Number(hero && hero.gold) || 0) - reserve;
+        var w = stats && stats.next ? blendWeight(hero.level, hero.tier) : 0;
+        var have = {}, stones = {};
+        for (var i = 0; i < inv.length; i++) {
+            var it = inv[i];
+            if (!it) continue;
+            if (it.type === 'material' && it.id) have[it.id] = (have[it.id] || 0) + (Number(it.count) || 0);
+            if (it.action_key && WHETSTONE_GOLD[it.action_key]) stones[it.action_key] = (stones[it.action_key] || 0) + (Number(it.count) || 0);
+        }
+        var cands = upgradeCandidates(inv, eq, hero);
+        var rows = [];
+        for (var s = 0; s < PLAN_SLOTS.length; s++) {
+            var slot = PLAN_SLOTS[s];
+            if (slot === 'ward' && eq.weapon && eq.weapon.is_double_handed) continue;
+            var worn = cands[slot].worn;
+            var wornEff = worn && run[worn.uuid] ? itemAtLevel(worn, run[worn.uuid].to) : worn;
+            var base = heroStatsWith(hero, worn, wornEff, slot, eq);
+            var list = (worn ? [worn] : []).concat(cands[slot].spares);
+            var slotRows = [];
+            for (var c = 0; c < list.length; c++) {
+                var row = planCandidate(list[c], list[c] === worn, slot, worn, base, hero, eq, stats, w, run, have, stones, spendable);
+                if (row) slotRows.push(row);
+            }
+            slotRows.sort(planOrder);
+            // The best two spares, and the worn item's own row (what to do with it, or why not).
+            var wornRow = null, keep = [];
+            for (var r = 0; r < slotRows.length; r++) {
+                if (worn && slotRows[r].item === worn) wornRow = slotRows[r];
+                else if (keep.length < (worn ? 2 : 3)) keep.push(slotRows[r]);
+            }
+            if (wornRow) keep.push(wornRow);
+            else if (slotRows.length > keep.length) keep = slotRows.slice(0, 3);
+            rows = rows.concat(keep.sort(planOrder));
+        }
+        rows.sort(planOrder);
+        return rows;
+    }
+
+    function planOrder(a, b) {
+        var ka = a.blocked ? PLAN_BLOCK_ORDER[a.blocked.reason] || 3 : 0;
+        var kb = b.blocked ? PLAN_BLOCK_ORDER[b.blocked.reason] || 3 : 0;
+        return (ka - kb) || (b.ratio - a.ratio);
+    }
+
+    function matName(item, id) {
+        var mats = item.upgrade_materials || [];
+        for (var i = 0; i < mats.length; i++) if (mats[i] && mats[i].material && mats[i].material.id === id) return mats[i].material.name || id;
+        return id;
+    }
+
+    function planCandidate(item, isWorn, slot, worn, base, hero, eq, stats, w, run, have, stones, spendable) {
+        var running = run[item.uuid];
+        var from = running ? Number(running.to) || item.level : Number(item.level) || 1;
+        var gainAt = function (T) {
+            var after = heroStatsWith(hero, worn, itemAtLevel(item, T), slot, eq);
+            var now = gearGain(base, after, stats && stats.now);
+            var next = gearGain(base, after, stats && stats.next);
+            return { now: now, next: next, gain: (1 - w) * now + w * next };
+        };
+        var overtakesAt = null;
+        if (!isWorn) {
+            for (var t0 = Number(item.level) || 1; t0 <= MAX_ITEM_LEVEL && overtakesAt == null; t0++) if (gainAt(t0).gain > 0) overtakesAt = t0;
+        }
+        var row = { slot: slot, item: item, worn: worn, from: from, to: from, steps: [], gold: 0, gainNow: 0, gainNext: 0, gain: 0, ratio: 0,
+            wear: false, overtakesAt: overtakesAt, exact: true, blocked: null, note: null };
+        if (Number(item.tier) > Number(hero.tier)) row.blocked = { reason: 'tier', text: 'after tier ' + item.tier };
+        else if (running) row.blocked = { reason: 'running', text: 'upgrading to +' + running.to };
+        else if (from >= MAX_ITEM_LEVEL) row.blocked = { reason: 'max', text: 'at +' + MAX_ITEM_LEVEL };
+        if (row.blocked && row.blocked.reason !== 'tier') return isWorn || overtakesAt != null ? row : null;
+        var best = null;
+        var path = upgradePath(item, MAX_ITEM_LEVEL, { fromLevel: from });
+        var cost = 0, gold = 0, used = {};
+        for (var p = 0; p < path.length; p++) {
+            var st = path[p];
+            var stone = st.whetstone && (stones[st.whetstone] || 0) - (used[st.whetstone] || 0) > 0 ? st.whetstone : null;
+            st.whetstone = stone;
+            if (stone) { used[stone] = (used[stone] || 0) + 1; cost += WHETSTONE_GOLD[stone]; } else { cost += st.gold; gold += st.gold; }
+            var g = gainAt(st.to);
+            if (g.gain > 0 && (!best || g.gain / Math.max(cost, 1) > best.ratio)) {
+                best = { to: st.to, steps: path.slice(0, p + 1), gold: gold, g: g, ratio: g.gain / Math.max(cost, 1) };
+            }
+        }
+        if (!best) return row.blocked ? row : null;
+        row.to = best.to; row.steps = best.steps; row.gold = best.gold; row.ratio = best.ratio;
+        row.gainNow = best.g.now; row.gainNext = best.g.next; row.gain = best.g.gain;
+        row.wear = !isWorn && best.g.gain > 0;
+        row.exact = best.steps.every(function (x) { return x.exact; });
+        if (row.blocked) return row;
+        var first = best.steps[0];
+        if (!first.whetstone) {
+            var short = Object.keys(first.mats).filter(function (id) { return (have[id] || 0) < first.mats[id]; });
+            if (short.length) {
+                row.blocked = { reason: 'material', text: 'needs ' + short.map(function (id) { return first.mats[id] + ' ' + matName(item, id) + ' (have ' + (have[id] || 0) + ')'; }).join(', ') };
+            } else if (first.gold > spendable) {
+                row.blocked = { reason: 'gold', text: 'below the gold reserve (' + formatNumber(first.gold) + ' gold needed)' };
+            }
+        }
+        var need = {};
+        best.steps.forEach(function (x) { if (!x.whetstone) Object.keys(x.mats).forEach(function (id) { need[id] = (need[id] || 0) + x.mats[id]; }); });
+        var later = Object.keys(need).filter(function (id) { return (have[id] || 0) < need[id]; });
+        if (later.length && !row.blocked) row.note = 'later steps need ' + later.map(function (id) { return (need[id] - (have[id] || 0)) + ' more ' + matName(item, id); }).join(', ');
+        return row;
+    }
+
+    // Running upgrades as last seen at a Blacksmith (opening one collects finished upgrades):
+    // { <uuid>: {to, from, readyAt, before: {<bonus>: n}, gold, orns, minutes, name, place, shop} }.
+    var UPGRADES_ONGOING_KEY = 'gigaUpgradesOngoing';
+    var upgradePlanCache = null;
+
+    function bonusSnapshot(item) {
+        var out = {};
+        for (var k in item) if (Object.prototype.hasOwnProperty.call(item, k) && /_bonus$/.test(k) && typeof item[k] === 'number') out[k] = item[k];
+        return out;
+    }
+
+    function upgradeLogRow(name, place, from, to, gain, gold, orns, minutes, via, now) {
+        battleLogAdd({ type: 'upgrade', ts: now, name: name, place: place, from: from, to: to, gain: gain, gold: gold, orns: orns, minutes: minutes, via: via });
+    }
+
+    function noteSmithState(smith, now) {
+        if (!smith) return;
+        var known = readStored(UPGRADES_ONGOING_KEY) || {};
+        var changed = false;
+        var shop = smith.shop && smith.shop.uuid || null;
+        var finished = Array.isArray(smith.finishedUpgrades) ? smith.finishedUpgrades : [];
+        var done = {};
+        for (var f = 0; f < finished.length; f++) {
+            var fit = finished[f] && (finished[f].item || finished[f]);
+            var k = fit && known[fit.uuid];
+            if (!k) continue;
+            done[fit.uuid] = true;
+            var after = bonusSnapshot(fit), gain = {};
+            var keys = Object.keys(after).concat(Object.keys(k.before || {}));
+            for (var j = 0; j < keys.length; j++) {
+                var d = (after[keys[j]] || 0) - ((k.before || {})[keys[j]] || 0);
+                if (d) gain[keys[j].replace(/_bonus$/, '')] = d;
+            }
+            upgradeLogRow(fit.name, fit.place || k.place, k.from, Number(finished[f].level) || k.to, gain, k.gold, k.orns, k.minutes, 'blacksmith', now);
+            delete known[fit.uuid];
+            changed = true;
+        }
+        var ongoing = smith.ongoingUpgrades;
+        if (Array.isArray(ongoing)) {
+            var seen = {};
+            for (var o = 0; o < ongoing.length; o++) {
+                var it = ongoing[o] && (ongoing[o].item || ongoing[o]);
+                if (!it || !it.uuid) continue;
+                seen[it.uuid] = true;
+                var to = Number(ongoing[o].level) || (Number(it.level) || 0) + 1;
+                var ready = now + (Number(ongoing[o].time_left) || 0) * 60000;
+                var have = known[it.uuid];
+                if (!have || have.to !== to) {
+                    var lvl = Number(it.level) || to - 1;
+                    known[it.uuid] = { to: to, from: lvl < to ? lvl : to - 1, readyAt: ready, before: bonusSnapshot(it), gold: Number(it.upgrade_cost_gold) || null,
+                        orns: Number(it.upgrade_cost_orns) || null, minutes: Number(it.upgrade_cost_time) || null, name: it.name, place: it.place, shop: shop };
+                    changed = true;
+                } else if (Math.abs((have.readyAt || 0) - ready) > 120000) {
+                    have.readyAt = ready;
+                    changed = true;
+                }
+            }
+            // Gone from this Blacksmith without finishing here: collected elsewhere or cancelled.
+            for (var u in known) {
+                if (Object.prototype.hasOwnProperty.call(known, u) && known[u].shop === shop && shop && !seen[u] && !done[u]) { delete known[u]; changed = true; }
+            }
+        }
+        if (changed) { writeStored(UPGRADES_ONGOING_KEY, known); upgradePlanCache = null; }
+    }
+
+    // The first step of a plan row: a whetstone (anywhere) or a Blacksmith step (one must be open).
+    function doUpgradeStep(row) {
+        var done = function (ok, message) { return Promise.resolve({ ok: ok, message: message }); };
+        if (!row || row.blocked) return done(false, row && row.blocked ? row.blocked.text : 'Nothing to do');
+        var step = row.steps && row.steps[0];
+        var item = row.item;
+        if (!step || !item) return done(false, 'Nothing to do');
+        if (step.whetstone) {
+            var bridge = window.gigaQuestBridge;
+            if (!bridge || typeof bridge.post !== 'function') return done(false, 'The game is not ready yet');
+            return fetchInventory().then(function (inv) {
+                var stone = (inv || []).filter(function (x) { return x && x.action_key === step.whetstone && Number(x.count) > 0; })[0];
+                if (!stone) return { ok: false, message: 'No whetstone left' };
+                return bridge.post(String(window.SERVER_URI || '') + '/api/player/', { type_id: stone.id, action: 'item', target_uuid: item.uuid }).then(function (res) {
+                    if (!res || res.success === false) return { ok: false, message: (res && res.message) || 'The game refused the whetstone' };
+                    upgradeLogRow(item.name, item.place, step.from, step.to, step.gain, 0, 0, 0, 'whetstone', Date.now());
+                    upgradePlanCache = null;
+                    return { ok: true, message: item.name + ' → +' + step.to + ' (whetstone)' };
+                }, function () { return { ok: false, message: 'Request failed' }; });
+            });
+        }
+        var smith = window.gigaSmith;
+        if (!smith || typeof smith.gigaUpgrade !== 'function') return done(false, 'Open a Blacksmith for this step');
+        try {
+            if (typeof smith.canUpgrade === 'function' && smith.canUpgrade(item) === false) return done(false, 'The Blacksmith cannot upgrade it now');
+        } catch (e) { /* the game's check failed: let the server decide */ }
+        return new Promise(function (resolve) {
+            smith.gigaUpgrade(item.uuid, function (ok, data) {
+                if (!ok) { resolve({ ok: false, message: (data && data.message) || 'The game refused the upgrade' }); return; }
+                var known = readStored(UPGRADES_ONGOING_KEY) || {};
+                known[item.uuid] = { to: step.to, from: step.from, readyAt: Date.now() + (Number(step.minutes) || 0) * 60000, before: bonusSnapshot(item),
+                    gold: step.gold, orns: step.orns, minutes: step.minutes, name: item.name, place: item.place, shop: smith.shop && smith.shop.uuid || null };
+                writeStored(UPGRADES_ONGOING_KEY, known);
+                upgradePlanCache = null;
+                resolve({ ok: true, message: item.name + ' → +' + step.to + ' started' });
+            });
+        });
+    }
+
+    // Everything the plan needs, read fresh at most once a minute.
+    function loadUpgradePlan() {
+        if (upgradePlanCache && Date.now() - upgradePlanCache.at < 60000) return Promise.resolve(upgradePlanCache.data);
+        var api = window.gigaSceneApi;
+        var regions = [];
+        try {
+            if (api && typeof api.regions === 'function') {
+                regions = (api.regions() || []).map(function (r) {
+                    return { uuid: r.uuid, tier: r.tier, bounds: typeof api.regionBounds === 'function' ? api.regionBounds(r.uuid) || [] : [] };
+                });
+            }
+        } catch (e) { regions = []; }
+        return Promise.all([fetchInventory(), battleLogRecent(7)]).then(function (got) {
+            var inv = got[0];
+            if (!inv) return null;
+            var hero = {};
+            var src = [window.currentUser || {}, liveHero() || {}];
+            for (var s = 0; s < src.length; s++) for (var k in src[s]) if (Object.prototype.hasOwnProperty.call(src[s], k) && src[s][k] != null) hero[k] = src[s][k];
+            var worn = hero.equipment || {};
+            var eq = {};
+            for (var slot in worn) {
+                if (!Object.prototype.hasOwnProperty.call(worn, slot) || !worn[slot]) continue;
+                var full = null;
+                for (var i = 0; i < inv.length && !full; i++) if (inv[i] && inv[i].uuid === worn[slot].uuid) full = inv[i];
+                eq[slot] = full || worn[slot];
+            }
+            var ongoing = readStored(UPGRADES_ONGOING_KEY) || {};
+            var stats = regionStats(got[1], regions, Number(hero.tier) || 0);
+            var data = { rows: planUpgrades(inv, eq, hero, stats, ongoing, { reserve: Number(window.homeGoldReserve) || 0 }),
+                stats: stats, ongoing: ongoing, tier: Number(hero.tier) || 0, checkedAt: Date.now() };
+            upgradePlanCache = { at: Date.now(), data: data };
+            return data;
+        });
+    }
+
+    var PLAN_SLOT_NAMES = { weapon: 'Weapon', ward: 'Off-hand', head: 'Head', torso: 'Body', legs: 'Legs' };
+
+    function shortGold(v) {
+        v = Number(v) || 0;
+        if (v >= 1e6) return (Math.round(v / 1e4) / 100) + 'M';
+        if (v >= 1e3) return Math.round(v / 1e3) + 'k';
+        return String(v);
+    }
+
+    function planPct(g) {
+        return (g >= 0 ? '+' : '') + (Math.round(g * 1000) / 10).toFixed(1) + '%';
+    }
+
+    function planTime(steps) {
+        var mins = 0;
+        for (var i = 0; i < steps.length; i++) {
+            if (steps[i].whetstone) continue;
+            if (steps[i].minutes == null) return 'time unknown';
+            mins += steps[i].minutes;
+        }
+        if (!mins) return 'instant';
+        return mins < 60 ? mins + ' min' : Math.round(mins / 6) / 10 + ' h';
+    }
+
+    function planHeadline(row) {
+        if (!row.steps.length) return PLAN_SLOT_NAMES[row.slot] + ': ' + row.item.name + ' +' + row.from;
+        return PLAN_SLOT_NAMES[row.slot] + ': ' + row.item.name + ' +' + row.from + ' → +' + row.to + (row.wear ? ', then wear it' : '') +
+            ' · ' + shortGold(row.gold) + ' gold · ' + planTime(row.steps);
+    }
+
+    function planDetail(row, tier, next) {
+        if (!row.steps.length) return '';
+        var parts = [];
+        if (row.wear && row.overtakesAt && row.worn) parts.push('overtakes worn ' + row.worn.name + ' at +' + row.overtakesAt);
+        var gains = 'now ' + planPct(row.gainNow) + (next ? ', tier ' + (tier + 1) + ' ' + planPct(row.gainNext) + (next.estimated ? ' (estimated)' : '') : '');
+        parts.push(gains + ' · ' + (row.exact ? 'exact' : 'projected') + (row.note ? ' · ' + row.note : ''));
+        return parts.join('; ');
+    }
+
+    function planRowElement(row, label, data, rerender) {
+        var el = upgradeEl('div', null, 'giga-up-row');
+        el.appendChild(upgradeEl('strong', label + planHeadline(row)));
+        var detail = planDetail(row, data.tier, data.stats.next);
+        if (detail) el.appendChild(upgradeEl('span', detail, 'giga-up-info'));
+        if (row.blocked) el.appendChild(upgradeEl('span', row.blocked.text, 'giga-up-info'));
+        else {
+            el.appendChild(upgradeButton('Do next step', function () {
+                doUpgradeStep(row).then(function (res) {
+                    notify(res.message);
+                    upgradePlanCache = null;
+                    if (rerender) rerender();
+                });
+            }));
+        }
+        return el;
+    }
+
+    // "HH:MM" of a timestamp; empty where Date cannot be constructed (the test harness).
+    function clockTime(ms) {
+        try {
+            var d = new Date(ms);
+            return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        } catch (e) { return ''; }
+    }
+
+    function planRunningText(ongoing) {
+        var list = [];
+        for (var u in ongoing) {
+            if (!Object.prototype.hasOwnProperty.call(ongoing, u)) continue;
+            var o = ongoing[u];
+            var left = (Number(o.readyAt) || 0) - Date.now();
+            list.push((o.name || u) + ' → +' + o.to + ' (' + (left > 0 ? Math.max(1, Math.round(left / 3600000)) + ' h' : 'ready, open a Blacksmith') + ')');
+        }
+        return list.length ? 'Running at the Blacksmith: ' + list.join(', ') : 'Running upgrades: none known (updated at each Blacksmith visit)';
+    }
+
+    // The Upgrades section: the ranked plan with a Do next step button per row.
+    function renderUpgradePlan(box) {
+        box.replaceChildren();
+        box.appendChild(upgradeEl('p', 'Planning...', 'giga-qh-hint'));
+        loadUpgradePlan().then(function (data) {
+            box.replaceChildren();
+            if (!data) { box.appendChild(upgradeEl('p', 'Could not read the inventory', 'giga-qh-hint')); return; }
+            if (!data.rows.length) box.appendChild(upgradeEl('p', 'No upgrade worth it right now.', 'giga-qh-hint'));
+            for (var i = 0; i < data.rows.length; i++) box.appendChild(planRowElement(data.rows[i], (i + 1) + '. ', data, function () { renderUpgradePlan(box); }));
+            box.appendChild(upgradeEl('p', planRunningText(data.ongoing), 'giga-qh-hint'));
+            box.appendChild(upgradeEl('p', 'Checked ' + clockTime(data.checkedAt) +
+                (data.stats.now.estimated ? ' · few fights logged here yet: gains are estimated' : ''), 'giga-qh-hint'));
+        }).catch(function () {
+            box.replaceChildren();
+            box.appendChild(upgradeEl('p', 'Could not plan upgrades', 'giga-qh-hint'));
+        });
+    }
 
     /* ---- Auto Junk ------------------------------------------------------ */
     // Marks weak spare gear as junk with the game's bulk "junk" request, and sells all junk with
@@ -7532,6 +8108,10 @@
             syncAutoEquip();
             saveSettings();
         }));
+        wrap.appendChild(sectionTitle('Upgrades'));
+        var planBox = document.createElement('div');
+        wrap.appendChild(planBox);
+        renderUpgradePlan(planBox);
         wrap.appendChild(makeCycle('Auto Walk', 'Walk around the current position when idle', [
             { label: 'OFF', value: 0 },
             { label: '5sq radius', value: 1 },
