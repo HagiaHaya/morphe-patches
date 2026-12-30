@@ -98,6 +98,7 @@
     ensureGlobal('upgradeCheckHours', 6);
     ensureGlobal('upgradeKeepStones', 0);
     ensureGlobal('autoDismantle', true);
+    ensureGlobal('xpDeeperWaves', true);
     ensureGlobal('battleLogServer', '');
     ensureGlobal('autoRecover', false);
     ensureGlobal('xpRegion', 'off');
@@ -698,6 +699,18 @@
             return true;
         });
         if (!window.preferLevelMatched || !hero) return keep;
+        // Deeper waves: the shallowest level band first (the most XP per fight).
+        var below = Number(window.minBelow) || 0;
+        if (xpDepth > 0 && below > 0) {
+            var band = function (el) {
+                var m = byId[el.getAttribute('id')];
+                if (!m || typeof m.level !== 'number') return 0;
+                return Math.max(0, Math.ceil((hero - m.level - below) / XP_DEPTH_STEP));
+            };
+            var top = Infinity;
+            for (var b = 0; b < keep.length; b++) top = Math.min(top, band(keep[b]));
+            keep = keep.filter(function (el) { return band(el) === top; });
+        }
         var matched = keep.filter(function (el) {
             var m = byId[el.getAttribute('id')];
             return !m || typeof m.level !== 'number' || m.level - hero > LEVEL_LOW_GAP;
@@ -7470,6 +7483,7 @@
     function xpAutoChoice(choice) { return choice === 'auto' || choice === 'up'; }
 
     function chooseXpRegion(api, now) {
+        xpWaveReset(now);
         var tier = questHeroTier() + (window.xpRegion === 'up' ? 1 : 0);
         var cap = xpHardTier && now < xpHardTier.until && xpHardTier.tier <= tier ? xpHardTier.tier - 1 : tier;
         if (xpHardTier && now >= xpHardTier.until) { xpHardTier = null; xpAutoPick = null; }
@@ -7507,10 +7521,66 @@
             }
             if (questBest) best = questBest;
         }
+        if (!best && floor > -Infinity && xpDeepen(api, all, floor, cap, now)) return chooseXpRegion(api, now);
         if (!best && floor > -Infinity) return xpWaitRegion(api, all, floor, cap, now);
         if (xpWaiting) xpWaiting = null;
         xpAutoPick = best ? { tier: tier, cap: cap, uuid: best } : null;
         return best;
+    }
+
+    // Deeper waves: when every region the hero may farm is cleared down to the level filter
+    // (Show Below Level), the next wave also fights monsters XP_DEPTH_STEP levels further below,
+    // up to XP_DEPTH_MAX steps; within a wave the shallowest monsters go first (levelMatchedMobs).
+    // Killing the low ones also frees their spawn slots. A new wave starts at the normal filter
+    // when the first region's skip ends (its monsters have had time to come back).
+    var XP_DEPTH_STEP = 20;
+    var XP_DEPTH_MAX = 3;
+    var xpDepth = 0;
+    var xpWaveUntil = 0;
+
+    window.gigaMinBelowNow = function () {
+        var b = Number(window.minBelow) || 0;
+        return b > 0 ? b + XP_DEPTH_STEP * xpDepth : b;
+    };
+
+    function refreshMobBarNow() {
+        var scene = window.gigaScene;
+        try { if (scene && typeof scene.refreshMobBar === 'function') scene.refreshMobBar(); } catch (e) { /* ignore */ }
+    }
+
+    function setXpDepth(depth) {
+        if (depth === xpDepth) return;
+        xpDepth = depth;
+        xpAutoPick = null;
+        refreshMobBarNow();
+    }
+
+    function xpWaveReset(now) {
+        if (xpDepth > 0 && now >= xpWaveUntil) {
+            setXpDepth(0);
+            notify('XP Region: new wave: back to monsters down to ' + (Number(window.minBelow) || 0) + ' levels below');
+        }
+    }
+
+    function xpDeepen(api, all, floor, cap, now) {
+        if (!window.xpDeeperWaves || !(Number(window.minBelow) > 0) || xpDepth >= XP_DEPTH_MAX) return false;
+        // Only regions skipped because every monster there was filtered out can gain monsters.
+        var freed = [], firstBack = Infinity;
+        for (var i = 0; i < all.length; i++) {
+            var rt = typeof all[i].tier === 'number' ? all[i].tier : 0;
+            if (rt > cap || rt < floor) continue;
+            var u = all[i].uuid;
+            if (xpSkipReason[u] === 'filtered' && xpSkipped[u] > now) freed.push(u);
+            var until = Math.max(Number(xpSkipped[u]) || 0, Number(((readStored(XP_EMPTY_KEY) || {})[u] || {}).until) || 0);
+            if (until > now && until <= now + XP_REGION_HARD_MS && xpSkipReason[u] !== 'reach') firstBack = Math.min(firstBack, until);
+        }
+        if (!freed.length) return false;
+        if (xpDepth === 0) xpWaveUntil = firstBack < Infinity ? firstBack : now + XP_REGION_HARD_MS;
+        for (var f = 0; f < freed.length; f++) { delete xpSkipped[freed[f]]; delete xpSkipReason[freed[f]]; }
+        var was = Number(window.minBelow) + XP_DEPTH_STEP * xpDepth;
+        setXpDepth(xpDepth + 1);
+        notify('XP Region: tier ' + (cap > floor ? floor + '-' + cap : cap) + ' cleared down to ' + was + ' levels below; next wave: down to ' + window.gigaMinBelowNow());
+        return true;
     }
 
     // Every region the hero may farm is skipped as cleared (or all filtered out): instead of going
@@ -8963,6 +9033,12 @@
         wrap.appendChild(makeStepper('Show Below Level', 'Include monsters this many levels below you', function () {
             return Number(window.minBelow) || 0;
         }, function (v) { window.minBelow = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));
+        wrap.appendChild(makeToggle('Deeper Waves', 'When XP Region (Best for my tier, One tier up) has cleared every region down to Show Below Level, the next wave also fights monsters ' +
+            XP_DEPTH_STEP + ' levels further below (up to ' + XP_DEPTH_STEP * XP_DEPTH_MAX + ' more), highest first; back to the normal filter when regions refill', window.xpDeeperWaves, function (checked) {
+            window.xpDeeperWaves = checked;
+            if (!checked) setXpDepth(0);
+            saveSettings();
+        }));
         wrap.appendChild(makeStepper('Show Above Level', 'Include monsters this many levels above you', function () {
             return Number(window.maxAbove) || 0;
         }, function (v) { window.maxAbove = v; refreshMobs(); }, 5, 0, 100, function (v) { return v + ' lv'; }));

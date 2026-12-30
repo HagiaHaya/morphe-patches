@@ -696,3 +696,78 @@ test('a region fought in lately is never skipped for a day for being found empty
     assert.match(k.toast.textContent, /no monsters in Fen Lagoon; trying another region/);
     assert.ok(JSON.parse(storage.gigaXpEmpty).lagoon.until - k.clock.now <= 30 * 60000, 'half an hour, not a day');
 });
+
+// ---- Deeper waves (the player's idea, 2026-12-30) -------------------------------------------
+// With the level filter on, every tier 6-7 region kept getting cleared and the hero waited.
+// When everything is cleared down to the filter, the next wave also fights monsters 20 levels
+// further below (highest first); a new wave starts at the normal filter when regions refill.
+function waveGame(opts = {}) {
+    const g = xpGame(opts);
+    g.window.xpRegion = 'auto';
+    g.window.currentUser.level = 171;
+    g.window.minBelow = 40;
+    let all = [];
+    const show = () => {
+        const floor = 171 - (typeof g.window.gigaMinBelowNow === 'function' ? g.window.gigaMinBelowNow() : 40);
+        g.bar.replaceChildren();
+        for (const m of all) if (m.level >= floor) g.bar.appendChild(Object.assign(element(), { id: m.id }));
+    };
+    g.window.gigaScene = { refreshMobBar: show };
+    g.setMapMobs = list => {
+        all = list;
+        g.api.mobs = () => all;
+        g.api.mob = id => { const m = all.find(x => x.id === id); return m ? { x: m.x, y: m.y } : null; };
+        show();
+    };
+    return g;
+}
+const lv = (id, x, level) => Object.assign(mob(id, x, 5), { level });
+
+test('everything cleared down to the filter: the next wave fights 20 levels further down, highest first', async () => {
+    const g = waveGame();
+    g.setMapMobs([lv('a', 110, 125), lv('b', 115, 100), lv('c', 310, 120)]);
+    await g.battle(400);
+    assert.equal(g.window.gigaMinBelowNow(), 60, 'one step deeper');
+    assert.equal(g.engaged()[0], 'a', 'the level-125 monster (46 below) first, not the 100 (71 below)');
+    assert.ok(!g.engaged().includes('b'), 'the 71-below one is not in this wave');
+});
+
+test('a new wave starts at the normal filter when the first region refills', async () => {
+    const g = waveGame();
+    g.setMapMobs([lv('a', 110, 125), lv('c', 310, 120)]);
+    await g.battle(400);
+    assert.equal(g.window.gigaMinBelowNow(), 60);
+    g.clock.now += 31 * 60000;
+    await g.battle(5);
+    assert.equal(g.window.gigaMinBelowNow(), 40, 'back to the normal filter');
+    assert.match(g.toast.textContent, /new wave/i);
+});
+
+test('waves go at most 60 levels deeper than the filter, then wait', async () => {
+    const g = waveGame();
+    g.setMapMobs([lv('z', 110, 20)]); // 151 below: never in a wave
+    await g.battle(900);
+    assert.ok(g.window.gigaMinBelowNow() <= 100);
+    assert.deepEqual(g.engaged(), []);
+    assert.match(g.toast.textContent, /waiting in/);
+});
+
+test('Deeper Waves off: waits at the normal filter as before', async () => {
+    const g = waveGame();
+    g.window.xpDeeperWaves = false;
+    g.setMapMobs([lv('a', 110, 125), lv('c', 310, 120)]);
+    await g.battle(400);
+    assert.equal(g.window.gigaMinBelowNow(), 40);
+    assert.deepEqual(g.engaged(), []);
+    assert.match(g.toast.textContent, /waiting in/);
+});
+
+test('the monster bar uses the wave floor, and Deeper Waves is saved with the profile', () => {
+    assert.match(avalonSource, /gigaMinBelowNow/);
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.xpDeeperWaves, true, 'on by default');
+    g.window.xpDeeperWaves = false;
+    g.window.saveProfile();
+    assert.equal(questGame(storage).window.xpDeeperWaves, false);
+});
