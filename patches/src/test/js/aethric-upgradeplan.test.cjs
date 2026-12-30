@@ -117,6 +117,26 @@ test('gear test anchor: +49 weapon magic on 1,090 magic gives about +2.9% at p 0
     assert.ok(g > 0.025 && g < 0.035, g);
 });
 
+// Weapon test on the bed mage (2026-12-30, tier 8, 1,145 fights in alternating 15-minute blocks):
+// the Crystal Staff +4 (421 magic, +44 resistance) killed 5.4% slower than the Tiamat Staff +4
+// (497 magic) and lost more HP, not less (1.13, range 0.88-1.43); won 86% against 93%. The model
+// rated the Crystal staff 4.6% better (resistance weighted from one tier-7 test).
+test('tier-8 weapon test: the weaker staff with a little resistance is worse, both now and next tier', () => {
+    const { q } = qm();
+    const tiamat = { magic: 1337, attack: 121, defense: 724, magic_defense: 1714, hp: 4365, ward: 4358 };
+    const crystal = Object.assign({}, tiamat, { magic: 1337 - 497 + 421, magic_defense: 1714 + 44 });
+    assert.ok(q.gearGain(tiamat, crystal, { p: 0.6, seconds: 3.9, xp: 117600 }) < -0.01);
+    assert.ok(q.gearGain(tiamat, crystal, { p: 0.77, seconds: 3.9, xp: 117600 }) < -0.01);
+});
+
+// The tier-7 shield test still holds: Archrune Shield +3 (+136 resistance, +4% ward) clearly better.
+test('tier-7 shield test: more resistance is still a clear gain', () => {
+    const { q } = qm();
+    const gryphon = { magic: 1139, attack: 297, defense: 414, magic_defense: 1557, hp: 2827, ward: 2768 };
+    const archrune = Object.assign({}, gryphon, { magic_defense: 1557 + 136, ward: Math.round(2768 + 0.04 * 2827) });
+    assert.ok(q.gearGain(gryphon, archrune, { p: 0.98, seconds: 2.1, xp: 83000 }) > 0.02);
+});
+
 test('resistance matters more where fights are lost', () => {
     const { q } = qm();
     const more = Object.assign({}, MAGE_STATS, { magic_defense: 1693 });

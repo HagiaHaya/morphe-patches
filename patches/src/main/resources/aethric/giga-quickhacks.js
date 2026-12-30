@@ -1589,14 +1589,17 @@
         return out;
     }
 
-    // How much a stat is worth: starting values from the 2026-12-29 gear test on the player's
-    // mage (+4.5% magic: -3.3% fight time; +136 resistance on 1,971 defense+resistance: -29% HP
-    // lost per fight; a death costs the lost fight plus 18 s). Phase 3 trains these on the box.
+    // How much a stat is worth: starting values from the gear tests on the player's mage.
+    // speed_exp: +4.5% magic gave -3.3% fight time (tier 7, 2026-12-29), and -5.7% magic gave
+    // +5.4% (tier 8, 2026-12-30). hp_lost_exp 2.5 fits all three tests within their ranges: +136
+    // resistance (+4% ward) gave HP lost 0.71 at tier 7 (model 0.83); at tier 8 a weapon with +44
+    // resistance and less magic lost more HP (1.13, range 0.88-1.43; model 1.00), and swapping 549
+    // resistance for 483 defense changed nothing (0.90, range 0.68-1.32). 5.1 (the tier-7 value
+    // alone) rated that weaker weapon 4.6% better. A death costs the lost fight plus 18 s.
     // estimate_p_next: the mage's first tier-8 run on the bed (Lakes of Lyonesse, 2026-12-29,
-    // 481 fights) won 76.5% (lost 7%, fled 17%); the same run found defense and resistance about
-    // equal there (swapping 549 resistance for 483 defense: HP lost 0.90 [0.68-1.32]).
+    // 481 fights) won 76.5% (lost 7%, fled 17%). Phase 3 trains these on the box.
     // GEAR_MODEL:BEGIN (hand-set; tools/aethric-gear-model will generate it)
-    var GEAR_MODEL = {"speed_exp": 0.76, "hp_lost_exp": 5.1, "loss_from_hp": 1, "death_seconds": 18,
+    var GEAR_MODEL = {"speed_exp": 0.76, "hp_lost_exp": 2.5, "loss_from_hp": 1, "death_seconds": 18,
         "estimate_p_now": 0.98, "estimate_p_next": 0.77, "estimate_seconds": 2, "estimate_xp": 80000,
         "min_fights": 30, "blend_levels": 10, "tier_levels": {"8": 175}};
     // GEAR_MODEL:END
@@ -2129,6 +2132,7 @@
             if (rb && rb.blocked && rb.blocked.reason === 'running' && !(rb.worn && rb.item && rb.item.uuid === rb.worn.uuid)) slotTaken[rb.slot] = true;
         }
         var stonesLeft = {};
+        var worn = {}; // at most one spare worn per slot: the best (rows come best first)
         var keys = Object.keys(ctx.stones || {});
         for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
         for (var i = 0; i < (rows || []).length; i++) {
@@ -2137,8 +2141,8 @@
             // next tier: the blend alone could swap a stronger weapon for a weaker one on the
             // strength of an estimate.
             if (r.wear && r.overtakesAt != null && r.overtakesAt <= (Number(r.item.level) || 1) && r.from === (Number(r.item.level) || 1) &&
-                r.wearNow != null && r.wearNow > 0 && r.wearNext > 0 &&
-                (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) out.equip.push(r);
+                r.wearNow != null && r.wearNow > 0 && r.wearNext > 0 && !worn[r.slot] &&
+                (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) { out.equip.push(r); worn[r.slot] = true; }
             if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotTaken[r.slot]) continue;
             var first = r.steps[0];
             if (r.blocked) {
