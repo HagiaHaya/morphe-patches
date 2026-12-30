@@ -1797,7 +1797,13 @@
             for (var t0 = Number(item.level) || 1; t0 <= MAX_ITEM_LEVEL && overtakesAt == null; t0++) if (gainAt(t0).gain > 0) overtakesAt = t0;
         }
         var row = { slot: slot, item: item, worn: worn, from: from, to: from, steps: [], gold: 0, gainNow: 0, gainNext: 0, gain: 0, ratio: 0,
-            wear: false, overtakesAt: overtakesAt, exact: true, blocked: null, note: null };
+            wear: false, overtakesAt: overtakesAt, exact: true, blocked: null, note: null, wearNow: null, wearNext: null };
+        if (!isWorn) {
+            // Gains of wearing it as it is now (Auto Upgrade swaps only if both are positive).
+            var cur = gainAt(Number(item.level) || 1);
+            row.wearNow = cur.now;
+            row.wearNext = stats && stats.next ? cur.next : cur.now;
+        }
         if (Number(item.tier) > Number(hero.tier)) row.blocked = { reason: 'tier', text: 'after tier ' + item.tier };
         else if (running) row.blocked = { reason: 'running', text: 'upgrading to +' + running.to };
         else if (from >= MAX_ITEM_LEVEL) row.blocked = { reason: 'max', text: 'at +' + MAX_ITEM_LEVEL };
@@ -2101,7 +2107,11 @@
         for (var k = 0; k < keys.length; k++) stonesLeft[keys[k]] = ctx.stones[keys[k]];
         for (var i = 0; i < (rows || []).length; i++) {
             var r = rows[i];
+            // Wear a spare only when it already beats the worn item for farming now AND for the
+            // next tier: the blend alone could swap a stronger weapon for a weaker one on the
+            // strength of an estimate.
             if (r.wear && r.overtakesAt != null && r.overtakesAt <= (Number(r.item.level) || 1) && r.from === (Number(r.item.level) || 1) &&
+                r.wearNow != null && r.wearNow > 0 && r.wearNext > 0 &&
                 (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) out.equip.push(r);
             if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotTaken[r.slot]) continue;
             var first = r.steps[0];
@@ -2301,7 +2311,7 @@
     function upgradeCheck(now) {
         upgradePlanCache = null;
         return loadUpgradePlan().then(function (data) {
-            if (!data) return { did: [], trip: false };
+            if (!data) return { did: [], trip: false, notReady: true };
             var ctx = upgradeContext(data, now);
             var acts = chooseUpgradeActions(data.rows, ctx);
             var did = [];
@@ -2469,7 +2479,7 @@
     function performAutoUpgrade(now) {
         if (!window.autoUpgrade || upgradeState.halted) return;
         if (upgradeState.trip) { advanceUpgradeTrip(now); return; }
-        if (upgradeState.busy || now < upgradeNextCheckAt()) return;
+        if (upgradeState.busy || now < upgradeNextCheckAt() || now < (upgradeState.retryAt || 0)) return;
         if (!upgradeTripCanStart(now)) return;
         var hero = window.currentUser || {};
         upgradeState.busy = true;
@@ -2478,9 +2488,15 @@
         upgradeState.lastTier = hero.tier;
         upgradeCheck(now).then(function (res) {
             upgradeState.busy = false;
-            if (!res.did.length && !res.trip) upgradeState.last = upgradeState.last || 'nothing worth it';
+            if (res.notReady) {
+                // The game could not answer yet (just after a reload): not a check; try again soon.
+                upgradeState.lastCheck = 0;
+                upgradeState.retryAt = now + 30000;
+                return;
+            }
+            upgradeState.last = res.did.length ? res.did[res.did.length - 1] : (res.trip ? 'Blacksmith steps due' : 'nothing worth it');
             if (res.trip && upgradeTripCanStart(Date.now())) startUpgradeTrip(Date.now());
-        }, function () { upgradeState.busy = false; });
+        }, function () { upgradeState.busy = false; upgradeState.lastCheck = 0; upgradeState.retryAt = now + 30000; });
     }
 
     function autoUpgradeTick() {

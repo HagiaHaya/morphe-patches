@@ -51,9 +51,18 @@ test('material-blocked rows ask for dismantling; other blocks do not', () => {
 test('a spare that already beats the worn item is worn', () => {
     const { q } = qm();
     const worn = { uuid: 'w', place: 'torso' };
-    const now = row({ slot: 'torso', item: { uuid: 's', level: 4, place: 'torso' }, worn, wear: true, overtakesAt: 4, from: 4 });
-    const later = row({ slot: 'head', item: { uuid: 'h', level: 1, place: 'head' }, worn, wear: true, overtakesAt: 3, from: 1 });
+    const now = row({ slot: 'torso', item: { uuid: 's', level: 4, place: 'torso' }, worn, wear: true, overtakesAt: 4, from: 4, wearNow: 0.01, wearNext: 0.05 });
+    const later = row({ slot: 'head', item: { uuid: 'h', level: 1, place: 'head' }, worn, wear: true, overtakesAt: 3, from: 1, wearNow: -0.01, wearNext: 0.02 });
     assert.deepEqual(plain(q.chooseUpgradeActions([now, later], ctx())).equip.map(r => r.item.uuid), ['s']);
+});
+
+// Seen offline on the mage's real bag: an ornate Crystal Staff at +4 (about 419 magic) "overtook"
+// the worn Tiamat Staff +4 (493 magic) on the blended gain, driven by the tier-8 estimate alone.
+test('a spare that is worse for farming now is not worn, even if the blend favours it', () => {
+    const { q } = qm();
+    const worn = { uuid: 'tiamat', place: 'weapon' };
+    const crystal = row({ slot: 'weapon', item: { uuid: 'crystal', level: 4, place: 'weapon' }, worn, wear: true, overtakesAt: 4, from: 4, wearNow: -0.03, wearNext: 0.034 });
+    assert.deepEqual(plain(q.chooseUpgradeActions([crystal], ctx())).equip, []);
 });
 
 // ---- Task 2: dismantling -----------------------------------------------------------------------
@@ -288,4 +297,15 @@ test('Upgrades section has the Auto Upgrade settings and a status line', () => {
     walk(tab);
     for (const label of ['Auto Upgrade', 'Daily Budget', 'Check Every', 'Keep Whetstones', 'Auto Dismantle']) assert.ok(all.includes(label), label);
     assert.ok(all.some(t => /^Auto Upgrade: (off|next check|checking|on a Blacksmith trip|stopped)/.test(t)), 'status line');
+});
+
+test('a check before the game can answer is retried soon, not counted (seen live after a reload)', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    g.responses['GET /api/inventory/'] = { success: false };
+    q.performAutoUpgrade(g.clock.now);
+    await settle(g);
+    const st = q.autoUpgradeState();
+    assert.equal(st.lastCheck, 0);
+    assert.notEqual(st.last, 'nothing worth it');
+    assert.equal(st.retryAt, g.clock.now + 30000);
 });
