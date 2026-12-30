@@ -2437,17 +2437,24 @@
                 break;
             case 'work':
                 trip.busy = true;
+                upgradeState.last = '';
                 try { noteSmithState(window.gigaSmith, now); } catch (e) { /* ignore */ }
                 upgradePlanCache = null;
                 loadUpgradePlan().then(function (data) {
                     if (!data) return [];
                     var acts = chooseUpgradeActions(data.rows, upgradeContext(data, now));
+                    var refused = [];
                     return runSequential(acts.smith, function (row) {
                         return doUpgradeStep(row).then(function (r) {
                             if (r.ok) addUpgradeSpend(now, row.steps[0].gold, 0);
+                            else refused.push(row.item.name + ': ' + r.message);
                             return r.ok ? r.message : null;
                         });
                     }).then(function (msgs) {
+                        if (refused.length) {
+                            upgradeState.last = 'refused at the Blacksmith: ' + refused.join('; ');
+                            battleLogAdd({ type: 'upgrade-refused', ts: Date.now(), items: refused });
+                        }
                         if (window.autoEquip || !acts.equip.length) return msgs;
                         return runSequential(acts.equip, function (row) {
                             return equipItem(row.slot, row.item).then(function (ok) { return ok ? 'Wearing ' + row.item.name : null; });
@@ -2455,6 +2462,7 @@
                     });
                 }).then(function (msgs) {
                     for (var i = 0; i < msgs.length; i++) notify(msgs[i]);
+                    if (!/^refused/.test(upgradeState.last || '')) upgradeState.last = msgs.length ? 'trip: ' + msgs.length + ' step' + (msgs.length === 1 ? '' : 's') + ' started' : 'trip: nothing started';
                     trip.busy = false;
                     setTripPhase('leave', Date.now());
                 }, function () {

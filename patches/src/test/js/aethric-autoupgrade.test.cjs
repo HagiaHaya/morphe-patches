@@ -309,3 +309,18 @@ test('a check before the game can answer is retried soon, not counted (seen live
     assert.notEqual(st.last, 'nothing worth it');
     assert.equal(st.retryAt, g.clock.now + 30000);
 });
+
+test('a step the Blacksmith refuses is recorded with the game\'s reason', async () => {
+    const { g, q } = checkGame({ window: { autoEquip: true } });
+    smithTown(g, []);
+    const open = g.window.gigaTownApi;
+    g.api.enterTown = (orig => uuid => {
+        const ok = orig(uuid);
+        g.window.gigaTownApi.openShop = (o => s => { o(s); g.window.gigaSmith.gigaUpgrade = (uuid2, cb) => cb(false, { message: 'Too many upgrades' }); })(g.window.gigaTownApi.openShop);
+        return ok;
+    })(g.api.enterTown);
+    for (let i = 0; i < 40; i++) { g.clock.now += 1000; q.performAutoUpgrade(g.clock.now); await settle(g, 4); }
+    assert.match(q.autoUpgradeState().last, /refused at the Blacksmith: .*Too many upgrades/);
+    const rows = plain(await q.battleLogAll()).filter(r => r.type === 'upgrade-refused');
+    assert.equal(rows.length, 1);
+});
