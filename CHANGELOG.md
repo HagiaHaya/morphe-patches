@@ -1,3 +1,9 @@
+## [1.6.0-dev.77](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.76...v1.6.0-dev.77) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** a finished upgrade card is only matched to the step it finished (no bogus log rows, next step stays known) ([851d723](https://github.com/HagiaHaya/morphe-patches/commit/851d7239db252dd1765303b695cb7e0c2e99d228))
+
 ## [1.6.0-dev.76](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.75...v1.6.0-dev.76) (2026-12-30)
 
 ### 🐛 Bug Fixes
