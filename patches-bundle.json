@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T14:03:32",
-  "description": "## [1.6.0-dev.76](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.75...v1.6.0-dev.76) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Upgrade collects upgrades finishing close together on one trip ([ab5ffe3](https://github.com/HagiaHaya/morphe-patches/commit/ab5ffe3e2e01a8a2610c257f31976adea93f4f69))\n* **Aethric:** Log receiver matches rows by time and Battle Log id ([908b963](https://github.com/HagiaHaya/morphe-patches/commit/908b96311e929c12d476d250877276fd891a424b)), closes [1-#5](https://github.com/HagiaHaya/1-/issues/5)\n* **Aethric:** XP Region leaves empty regions despite edge steps, goes at most one tier down and waits there; farmed regions never get the day-long empty skip ([bf5be26](https://github.com/HagiaHaya/morphe-patches/commit/bf5be26a1a53c71107b8d5b07db26a98e815189d))\n\n### ✨ New Features\n\n* **Aethric:** XP Region Deeper Waves: when everything is cleared, fight 20 levels further down per wave, highest first ([41f4810](https://github.com/HagiaHaya/morphe-patches/commit/41f481046c7740ee20284713274be432caac5f48))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.76/patches-1.6.0-dev.76.mpp",
+  "created_at": "2026-12-30T15:04:37",
+  "description": "## [1.6.0-dev.77](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.76...v1.6.0-dev.77) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** a finished upgrade card is only matched to the step it finished (no bogus log rows, next step stays known) ([851d723](https://github.com/HagiaHaya/morphe-patches/commit/851d7239db252dd1765303b695cb7e0c2e99d228))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.77/patches-1.6.0-dev.77.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.76"
+  "version": "1.6.0-dev.77"
 }
