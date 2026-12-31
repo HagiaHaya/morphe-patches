@@ -1,3 +1,13 @@
+## [1.6.0-dev.85](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.84...v1.6.0-dev.85) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Jakdojade:** Remove the Fix map crash patch, which kept the app from using its own map style ([ee5304c](https://github.com/HagiaHaya/morphe-patches/commit/ee5304cb9285e0d41364b88c734cfe988df6116f))
+
+### ✨ New Features
+
+* **Pixel Art:** Add the GmsCore support patch ([80353d9](https://github.com/HagiaHaya/morphe-patches/commit/80353d90d17cb2637e624ccc91ab55ae9b88cd2c))
+
 ## [1.6.0-dev.84](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.83...v1.6.0-dev.84) (2026-12-31)
 
 ### 🐛 Bug Fixes

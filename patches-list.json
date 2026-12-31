@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.6.0-dev.84",
+  "version": "1.6.0-dev.85",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -1327,33 +1327,6 @@
       "options": []
     },
     {
-      "name": "Fix map crash",
-      "description": "Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE.",
-      "default": true,
-      "category": null,
-      "compatiblePackages": [
-        {
-          "packageName": "com.citynav.jakdojade.pl.android",
-          "name": "Jakdojade",
-          "description": null,
-          "apkFileType": "APKM",
-          "appIconColor": "#0A9F6A",
-          "signatures": null,
-          "formFactor": "MOBILE",
-          "targets": [
-            {
-              "version": "7.3.12",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 28,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
       "name": "Fix sidebar layout",
       "description": "Keeps the sidebar of the website shown by the app clear of the status bar and the navigation bar.",
       "default": true,
@@ -1649,6 +1622,33 @@
               "version": "8.23.02",
               "versionCodes": null,
               "isExperimental": true,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "GmsCore support",
+      "description": "Allows signing in with Google Play Games and receiving notifications by using Morphe MicroG instead of Google Play services.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.europosit.pixelcoloring",
+          "name": "Pixel Art",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#1B2447",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "10.10.0",
+              "versionCodes": null,
+              "isExperimental": false,
               "minSdk": null,
               "description": null
             }

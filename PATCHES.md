@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.6.0-dev.84** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.6.0-dev.85** (`dev`) · **179 patches** across **16 apps** · back to [README](README.md)
 
 ---
 
@@ -106,7 +106,6 @@
 |---|---|
 | **Add mini-game shortcut** | Adds the built-in mini-game to the menu shown when you long-press the Jakdojade icon. Open Jakdojade once to add the shortcut. |
 | **Block tracking** | Blocks the analytics, crash reports and performance traces Jakdojade sends to Firebase, Facebook app events, the advertising ID, the start of the Google Mobile Ads SDK, the Onet ad server and the trackers Gemius, Koala Metrics, Proxi.cloud and Piano, whatever was chosen in the consent form. Route planning, timetables and navigation do not depend on them. |
-| **Fix map crash** | Stops the app from changing the map style or the map type, which makes the MicroG-RE map renderer reload the style and crash when the map also has a tile overlay, such as the map shown when opening Schedules. The map then keeps MicroG-RE's normal style. Only the look of the map changes, and it is needed only because the maps are drawn by MicroG-RE. |
 | **GmsCore support** | Allows signing in with Google, finding the location and receiving notifications by using Morphe MicroG instead of Google Play services. |
 | **Location from Google Play services** | Gets the location from Google Play services, when it is installed and turned on, instead of from Morphe MicroG. Google Play services also finds the location from Wi-Fi networks and cell towers, so it finds it where GPS does not, such as indoors. Signing in with Google and notifications still use Morphe MicroG. |
 | **Skip consent form** | Skips the consent form that Jakdojade opens on start until a choice is saved, and continues as if no consent was given. Where the page of the form cannot load, such as on networks that block ad domains, the form shows only a loading spinner for 10 seconds or more on every start. Opening the consent settings from the app still shows the form. |
@@ -240,6 +239,7 @@
 
 | Patch | Details |
 |---|---|
+| **GmsCore support** | Allows signing in with Google Play Games and receiving notifications by using Morphe MicroG instead of Google Play services. |
 | **Remove ads** | Stops banner, interstitial and app-open ads (Easybrain mediation). Rewarded ads for earning hints are left working. |
 | **Unlock premium** | Unlocks every premium feature of the game (premium pictures and books, no-ads state, trial perks) by making IAPWrapper.get_Subscribed return true in libil2cpp.so. Works on arm64-v8a and armeabi-v7a builds. |
 
