@@ -98,6 +98,12 @@
     ensureGlobal('upgradeCheckHours', 6);
     ensureGlobal('upgradeKeepStones', 0);
     ensureGlobal('upgradePerSlot', 1);
+    ensureGlobal('autoBoosts', false);
+    ensureGlobal('boostMonsters', true);
+    ensureGlobal('boostStronger', false);
+    ensureGlobal('boostGold', true);
+    ensureGlobal('boostOrns', true);
+    ensureGlobal('boostRoyalHunt', false);
     ensureGlobal('autoDismantle', true);
     ensureGlobal('xpDeeperWaves', true);
     ensureGlobal('battleLogServer', '');
@@ -5013,6 +5019,101 @@
         }
     }
 
+    /* ---- Auto Boosts ---------------------------------------------------- */
+    // While Auto Battle farms on the world map, keep the chosen 1-hour consumables lit. Seen live
+    // on the player's mage (tier 8, regions cleared faster than they refill): an Occult Candle
+    // gives monster_seed_bonus 2 (twice the monsters) and a Lucky Coin gold_bonus 2. Items and
+    // their active effects (currentUser.active_items) are matched by icon, never by game text.
+    var BOOSTS = [
+        { key: 'boostMonsters', label: 'More Monsters', icon: 'useables/candle.png', desc: 'Occult Candle: twice the monsters around you for an hour' },
+        { key: 'boostStronger', label: 'Stronger Monsters', icon: 'useables/affinity_candle.png', desc: 'Alluring Candle: stronger monsters for an hour (untested: may lower the win rate)' },
+        { key: 'boostGold', label: 'Gold', icon: 'useables/lucky_coin.png', desc: 'Lucky Coin: twice the gold for an hour' },
+        { key: 'boostOrns', label: 'Orns', icon: 'useables/silver_coin.png', desc: 'Silver Lucky Coin: twice the orns for an hour' },
+        { key: 'boostRoyalHunt', label: 'Royal Hunt', icon: 'useables/royal_hunt_writ.png', desc: 'Writ of the Royal Hunt: twice the monsters, rare monsters a little more common, extra King\'s Guard Proofs for an hour (usually scarce)' }
+    ];
+    var BOOST_TICK_MS = 15000;
+    var BOOST_HOUR_MS = 3600000;
+    var BOOST_RENEW_MS = 60000;          // renew a boost with less than this left
+    var BOOST_MISSING_RETRY_MS = 30 * 60000;
+    var BOOST_USED_KEY = 'gigaBoostUsed'; // { key: until }
+    var boostSeen = {};                   // active effect uuid -> until (first sight + expires)
+    var boostMissing = {};                // key -> do not look before
+    var boostBusy = false;
+    var boostTimer = null;
+
+    function boostIcon(item, icon) {
+        return String(item && item.icon || '').slice(-icon.length) === icon;
+    }
+
+    // When the boost runs out (ms), from the mod's own record and the active effects it has seen.
+    function boostUntil(b, now) {
+        var until = Number((readStored(BOOST_USED_KEY) || {})[b.key]) || 0;
+        var act = (window.currentUser && window.currentUser.active_items) || [];
+        for (var i = 0; i < act.length; i++) {
+            var a = act[i];
+            if (!a || !boostIcon(a, b.icon) || !(Number(a.expires) > 0)) continue;
+            var id = a.uuid || a.id;
+            if (!boostSeen[id]) boostSeen[id] = now + Number(a.expires) * 1000;
+            until = Math.max(until, boostSeen[id]);
+        }
+        return until;
+    }
+
+    function boostFarming() {
+        return window.autoBoosts && window.activateAutoBattle && window.gigaSceneApi && !window.gigaTownApi &&
+            !window.inBattle && !window.gigaRefillActive && !window.gigaTourActive && !window.gigaDungeonActive && !isFishingScene();
+    }
+
+    function performAutoBoosts(now) {
+        if (boostBusy || !boostFarming()) return;
+        var due = BOOSTS.filter(function (b) {
+            return window[b.key] && now >= (boostMissing[b.key] || 0) && boostUntil(b, now) - now < BOOST_RENEW_MS;
+        });
+        if (!due.length) return;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.post !== 'function') return;
+        boostBusy = true;
+        var b = due[0]; // one per tick: the session refresh after each use keeps active_items fresh
+        fetchInventory().then(function (inv) {
+            if (!inv) { boostBusy = false; return; }
+            var item = inv.filter(function (it) { return it && boostIcon(it, b.icon) && (Number(it.count) || 0) > 0; })[0];
+            if (!item) { boostMissing[b.key] = now + BOOST_MISSING_RETRY_MS; boostBusy = false; return; }
+            return bridge.post(String(window.SERVER_URI || '') + '/api/player/', { type_id: item.id, action: 'item' }).then(function (res) {
+                boostBusy = false;
+                if (!res || res.success === false) { boostMissing[b.key] = now + BOOST_MISSING_RETRY_MS; return; }
+                var used = readStored(BOOST_USED_KEY) || {};
+                used[b.key] = now + BOOST_HOUR_MS;
+                writeStored(BOOST_USED_KEY, used);
+                delete boostMissing[b.key];
+                battleLogAdd({ type: 'boost', ts: now, name: item.name, boost: b.key, left: (Number(item.count) || 1) - 1 });
+                try { if (typeof bridge.refreshPlayer === 'function') bridge.refreshPlayer(); } catch (e) { /* ignore */ }
+            }, function () { boostBusy = false; });
+        }, function () { boostBusy = false; });
+    }
+
+    function autoBoostsStatusText(now) {
+        if (!window.autoBoosts) return 'Auto Boosts: off';
+        var parts = [];
+        for (var i = 0; i < BOOSTS.length; i++) {
+            var b = BOOSTS[i];
+            if (!window[b.key]) continue;
+            var left = boostUntil(b, now) - now;
+            parts.push(b.label + ': ' + (now < (boostMissing[b.key] || 0) ? 'none left' : left > 0 ? Math.ceil(left / 60000) + ' min left' : 'next fight'));
+        }
+        return 'Auto Boosts: ' + (parts.join(' · ') || 'nothing chosen');
+    }
+
+    function autoBoostsTick() {
+        if (!window.autoBoosts) { boostTimer = null; return; }
+        try { performAutoBoosts(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] autoBoosts error:', e); }
+        boostTimer = setTimeout(autoBoostsTick, BOOST_TICK_MS);
+    }
+
+    function syncAutoBoosts() {
+        if (window.autoBoosts && !boostTimer) autoBoostsTick();
+        if (!window.autoBoosts && boostTimer) { clearTimeout(boostTimer); boostTimer = null; }
+    }
+
     /* ---- Auto Quests ---------------------------------------------------- */
     var QUEST_TICK_MS = 1000;
     var QUEST_REFRESH_MS = 10000;
@@ -8404,6 +8505,7 @@
         syncAutoEquip();
         syncAutoJunk();
         syncAutoUpgrade();
+        syncAutoBoosts();
         syncUpkeep();
         syncDungeon();
         syncAutoBattle();
@@ -9117,6 +9219,22 @@
         hint.className = 'giga-qh-hint';
         hint.textContent = 'Refill Below is the low-water mark that starts a trip; Keep At is the amount bought up to, limited by the Market stock and gold. If Keep At is lower than Refill Below, Refill Below becomes the target.';
         wrap.appendChild(hint);
+        wrap.appendChild(sectionTitle('Boosts'));
+        wrap.appendChild(makeToggle('Auto Boosts', 'While Auto Battle farms on the map, keep the chosen 1-hour boosts lit (one item an hour each)', window.autoBoosts, function (checked) {
+            window.autoBoosts = checked;
+            syncAutoBoosts();
+            saveSettings();
+        }));
+        BOOSTS.forEach(function (b) {
+            wrap.appendChild(makeToggle(b.label, b.desc, window[b.key], function (checked) {
+                window[b.key] = checked;
+                saveSettings();
+            }));
+        });
+        var boostHint = document.createElement('p');
+        boostHint.className = 'giga-qh-hint';
+        boostHint.textContent = autoBoostsStatusText(Date.now());
+        wrap.appendChild(boostHint);
         return wrap;
     }
 
