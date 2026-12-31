@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T08:28:13",
-  "description": "## [1.6.0-dev.82](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.81...v1.6.0-dev.82) (2026-12-31)\n\n### ✨ New Features\n\n* **Aethric:** Auto Upgrade Daily Budget offers 50M and 100M ([f549d62](https://github.com/HagiaHaya/morphe-patches/commit/f549d6234f32589a59075b92e7c2da917e07738c))\n* **Aethric:** Auto Upgrade Paths Per Slot: upgrade up to 3 items per slot at once ([596c8de](https://github.com/HagiaHaya/morphe-patches/commit/596c8dea07f36144c3c7363aed36df583a948e20))\n* **Aethric:** upgrade a spare only if it overtakes the worn item at its planned level while still below it ([5b0db3c](https://github.com/HagiaHaya/morphe-patches/commit/5b0db3c3f4c47649944ce06abe33c8786a18d1e6))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.82/patches-1.6.0-dev.82.mpp",
+  "created_at": "2026-12-31T08:37:26",
+  "description": "## [1.6.0-dev.83](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.82...v1.6.0-dev.83) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Win Chance trainer drops no-contact flees whatever they lasted when hits are logged; tier-8 retrain checked, not shipped ([7cce661](https://github.com/HagiaHaya/morphe-patches/commit/7cce6611b66aa51da527464792e59b29152a5261))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.83/patches-1.6.0-dev.83.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.82"
+  "version": "1.6.0-dev.83"
 }
