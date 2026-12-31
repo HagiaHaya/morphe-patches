@@ -1,3 +1,9 @@
+## [1.6.0-dev.84](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.83...v1.6.0-dev.84) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **GmsCore support:** Use Morphe MicroG 8.0, which has a new package name ([085ce89](https://github.com/HagiaHaya/morphe-patches/commit/085ce891ed2e4b14436882920eaac818741bb689))
+
 ## [1.6.0-dev.83](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.82...v1.6.0-dev.83) (2026-12-31)
 
 ### 🐛 Bug Fixes

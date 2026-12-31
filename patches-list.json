@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.6.0-dev.83",
+  "version": "1.6.0-dev.84",
   "patches": [
     {
       "name": "Add deals to calendar",
@@ -1416,7 +1416,7 @@
     },
     {
       "name": "GmsCore support",
-      "description": "Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services.",
+      "description": "Allows signing in with Google and receiving notifications by using Morphe MicroG instead of Google Play services.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -1443,7 +1443,7 @@
     },
     {
       "name": "GmsCore support",
-      "description": "Allows signing in with Google, finding the location and receiving notifications by using MicroG-RE instead of Google Play services.",
+      "description": "Allows signing in with Google, finding the location and receiving notifications by using Morphe MicroG instead of Google Play services.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -1470,7 +1470,7 @@
     },
     {
       "name": "GmsCore support",
-      "description": "Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services.",
+      "description": "Allows signing in with Google and receiving notifications by using Morphe MicroG instead of Google Play services.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -1659,7 +1659,7 @@
     },
     {
       "name": "GmsCore support",
-      "description": "Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services.",
+      "description": "Allows signing in with Google and receiving notifications by using Morphe MicroG instead of Google Play services.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -1693,7 +1693,7 @@
     },
     {
       "name": "GmsCore support",
-      "description": "Allows signing in with Google and receiving notifications by using MicroG-RE instead of Google Play services.",
+      "description": "Allows signing in with Google and receiving notifications by using Morphe MicroG instead of Google Play services.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -1829,7 +1829,7 @@
     },
     {
       "name": "Location from Google Play services",
-      "description": "Gets the location from Google Play services, when it is installed and turned on, instead of from MicroG-RE. Google Play services also finds the location from Wi-Fi networks and cell towers, so it finds it where GPS does not, such as indoors. Signing in with Google and notifications still use MicroG-RE.",
+      "description": "Gets the location from Google Play services, when it is installed and turned on, instead of from Morphe MicroG. Google Play services also finds the location from Wi-Fi networks and cell towers, so it finds it where GPS does not, such as indoors. Signing in with Google and notifications still use Morphe MicroG.",
       "default": true,
       "category": null,
       "compatiblePackages": [
