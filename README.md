@@ -13,8 +13,9 @@ The Pepper patches also have experimental support for the other apps built from 
 Click here to add these patches to Morphe: https://morphe.software/add-source?github=HagiaHaya/morphe-patches
 
 The **GmsCore support** patch makes signing in with Google work in the patched app, which
-needs [MicroG-RE](https://github.com/MorpheApp/MicroG-RE/releases/latest) installed.
-Push notifications of the patched app also go through MicroG-RE.
+needs [Morphe MicroG](https://github.com/MorpheApp/morphe-microg/releases/latest) 8.0 or newer installed.
+Push notifications of the patched app also go through Morphe MicroG. MicroG-RE 7 and older is a
+separate app that these patches no longer use.
 
 ## 🩹 Patches list
 

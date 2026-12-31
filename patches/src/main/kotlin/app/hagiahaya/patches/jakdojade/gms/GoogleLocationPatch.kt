@@ -19,9 +19,9 @@ internal const val GOOGLE_LOCATION_EXTENSION_CLASS = "Lapp/hagiahaya/extension/j
 val googleLocationPatch = patch(
     name = "Location from Google Play services",
     description = "Gets the location from Google Play services, when it is installed and turned on, instead " +
-        "of from MicroG-RE. Google Play services also finds the location from Wi-Fi networks and cell " +
+        "of from Morphe MicroG. Google Play services also finds the location from Wi-Fi networks and cell " +
         "towers, so it finds it where GPS does not, such as indoors. Signing in with Google and " +
-        "notifications still use MicroG-RE.",
+        "notifications still use Morphe MicroG.",
     default = true
 ) {
     compatibleWith(COMPATIBILITY_JAKDOJADE)
