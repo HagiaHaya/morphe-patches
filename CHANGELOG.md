@@ -1,3 +1,10 @@
+## [1.6.0-dev.81](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.80...v1.6.0-dev.81) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** a flee in which nobody hit anybody is not a Skip Losing Monsters result ([e4eb742](https://github.com/HagiaHaya/morphe-patches/commit/e4eb742ee3872f346bc77bf6711019a5289d9d2d))
+* **Aethric:** Auto Battle waits instead of starting fights it would flee at once when out of mana and mana potions ([395da1f](https://github.com/HagiaHaya/morphe-patches/commit/395da1f5cfe1d4947fa86135f5d5445a901e6781))
+
 ## [1.6.0-dev.80](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.79...v1.6.0-dev.80) (2026-12-31)
 
 ### 🐛 Bug Fixes
