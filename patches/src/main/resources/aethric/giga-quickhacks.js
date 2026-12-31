@@ -97,6 +97,7 @@
     ensureGlobal('upgradeDailyBudget', 5000000);
     ensureGlobal('upgradeCheckHours', 6);
     ensureGlobal('upgradeKeepStones', 0);
+    ensureGlobal('upgradePerSlot', 1);
     ensureGlobal('autoDismantle', true);
     ensureGlobal('xpDeeperWaves', true);
     ensureGlobal('battleLogServer', '');
@@ -2134,16 +2135,22 @@
     function chooseUpgradeActions(rows, ctx) {
         var out = { stones: [], smith: [], dismantleFor: [], equip: [] };
         var spent = 0;
-        // Only the best path per slot counts (rows come best first), and a slot whose spare is
-        // already upgrading starts nothing else: a running row ranks low, so the next-best item
-        // of the same slot would otherwise be started too (seen live: two hoods, two robes).
-        var slotTaken = {};
+        // At most ctx.perSlot paths per slot (Paths Per Slot, default 1: only the best; rows come
+        // best first), counting spares already upgrading there: a running row ranks low, so the
+        // next-best item of the same slot would otherwise be started too (seen live: two hoods,
+        // two robes). The worn item upgrading does not count.
+        var perSlot = Math.max(1, Math.floor(Number(ctx.perSlot) || 1));
+        var taken = {};
         var busy = ctx.busySlots || {};
-        for (var bs in busy) if (Object.prototype.hasOwnProperty.call(busy, bs) && busy[bs]) slotTaken[bs] = true;
+        for (var bs in busy) if (Object.prototype.hasOwnProperty.call(busy, bs) && busy[bs]) taken[bs] = Number(busy[bs]) || 1;
+        var runningRows = {};
         for (var b = 0; b < (rows || []).length; b++) {
             var rb = rows[b];
-            if (rb && rb.blocked && rb.blocked.reason === 'running' && !(rb.worn && rb.item && rb.item.uuid === rb.worn.uuid)) slotTaken[rb.slot] = true;
+            if (rb && rb.blocked && rb.blocked.reason === 'running' && !(rb.worn && rb.item && rb.item.uuid === rb.worn.uuid)) runningRows[rb.slot] = (runningRows[rb.slot] || 0) + 1;
         }
+        for (var rs in runningRows) if (Object.prototype.hasOwnProperty.call(runningRows, rs)) taken[rs] = Math.max(taken[rs] || 0, runningRows[rs]);
+        var slotFull = function (slot) { return (taken[slot] || 0) >= perSlot; };
+        var take = function (slot) { taken[slot] = (taken[slot] || 0) + 1; };
         var stonesLeft = {};
         var worn = {}; // at most one spare worn per slot: the best (rows come best first)
         var matLeft = {}; // material stock left after the steps picked so far
@@ -2161,12 +2168,12 @@
                 r.wearNow != null && r.wearNow >= UPGRADE_WEAR_MARGIN && r.wearNext >= UPGRADE_WEAR_MARGIN && !worn[r.slot] && !out.equip.length &&
                 !ctx.estimated && !(swapped && (Number(ctx.now) || 0) - swapped < UPGRADE_SWAP_COOLDOWN_MS) &&
                 (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) { out.equip.push(r); worn[r.slot] = true; }
-            if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotTaken[r.slot]) continue;
+            if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotFull(r.slot)) continue;
             var first = r.steps[0];
             if (r.blocked) {
                 if (r.blocked.reason === 'material' && (ctx.gold - spent - first.gold >= ctx.reserve) && spent + first.gold <= ctx.budgetLeft) {
                     out.dismantleFor.push(r);
-                    slotTaken[r.slot] = true;
+                    take(r.slot);
                 }
                 continue;
             }
@@ -2174,7 +2181,7 @@
                 if ((stonesLeft[first.whetstone] || 0) > (Number(ctx.keepStones) || 0)) {
                     stonesLeft[first.whetstone]--;
                     out.stones.push(r);
-                    slotTaken[r.slot] = true;
+                    take(r.slot);
                 }
                 continue;
             }
@@ -2197,7 +2204,7 @@
             }
             spent += first.gold;
             out.smith.push(r);
-            slotTaken[r.slot] = true;
+            take(r.slot);
         }
         return out;
     }
@@ -2358,12 +2365,12 @@
         for (var u in ongoing) {
             if (!Object.prototype.hasOwnProperty.call(ongoing, u) || !ongoing[u] || !ongoing[u].place) continue;
             var wornThere = (data.equipment || {})[ongoing[u].place];
-            if (!(wornThere && wornThere.uuid === u)) busySlots[ongoing[u].place] = true;
+            if (!(wornThere && wornThere.uuid === u)) busySlots[ongoing[u].place] = (busySlots[ongoing[u].place] || 0) + 1;
         }
         return { gold: Number(data.hero.gold) || 0, reserve: Number(window.homeGoldReserve) || 0, budgetLeft: Math.max(0, (Number(window.upgradeDailyBudget) || 0) - spend.gold),
             stones: stones, keepStones: Number(window.upgradeKeepStones) || 0, now: now, dismantledToday: spend.dismantled, busySlots: busySlots,
             swappedAt: readStored(UPGRADE_SWAPS_KEY) || {}, estimated: !!(data.stats && data.stats.now && data.stats.now.estimated),
-            materials: materials, wornNeeds: wornNeeds };
+            materials: materials, wornNeeds: wornNeeds, perSlot: Number(window.upgradePerSlot) || 1 };
     }
     function upgradeContextFor(data, now) { return upgradeContext(data, now); }
 
@@ -8873,6 +8880,9 @@
         wrap.appendChild(makeCycle('Check Every', 'How often Auto Upgrade looks at the plan (also after a level-up and when an upgrade is ready)', [
             { label: '1 h', value: 1 }, { label: '3 h', value: 3 }, { label: '6 h', value: 6 }, { label: '12 h', value: 12 }, { label: '24 h', value: 24 }
         ], function () { return Number(window.upgradeCheckHours) || 6; }, function (v) { window.upgradeCheckHours = v; }));
+        wrap.appendChild(makeCycle('Paths Per Slot', 'How many items per slot Auto Upgrade upgrades at the same time (more spends the budget faster; each step must still be worth its cost)', [
+            { label: '1', value: 1 }, { label: '2', value: 2 }, { label: '3', value: 3 }
+        ], function () { return Number(window.upgradePerSlot) || 1; }, function (v) { window.upgradePerSlot = v; }));
         wrap.appendChild(makeCycle('Keep Whetstones', 'Whetstones of each kind Auto Upgrade leaves unused (0: use them all)', [
             { label: '0', value: 0 }, { label: '5', value: 5 }, { label: '10', value: 10 }, { label: '20', value: 20 }
         ], function () { return Number(window.upgradeKeepStones) || 0; }, function (v) { window.upgradeKeepStones = v; }));

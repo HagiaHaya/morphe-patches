@@ -501,3 +501,43 @@ test('Daily Budget offers 50M and 100M and shows a 100M budget as 100M', () => {
     const btn = (function find(n) { if (!n) return null; if (n.className === 'giga-qh-cycle') return n; for (const c of n.children || []) { const f = find(c); if (f) return f; } return null; })(row);
     assert.equal(btn.textContent, '100M');
 });
+
+// ---- Paths Per Slot (the player's choice, 2026-12-31: spend more of the budget) ---------------
+test('Paths Per Slot 2: the two best paths of a slot start together; 1 keeps one', () => {
+    const { q } = qm();
+    const t = (u, gain) => row({ slot: 'torso', item: { uuid: u }, gain });
+    const rows = [t('a', 0.05), t('b', 0.04), t('c', 0.03), row({ slot: 'head', item: { uuid: 'd' }, gain: 0.02 })];
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2 }))).smith.map(r => r.item.uuid), ['a', 'b', 'd']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 1 }))).smith.map(r => r.item.uuid), ['a', 'd']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx())).smith.map(r => r.item.uuid), ['a', 'd'], 'default is 1');
+});
+
+test('running spares count against Paths Per Slot', () => {
+    const { q } = qm();
+    const t = (u, gain) => row({ slot: 'torso', item: { uuid: u }, gain });
+    const rows = [t('a', 0.05), t('b', 0.04)];
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2, busySlots: { torso: 1 } }))).smith.map(r => r.item.uuid), ['a']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2, busySlots: { torso: 2 } }))).smith.map(r => r.item.uuid), []);
+});
+
+test('the check counts running spares per slot', async () => {
+    const storage = { gigaUpgradesOngoing: JSON.stringify({ s1: { to: 2, readyAt: 1e15, place: 'torso' }, s2: { to: 3, readyAt: 1e15, place: 'torso' }, robe: { to: 9, readyAt: 1e15, place: 'torso' } }) };
+    const { g, q } = checkGame({ storage, window: { upgradePerSlot: 3 } });
+    const data = await q.loadUpgradePlan();
+    const c = plain(q.upgradeContextFor(data, g.clock.now));
+    assert.equal(c.busySlots.torso, 2, 'two spares running (the worn robe does not count)');
+    assert.equal(c.perSlot, 3);
+});
+
+test('Paths Per Slot: default 1, saved with the profile, on the Upgrades section', () => {
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.upgradePerSlot, 1);
+    g.window.upgradePerSlot = 3;
+    g.window.saveProfile();
+    assert.equal(questGame(storage).window.upgradePerSlot, 3);
+    const all = [];
+    const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
+    walk(g.window.__qm.buildAutomationTab());
+    assert.ok(all.includes('Paths Per Slot'));
+});
