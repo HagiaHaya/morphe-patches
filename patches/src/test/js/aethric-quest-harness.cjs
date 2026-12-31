@@ -22,7 +22,7 @@ const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'ite
     'performAutoHeal', 'performContinue', 'sessionXp', 'performExpPotion', 'tryBattlePotion', 'losingMobs', 'forgetMobStats', 'xpRegionTooHard', 'homeWallet', 'performStoryDismantle', 'noteBattleTurn', 'battleLogAll', 'battleLogCsv', 'monsterSearch', 'watchNameScan', 'winChance', 'updateWinChance', 'setFightModel', 'battleExportParts', 'markBattlesCopied', 'battlesToCopy', 'mapMobChance', 'foeSizeEstimate', 'sendBattleLog', 'battleLogSendStatus', 'battleLogServerChanged',
     'upgradePath', 'upgradeCandidates', 'battleLogRecent', 'regionStats', 'heroStatsWith', 'gearGain', 'blendWeight', 'planUpgrades', 'noteSmithState', 'doUpgradeStep', 'loadUpgradePlan',
     'chooseUpgradeActions', 'notePlanProtected', 'pickDismantle', 'dismantleItems', 'protectedUuids', 'chooseJunk', 'upgradeCheck', 'upgradeNextCheckAt',
-    'startUpgradeTrip', 'advanceUpgradeTrip', 'autoUpgradeState', 'performPotionRefill', 'syncAutoUpgrade', 'performAutoUpgrade'];
+    'startUpgradeTrip', 'advanceUpgradeTrip', 'autoUpgradeState', 'performPotionRefill', 'syncAutoUpgrade', 'performAutoUpgrade', 'upgradeContextFor'];
 
 function element() {
     return {
