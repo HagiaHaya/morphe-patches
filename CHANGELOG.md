@@ -1,3 +1,9 @@
+## [1.6.0-dev.80](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.79...v1.6.0-dev.80) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Auto Upgrade shares the material stock across a trip's steps and keeps the worn items' next-step materials ([64c0dac](https://github.com/HagiaHaya/morphe-patches/commit/64c0dacf267de84c52f4a51d1c88e5030bf48ad1))
+
 ## [1.6.0-dev.79](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.78...v1.6.0-dev.79) (2026-12-30)
 
 ### 🐛 Bug Fixes
