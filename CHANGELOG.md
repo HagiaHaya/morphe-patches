@@ -1,3 +1,9 @@
+## [1.6.0-dev.83](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.82...v1.6.0-dev.83) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Win Chance trainer drops no-contact flees whatever they lasted when hits are logged; tier-8 retrain checked, not shipped ([7cce661](https://github.com/HagiaHaya/morphe-patches/commit/7cce6611b66aa51da527464792e59b29152a5261))
+
 ## [1.6.0-dev.82](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.81...v1.6.0-dev.82) (2026-12-31)
 
 ### ✨ New Features
