@@ -485,3 +485,71 @@ test('the check passes the held materials and the worn items needs to the choice
     assert.equal(c.materials.silver, 500);
     assert.ok(c.wornNeeds.silver >= 24, 'the worn robe +8 needs 24 Silver next: ' + JSON.stringify(c.wornNeeds));
 });
+
+// The player asked for a 100M daily budget (2026-12-31); the cycle stopped at 25M, so a 100M
+// budget showed as "1M" and the next tap set 2M.
+test('Daily Budget offers 50M and 100M and shows a 100M budget as 100M', () => {
+    const { g } = checkGame();
+    g.window.upgradeDailyBudget = 100000000;
+    const tab = g.window.__qm.buildAutomationTab();
+    const rows = [];
+    const walk = n => { if (!n) return; if (n.className === 'giga-qh-row' || (n.children || []).some(c => c && c.className === 'giga-qh-cycle')) rows.push(n); (n.children || []).forEach(walk); };
+    walk(tab);
+    const texts = n => { const out = []; const w = x => { if (!x) return; if (typeof x.textContent === 'string' && x.textContent) out.push(x.textContent); (x.children || []).forEach(w); }; w(n); return out; };
+    const row = rows.find(r => texts(r).includes('Daily Budget'));
+    assert.ok(row, 'Daily Budget row');
+    const btn = (function find(n) { if (!n) return null; if (n.className === 'giga-qh-cycle') return n; for (const c of n.children || []) { const f = find(c); if (f) return f; } return null; })(row);
+    assert.equal(btn.textContent, '100M');
+});
+
+// ---- Paths Per Slot (the player's choice, 2026-12-31: spend more of the budget) ---------------
+test('Paths Per Slot 2: the two best paths of a slot start together; 1 keeps one', () => {
+    const { q } = qm();
+    const t = (u, gain) => row({ slot: 'torso', item: { uuid: u }, gain });
+    const rows = [t('a', 0.05), t('b', 0.04), t('c', 0.03), row({ slot: 'head', item: { uuid: 'd' }, gain: 0.02 })];
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2 }))).smith.map(r => r.item.uuid), ['a', 'b', 'd']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 1 }))).smith.map(r => r.item.uuid), ['a', 'd']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx())).smith.map(r => r.item.uuid), ['a', 'd'], 'default is 1');
+});
+
+test('running spares count against Paths Per Slot', () => {
+    const { q } = qm();
+    const t = (u, gain) => row({ slot: 'torso', item: { uuid: u }, gain });
+    const rows = [t('a', 0.05), t('b', 0.04)];
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2, busySlots: { torso: 1 } }))).smith.map(r => r.item.uuid), ['a']);
+    assert.deepEqual(plain(q.chooseUpgradeActions(rows, ctx({ perSlot: 2, busySlots: { torso: 2 } }))).smith.map(r => r.item.uuid), []);
+});
+
+test('the check counts running spares per slot', async () => {
+    const storage = { gigaUpgradesOngoing: JSON.stringify({ s1: { to: 2, readyAt: 1e15, place: 'torso' }, s2: { to: 3, readyAt: 1e15, place: 'torso' }, robe: { to: 9, readyAt: 1e15, place: 'torso' } }) };
+    const { g, q } = checkGame({ storage, window: { upgradePerSlot: 3 } });
+    const data = await q.loadUpgradePlan();
+    const c = plain(q.upgradeContextFor(data, g.clock.now));
+    assert.equal(c.busySlots.torso, 2, 'two spares running (the worn robe does not count)');
+    assert.equal(c.perSlot, 3);
+});
+
+test('Paths Per Slot: default 1, saved with the profile, on the Upgrades section', () => {
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.upgradePerSlot, 1);
+    g.window.upgradePerSlot = 3;
+    g.window.saveProfile();
+    assert.equal(questGame(storage).window.upgradePerSlot, 3);
+    const all = [];
+    const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
+    walk(g.window.__qm.buildAutomationTab());
+    assert.ok(all.includes('Paths Per Slot'));
+});
+
+test('a spare is upgraded only if it overtakes the worn item while still below its planned level', () => {
+    const { q } = qm();
+    const worn = { uuid: 'w' };
+    const never = row({ slot: 'torso', item: { uuid: 'n' }, worn, gain: 0.05, beatsWornAt: null, wornTo: 7, spareWorthIt: false });
+    const late = row({ slot: 'torso', item: { uuid: 'h' }, worn, gain: 0.05, beatsWornAt: 9, wornTo: 7, spareWorthIt: false });
+    const better = row({ slot: 'torso', item: { uuid: 'l' }, worn, gain: 0.04, beatsWornAt: 5, wornTo: 7, spareWorthIt: true });
+    const stone = row({ slot: 'weapon', item: { uuid: 's' }, worn: { uuid: 'ww' }, gain: 0.05, beatsWornAt: null, spareWorthIt: false, steps: [step({ whetstone: 'upgrade_weapon_2' })] });
+    const acts = plain(q.chooseUpgradeActions([never, late, better, stone], ctx({ perSlot: 3, stones: { upgrade_weapon_2: 9 } })));
+    assert.deepEqual(acts.smith.map(r => r.item.uuid), ['l']);
+    assert.deepEqual(acts.stones, [], 'no whetstone on a spare that never overtakes');
+});

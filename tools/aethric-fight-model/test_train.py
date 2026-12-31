@@ -43,12 +43,23 @@ class GhostFights(unittest.TestCase):
     def test_a_real_flee_is_kept_as_not_won(self):
         hurt = row(turns=3, ms=4200, hero_hp_end=1900, hits=[{'by': 'foe', 'dmg': 900}])
         hit = row(turns=1, hits=[{'by': 'me', 'dmg': 300}], foes_hp_end=[600])
-        slow = row(turns=1, ms=2500, hits=[])
+        slow = row(turns=1, ms=2500)
+        del slow['hits']  # logged before per-hit logs: a slow flee may have had contact
         out = load([hurt, dict(hit, ts=1001), dict(slow, ts=1002)])
         self.assertEqual([w for _, w in out], [False, False, False])
 
     def test_a_kill_logged_as_fled_still_counts_as_won(self):
         self.assertEqual([w for _, w in load([row(foes_hp_end=[0], hits=[{'by': 'me', 'dmg': 900}])])], [True])
+
+    # Seen in the receiver's files (2026-12-31): 96 tier-8 "flees" at 0 mana with no hit either
+    # way lasted 1.5-4 s (Run When Out Of Mana); with a hit log the time does not matter.
+    def test_with_a_hit_log_a_slow_flee_where_nothing_happened_is_dropped(self):
+        self.assertEqual(load([row(turns=1, ms=3500, hits=[])]), [])
+
+    def test_without_a_hit_log_only_quick_empty_flees_are_dropped(self):
+        old = row(turns=0, ms=3500)
+        del old['hits']
+        self.assertEqual([w for _, w in load([old])], [False])
 
 
 if __name__ == '__main__':

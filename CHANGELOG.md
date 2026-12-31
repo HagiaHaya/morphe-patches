@@ -1,3 +1,24 @@
+## [1.6.0-dev.83](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.82...v1.6.0-dev.83) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** Win Chance trainer drops no-contact flees whatever they lasted when hits are logged; tier-8 retrain checked, not shipped ([7cce661](https://github.com/HagiaHaya/morphe-patches/commit/7cce6611b66aa51da527464792e59b29152a5261))
+
+## [1.6.0-dev.82](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.81...v1.6.0-dev.82) (2026-12-31)
+
+### ✨ New Features
+
+* **Aethric:** Auto Upgrade Daily Budget offers 50M and 100M ([f549d62](https://github.com/HagiaHaya/morphe-patches/commit/f549d6234f32589a59075b92e7c2da917e07738c))
+* **Aethric:** Auto Upgrade Paths Per Slot: upgrade up to 3 items per slot at once ([596c8de](https://github.com/HagiaHaya/morphe-patches/commit/596c8dea07f36144c3c7363aed36df583a948e20))
+* **Aethric:** upgrade a spare only if it overtakes the worn item at its planned level while still below it ([5b0db3c](https://github.com/HagiaHaya/morphe-patches/commit/5b0db3c3f4c47649944ce06abe33c8786a18d1e6))
+
+## [1.6.0-dev.81](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.80...v1.6.0-dev.81) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** a flee in which nobody hit anybody is not a Skip Losing Monsters result ([e4eb742](https://github.com/HagiaHaya/morphe-patches/commit/e4eb742ee3872f346bc77bf6711019a5289d9d2d))
+* **Aethric:** Auto Battle waits instead of starting fights it would flee at once when out of mana and mana potions ([395da1f](https://github.com/HagiaHaya/morphe-patches/commit/395da1f5cfe1d4947fa86135f5d5445a901e6781))
+
 ## [1.6.0-dev.80](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.79...v1.6.0-dev.80) (2026-12-31)
 
 ### 🐛 Bug Fixes

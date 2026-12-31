@@ -179,8 +179,10 @@ def load(path):
         # 1.5 s; the next fight opened at once) is not a fight: seen live as "fled" rows of ~0.3 s
         # with no turn, and in the receiver's files (2026-12-30) as 258 rows with 1 turn and only
         # misses or no hits at all.
+        # With a hit log the time does not matter (2026-12-31: 96 such flees at 0 mana took 1.5-4 s).
+        quick = r.get("hits") is not None or (_num(r.get("ms")) or 0) < 1500
         if r["outcome"] == "fled" and not (end and end[0] == 0) and not _contact(r) and \
-                _num(r.get("hero_hp_end")) == _num(h.get("hp")) and (_num(r.get("ms")) or 0) < 1500:
+                _num(r.get("hero_hp_end")) == _num(h.get("hp")) and quick:
             continue
         # Before the quick-fight fix a 1-turn kill could be logged as fled: the foe was dead.
         if r["outcome"] == "fled" and end and end[0] == 0:
