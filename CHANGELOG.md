@@ -1,3 +1,9 @@
+## [1.7.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-31)
+
+### ✨ New Features
+
+* **Aethric:** Auto Boosts lights the Alluring Candle by default (+27% XP in an A/B) ([786f3cc](https://github.com/HagiaHaya/morphe-patches/commit/786f3cc711efda8b0342847b96deefd9f4b19c9c))
+
 ## [1.7.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0...v1.7.0-dev.1) (2026-12-31)
 
 ### ✨ New Features
