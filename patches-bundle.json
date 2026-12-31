@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T07:54:21",
-  "description": "## [1.6.0-dev.81](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.80...v1.6.0-dev.81) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** a flee in which nobody hit anybody is not a Skip Losing Monsters result ([e4eb742](https://github.com/HagiaHaya/morphe-patches/commit/e4eb742ee3872f346bc77bf6711019a5289d9d2d))\n* **Aethric:** Auto Battle waits instead of starting fights it would flee at once when out of mana and mana potions ([395da1f](https://github.com/HagiaHaya/morphe-patches/commit/395da1f5cfe1d4947fa86135f5d5445a901e6781))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.81/patches-1.6.0-dev.81.mpp",
+  "created_at": "2026-12-31T08:28:13",
+  "description": "## [1.6.0-dev.82](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.81...v1.6.0-dev.82) (2026-12-31)\n\n### ✨ New Features\n\n* **Aethric:** Auto Upgrade Daily Budget offers 50M and 100M ([f549d62](https://github.com/HagiaHaya/morphe-patches/commit/f549d6234f32589a59075b92e7c2da917e07738c))\n* **Aethric:** Auto Upgrade Paths Per Slot: upgrade up to 3 items per slot at once ([596c8de](https://github.com/HagiaHaya/morphe-patches/commit/596c8dea07f36144c3c7363aed36df583a948e20))\n* **Aethric:** upgrade a spare only if it overtakes the worn item at its planned level while still below it ([5b0db3c](https://github.com/HagiaHaya/morphe-patches/commit/5b0db3c3f4c47649944ce06abe33c8786a18d1e6))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.82/patches-1.6.0-dev.82.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.81"
+  "version": "1.6.0-dev.82"
 }
