@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T09:01:35",
-  "description": "## [1.6.0-dev.84](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.83...v1.6.0-dev.84) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **GmsCore support:** Use Morphe MicroG 8.0, which has a new package name ([085ce89](https://github.com/HagiaHaya/morphe-patches/commit/085ce891ed2e4b14436882920eaac818741bb689))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.84/patches-1.6.0-dev.84.mpp",
+  "created_at": "2026-12-31T10:44:14",
+  "description": "## [1.6.0-dev.85](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.84...v1.6.0-dev.85) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **Jakdojade:** Remove the Fix map crash patch, which kept the app from using its own map style ([ee5304c](https://github.com/HagiaHaya/morphe-patches/commit/ee5304cb9285e0d41364b88c734cfe988df6116f))\n\n### ✨ New Features\n\n* **Pixel Art:** Add the GmsCore support patch ([80353d9](https://github.com/HagiaHaya/morphe-patches/commit/80353d90d17cb2637e624ccc91ab55ae9b88cd2c))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.85/patches-1.6.0-dev.85.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.84"
+  "version": "1.6.0-dev.85"
 }
