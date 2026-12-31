@@ -4266,6 +4266,18 @@
         fight.lastFoesHp = battleOpponents(gb).map(function (o) { return o.hp; });
     }
 
+    // A flee in which nobody dealt damage or broke ward (out of mana, Auto Exit at once) says
+    // nothing about the monster: it is not a result for Skip Losing Monsters. Known only when the
+    // hits are recorded (Record Battles).
+    function noContactFlee(fight, kind) {
+        if (kind !== 'flees' || !Array.isArray(fight.hits)) return false;
+        for (var i = 0; i < fight.hits.length; i++) {
+            var h = fight.hits[i];
+            if (h && ((Number(h.dmg) || 0) > 0 || (Number(h.ward) || 0) > 0)) return false;
+        }
+        return true;
+    }
+
     function finishFight(fight, now) {
         if (currentFight === fight) currentFight = null;
         var session = window.gigaSessionStats;
@@ -4284,7 +4296,7 @@
         var s = all[fight.name] || { fights: 0, wins: 0, flees: 0, losses: 0, xp: 0, ms: 0 };
         s.fights++;
         s[kind]++;
-        if (!fight.special) {
+        if (!fight.special && !noContactFlee(fight, kind)) {
             var tierNow = questHeroTier();
             if (s.rt !== tierNow) s.r = '';
             s.r = ((s.r || '') + (kind === 'wins' ? 'w' : kind === 'flees' ? 'f' : 'l')).slice(-LOSING_MOB_RECENT);
@@ -8001,6 +8013,20 @@
         return false; // waited long enough: fight (the wait starts again once HP/mana were fine)
     }
 
+    // The battle action is a spell, Run When Out Of Mana would flee at once, mana is below one cast
+    // and nothing in the bag restores mana: a fight now only flees (seen live: 654 such flees in a
+    // night after the mana potions ran out, and XP Region read them as "too hard"). Auto Battle waits.
+    var outOfManaNotified = false;
+    function outOfManaForBattle(u) {
+        if (window.battleAttack || !window.runOutOfMana || !u) return false;
+        var spells = Array.isArray(u.equipped_spells) ? u.equipped_spells : [];
+        var first = null;
+        for (var i = 0; i < spells.length && !first; i++) if (spells[i] && Number(spells[i].mana_cost) > 0) first = spells[i];
+        if (!first || Number(u.current_mana) >= Number(first.mana_cost)) return false;
+        var items = (window.gigaPlayer && window.gigaPlayer.useableHealItems) || [];
+        return !items.some(function (it) { return isManaPotion(it) || elixirAmount(it, 'mana') > 0; });
+    }
+
     function doStartBattle() {
         if (window.inBattle) return;
         // A refill trip or tour moves the hero: XP Region starts its travel afresh afterwards.
@@ -8016,6 +8042,15 @@
         if (window.gigaPlayer && window.gigaPlayer.loading) return;
         if (belowMinimum(liveHero(), window.autoBattleMinHpPercent, window.autoBattleMinManaPercent)) return;
         if (waitForHeal(now)) return;
+        if (outOfManaForBattle(liveHero())) {
+            if (!outOfManaNotified) {
+                outOfManaNotified = true;
+                notify('Out of mana and mana potions: Auto Battle waits (Potion Refill > Mana Potion buys more)');
+            }
+            battleReadyAt = now + 10000;
+            return;
+        }
+        outOfManaNotified = false;
         if (performDefeatReturn(api, now)) { battleReadyAt = now + 1500; return; }
         watchNameScan(api);
         if (!battleTargets().length && tryWorldRaid(api, now)) return; // raids before mobs

@@ -110,6 +110,7 @@ test('a kind lost to at a lower hero tier is tried again after a tier-up', () =>
 test('finished fights record the last 10 results and the hero tier', () => {
     const storage = {};
     const { window } = questGame(storage);
+    window.recordBattles = false; // no hit log: every flee counts (with hits, a no-contact flee does not)
     for (let i = 0; i < 12; i++) {
         window.inBattle = true;
         window.gigaBattle = { battle: { uuid: 'b' + i, opponents: { x: { name: 'Griffin' } } } };

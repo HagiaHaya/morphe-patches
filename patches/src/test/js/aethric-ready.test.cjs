@@ -75,3 +75,44 @@ test('Heal Before Fights is on by default, saved, and on the Automation tab', ()
     g.window.healBeforeFights = false; g.window.saveProfile();
     assert.equal(questGame(storage).window.healBeforeFights, false);
 });
+
+// Seen live on the player's mage (2026-12-31 01:06-03:30): all mana potions used up, mana 0-21
+// for a 75-mana spell. Auto Battle kept starting fights and Run When Out Of Mana fled every one at
+// once: 654 fights, no XP, and XP Region read the flees as "too hard" and went down to tier 3.
+const spell = { name: 'Chain Lightning II', mana_cost: 75 };
+
+test('out of mana for the spell with nothing to drink: no fight starts, and it says why once', () => {
+    const g = readyGame({ mana: 21, items: [] });
+    g.window.currentUser.equipped_spells = [spell, null];
+    g.window.runOutOfMana = true;
+    g.battle(30);
+    assert.equal(g.engaged(), 0, 'every such fight would flee at once');
+    assert.match(g.toast.textContent, /Out of mana/);
+    assert.match(g.toast.textContent, /Potion Refill/);
+    g.window.currentUser.current_mana = 300; // mana back (refill bought potions, or regained)
+    g.battle(20);
+    assert.ok(g.engaged() >= 1, 'fights again');
+});
+
+test('out of mana but Run When Out Of Mana off (attacks instead), or enough for one cast: fights', () => {
+    const off = readyGame({ mana: 21, items: [] });
+    off.window.currentUser.equipped_spells = [spell];
+    off.window.runOutOfMana = false;
+    off.battle(2);
+    assert.equal(off.engaged(), 1);
+    const one = readyGame({ mana: 80, items: [] });
+    one.window.currentUser.equipped_spells = [spell];
+    one.window.runOutOfMana = true;
+    one.battle(2);
+    assert.equal(one.engaged(), 1);
+});
+
+test('out of mana with a mana potion in the bag: the usual short wait for Auto Heal, not the stop', () => {
+    const pot = { id: 'mp', name: 'Large Mana Potion', icon: 'img/useables/large_mana_potion.png', count: 5 };
+    const g = readyGame({ mana: 21, items: [pot] });
+    g.window.currentUser.equipped_spells = [spell];
+    g.window.runOutOfMana = true;
+    g.battle(25);
+    assert.ok(g.engaged() >= 1, 'after the 20 s wait it fights (Auto Heal had its chance)');
+    assert.doesNotMatch(g.toast.textContent || '', /Out of mana/);
+});
