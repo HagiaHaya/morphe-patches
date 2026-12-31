@@ -4266,6 +4266,18 @@
         fight.lastFoesHp = battleOpponents(gb).map(function (o) { return o.hp; });
     }
 
+    // A flee in which nobody dealt damage or broke ward (out of mana, Auto Exit at once) says
+    // nothing about the monster: it is not a result for Skip Losing Monsters. Known only when the
+    // hits are recorded (Record Battles).
+    function noContactFlee(fight, kind) {
+        if (kind !== 'flees' || !Array.isArray(fight.hits)) return false;
+        for (var i = 0; i < fight.hits.length; i++) {
+            var h = fight.hits[i];
+            if (h && ((Number(h.dmg) || 0) > 0 || (Number(h.ward) || 0) > 0)) return false;
+        }
+        return true;
+    }
+
     function finishFight(fight, now) {
         if (currentFight === fight) currentFight = null;
         var session = window.gigaSessionStats;
@@ -4284,7 +4296,7 @@
         var s = all[fight.name] || { fights: 0, wins: 0, flees: 0, losses: 0, xp: 0, ms: 0 };
         s.fights++;
         s[kind]++;
-        if (!fight.special) {
+        if (!fight.special && !noContactFlee(fight, kind)) {
             var tierNow = questHeroTier();
             if (s.rt !== tierNow) s.r = '';
             s.r = ((s.r || '') + (kind === 'wins' ? 'w' : kind === 'flees' ? 'f' : 'l')).slice(-LOSING_MOB_RECENT);

@@ -397,3 +397,32 @@ test('the battle view reports its start to Quick Hacks', () => {
     const common = readFileSync(join(dir, readdirSync(dir).find(f => f.startsWith('common-'))), 'utf8');
     assert.match(common, /window\.gigaBattle = this\n[\s\S]{0,400}?typeof window\.gigaNoteBattleStart === "function" && window\.gigaNoteBattleStart\(this\)/);
 });
+
+// Seen live (2026-12-31): 654 fights fled at once at 0 mana (nobody hit anybody) were counted as
+// results against 68 kinds, so Skip Losing Monsters hid them all and XP Region stepped down tiers.
+test('a flee in which nobody hit anybody is not a result for Skip Losing Monsters', () => {
+    const storage = {};
+    const g = heroGame(storage);
+    g.window.recordBattles = true;
+    for (let i = 0; i < 6; i++) fightOnce(g, { won: null, ms: 900 });
+    const s = JSON.parse(storage.gigaMobStats || '{}')['Great Wyvern'] || {};
+    assert.equal(s.r || '', '', 'no recent results from no-contact flees: ' + JSON.stringify(s));
+    assert.ok(s.fights >= 6, 'still counted as fights in the totals');
+});
+
+test('a flee after a real exchange still counts against the kind', () => {
+    const storage = {};
+    const g = heroGame(storage);
+    const { window } = g;
+    window.recordBattles = true;
+    window.inBattle = true;
+    const view = hitView();
+    window.gigaBattle = view;
+    window.gigaNoteBattleStart(view);
+    window.gigaNoteHit({ action_name: 'Bite' }, hit('f1', 'me', { damage: [900] }), view);
+    window.inBattle = false;
+    g.clock.now += 3000;
+    window.__qm.trackFights(g.clock.now);
+    const s = JSON.parse(storage.gigaMobStats)['Great Wyvern'];
+    assert.equal(s.r, 'f');
+});
