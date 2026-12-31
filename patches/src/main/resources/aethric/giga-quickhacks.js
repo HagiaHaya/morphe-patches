@@ -103,6 +103,7 @@
     ensureGlobal('boostStronger', false);
     ensureGlobal('boostGold', true);
     ensureGlobal('boostOrns', true);
+    ensureGlobal('boostRoyalHunt', false);
     ensureGlobal('autoDismantle', true);
     ensureGlobal('xpDeeperWaves', true);
     ensureGlobal('battleLogServer', '');
@@ -5027,7 +5028,8 @@
         { key: 'boostMonsters', label: 'More Monsters', icon: 'useables/candle.png', desc: 'Occult Candle: twice the monsters around you for an hour' },
         { key: 'boostStronger', label: 'Stronger Monsters', icon: 'useables/affinity_candle.png', desc: 'Alluring Candle: stronger monsters for an hour (untested: may lower the win rate)' },
         { key: 'boostGold', label: 'Gold', icon: 'useables/lucky_coin.png', desc: 'Lucky Coin: twice the gold for an hour' },
-        { key: 'boostOrns', label: 'Orns', icon: 'useables/silver_coin.png', desc: 'Silver Lucky Coin: more orns for an hour' }
+        { key: 'boostOrns', label: 'Orns', icon: 'useables/silver_coin.png', desc: 'Silver Lucky Coin: twice the orns for an hour' },
+        { key: 'boostRoyalHunt', label: 'Royal Hunt', icon: 'useables/royal_hunt_writ.png', desc: 'Writ of the Royal Hunt: twice the monsters, rare monsters a little more common, extra King\'s Guard Proofs for an hour (usually scarce)' }
     ];
     var BOOST_TICK_MS = 15000;
     var BOOST_HOUR_MS = 3600000;

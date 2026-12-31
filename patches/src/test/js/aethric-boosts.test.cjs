@@ -10,6 +10,7 @@ const CANDLE = { id: 'candle-type', name: 'Okultystyczna Świeca', type: 'field'
 const LURE = { id: 'lure-type', name: 'Nęcąca Świeca', type: 'field', icon: 'img/useables/affinity_candle.png', count: 166 };
 const GOLD = { id: 'gold-type', name: 'Szczęśliwa Moneta', type: 'field', icon: 'img/useables/lucky_coin.png', count: 406 };
 const ORNS = { id: 'orns-type', name: 'Srebrna Moneta Szczęścia', type: 'field', icon: 'img/useables/silver_coin.png', count: 394 };
+const WRIT = { id: 'writ-type', name: 'Writ of the Royal Hunt', type: 'field', icon: 'img/useables/royal_hunt_writ.png', count: 4 };
 
 function boostGame(over = {}) {
     const storage = over.storage || {};
@@ -19,7 +20,7 @@ function boostGame(over = {}) {
     window.activateAutoBattle = true;
     window.autoBoosts = true;
     window.currentUser.active_items = over.active || [];
-    g.responses['GET /api/inventory/'] = { success: true, result: over.inventory || [CANDLE, LURE, GOLD, ORNS] };
+    g.responses['GET /api/inventory/'] = { success: true, result: over.inventory || [CANDLE, LURE, GOLD, ORNS, WRIT] };
     let refreshed = 0;
     g.bridge.refreshPlayer = () => { refreshed++; return true; };
     g.refreshed = () => refreshed;
@@ -30,7 +31,7 @@ function boostGame(over = {}) {
     return { g, storage, q: window.__qm };
 }
 
-test('the default boosts are lit while Auto Battle farms: candle, gold and orns coins, not the strong-monster candle', async () => {
+test('the default boosts are lit while Auto Battle farms: candle, gold and orns coins, not the strong-monster candle or the scarce writ', async () => {
     const { g } = boostGame();
     await g.tick(6);
     assert.deepEqual(g.uses().sort(), ['candle-type', 'gold-type', 'orns-type']);
@@ -89,13 +90,13 @@ test('a boost with none left is not looked for again for a while, and the status
 test('Auto Boosts settings: defaults, saved with the profile, on the Potion Refill tab', () => {
     const storage = {};
     const g = questGame(storage);
-    assert.deepEqual([g.window.autoBoosts, g.window.boostMonsters, g.window.boostStronger, g.window.boostGold, g.window.boostOrns], [false, true, false, true, true]);
-    Object.assign(g.window, { autoBoosts: true, boostMonsters: false, boostStronger: true, boostGold: false, boostOrns: false });
+    assert.deepEqual([g.window.autoBoosts, g.window.boostMonsters, g.window.boostStronger, g.window.boostGold, g.window.boostOrns, g.window.boostRoyalHunt], [false, true, false, true, true, false]);
+    Object.assign(g.window, { autoBoosts: true, boostMonsters: false, boostStronger: true, boostGold: false, boostOrns: false, boostRoyalHunt: true });
     g.window.saveProfile();
     const w = questGame(storage).window;
-    assert.deepEqual([w.autoBoosts, w.boostMonsters, w.boostStronger, w.boostGold, w.boostOrns], [true, false, true, false, false]);
+    assert.deepEqual([w.autoBoosts, w.boostMonsters, w.boostStronger, w.boostGold, w.boostOrns, w.boostRoyalHunt], [true, false, true, false, false, true]);
     const all = [];
     const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
     walk(g.window.__qm.buildRefillTab());
-    for (const label of ['Auto Boosts', 'More Monsters', 'Stronger Monsters', 'Gold', 'Orns']) assert.ok(all.includes(label), label);
+    for (const label of ['Auto Boosts', 'More Monsters', 'Stronger Monsters', 'Gold', 'Orns', 'Royal Hunt']) assert.ok(all.includes(label), label);
 });

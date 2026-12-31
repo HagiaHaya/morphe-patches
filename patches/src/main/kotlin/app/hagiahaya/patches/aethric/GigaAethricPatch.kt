@@ -173,6 +173,7 @@ window.boostMonsters = true;
 window.boostStronger = false;
 window.boostGold = true;
 window.boostOrns = true;
+window.boostRoyalHunt = false;
 window.autoDismantle = true;
 window.xpDeeperWaves = true;
 window.battleLogServer = "";
@@ -311,6 +312,7 @@ window.saveProfile = function() {
         boostStronger: window.boostStronger,
         boostGold: window.boostGold,
         boostOrns: window.boostOrns,
+        boostRoyalHunt: window.boostRoyalHunt,
         autoDismantle: window.autoDismantle,
         xpDeeperWaves: window.xpDeeperWaves,
         battleLogServer: window.battleLogServer,
@@ -384,7 +386,7 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
-        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer', 'autoUpgrade', 'upgradeDailyBudget', 'upgradeCheckHours', 'upgradeKeepStones', 'upgradePerSlot', 'autoDismantle', 'autoBoosts', 'boostMonsters', 'boostStronger', 'boostGold', 'boostOrns', 'xpDeeperWaves'].forEach(function (k) {
+        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer', 'autoUpgrade', 'upgradeDailyBudget', 'upgradeCheckHours', 'upgradeKeepStones', 'upgradePerSlot', 'autoDismantle', 'autoBoosts', 'boostMonsters', 'boostStronger', 'boostGold', 'boostOrns', 'boostRoyalHunt', 'xpDeeperWaves'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;
