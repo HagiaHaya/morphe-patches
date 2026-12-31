@@ -1,3 +1,10 @@
+## [1.7.0-dev.1](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0...v1.7.0-dev.1) (2026-12-31)
+
+### ✨ New Features
+
+* **Aethric:** Auto Boosts keeps 1-hour consumables lit while farming (Occult Candle, Lucky Coins) ([6772eb1](https://github.com/HagiaHaya/morphe-patches/commit/6772eb1bf0395172ba80482a49b29391ecf2f643))
+* **Aethric:** Auto Boosts: Royal Hunt writ as an option (off by default) ([77916a4](https://github.com/HagiaHaya/morphe-patches/commit/77916a46f8ad3c7f2c70371338ef6637b14bb846))
+
 ## [1.6.0](https://github.com/HagiaHaya/morphe-patches/compare/v1.5.1...v1.6.0) (2026-12-31)
 
 ### 🐛 Bug Fixes
