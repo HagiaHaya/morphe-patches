@@ -485,3 +485,19 @@ test('the check passes the held materials and the worn items needs to the choice
     assert.equal(c.materials.silver, 500);
     assert.ok(c.wornNeeds.silver >= 24, 'the worn robe +8 needs 24 Silver next: ' + JSON.stringify(c.wornNeeds));
 });
+
+// The player asked for a 100M daily budget (2026-12-31); the cycle stopped at 25M, so a 100M
+// budget showed as "1M" and the next tap set 2M.
+test('Daily Budget offers 50M and 100M and shows a 100M budget as 100M', () => {
+    const { g } = checkGame();
+    g.window.upgradeDailyBudget = 100000000;
+    const tab = g.window.__qm.buildAutomationTab();
+    const rows = [];
+    const walk = n => { if (!n) return; if (n.className === 'giga-qh-row' || (n.children || []).some(c => c && c.className === 'giga-qh-cycle')) rows.push(n); (n.children || []).forEach(walk); };
+    walk(tab);
+    const texts = n => { const out = []; const w = x => { if (!x) return; if (typeof x.textContent === 'string' && x.textContent) out.push(x.textContent); (x.children || []).forEach(w); }; w(n); return out; };
+    const row = rows.find(r => texts(r).includes('Daily Budget'));
+    assert.ok(row, 'Daily Budget row');
+    const btn = (function find(n) { if (!n) return null; if (n.className === 'giga-qh-cycle') return n; for (const c of n.children || []) { const f = find(c); if (f) return f; } return null; })(row);
+    assert.equal(btn.textContent, '100M');
+});

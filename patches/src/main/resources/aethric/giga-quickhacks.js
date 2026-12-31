@@ -8867,7 +8867,8 @@
         }));
         wrap.appendChild(makeCycle('Daily Budget', 'Most gold Auto Upgrade spends in a day (dismantled spares count at their sale value)', [
             { label: '1M', value: 1000000 }, { label: '2M', value: 2000000 }, { label: '5M', value: 5000000 },
-            { label: '10M', value: 10000000 }, { label: '25M', value: 25000000 }
+            { label: '10M', value: 10000000 }, { label: '25M', value: 25000000 }, { label: '50M', value: 50000000 },
+            { label: '100M', value: 100000000 }
         ], function () { return Number(window.upgradeDailyBudget) || 0; }, function (v) { window.upgradeDailyBudget = v; }));
         wrap.appendChild(makeCycle('Check Every', 'How often Auto Upgrade looks at the plan (also after a level-up and when an upgrade is ready)', [
             { label: '1 h', value: 1 }, { label: '3 h', value: 3 }, { label: '6 h', value: 6 }, { label: '12 h', value: 12 }, { label: '24 h', value: 24 }
