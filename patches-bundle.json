@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T04:36:19",
-  "description": "## [1.6.0-dev.80](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.79...v1.6.0-dev.80) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** Auto Upgrade shares the material stock across a trip's steps and keeps the worn items' next-step materials ([64c0dac](https://github.com/HagiaHaya/morphe-patches/commit/64c0dacf267de84c52f4a51d1c88e5030bf48ad1))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.80/patches-1.6.0-dev.80.mpp",
+  "created_at": "2026-12-31T07:54:21",
+  "description": "## [1.6.0-dev.81](https://github.com/HagiaHaya/morphe-patches/compare/v1.6.0-dev.80...v1.6.0-dev.81) (2026-12-31)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** a flee in which nobody hit anybody is not a Skip Losing Monsters result ([e4eb742](https://github.com/HagiaHaya/morphe-patches/commit/e4eb742ee3872f346bc77bf6711019a5289d9d2d))\n* **Aethric:** Auto Battle waits instead of starting fights it would flee at once when out of mana and mana potions ([395da1f](https://github.com/HagiaHaya/morphe-patches/commit/395da1f5cfe1d4947fa86135f5d5445a901e6781))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.6.0-dev.81/patches-1.6.0-dev.81.mpp",
   "signature_download_url": "",
-  "version": "1.6.0-dev.80"
+  "version": "1.6.0-dev.81"
 }
