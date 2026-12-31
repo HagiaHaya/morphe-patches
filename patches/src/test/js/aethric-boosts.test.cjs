@@ -31,13 +31,13 @@ function boostGame(over = {}) {
     return { g, storage, q: window.__qm };
 }
 
-test('the default boosts are lit while Auto Battle farms: candle, gold and orns coins, not the strong-monster candle or the scarce writ', async () => {
+test('the default boosts are lit while Auto Battle farms: both candles and both coins, not the scarce writ', async () => {
     const { g } = boostGame();
-    await g.tick(6);
-    assert.deepEqual(g.uses().sort(), ['candle-type', 'gold-type', 'orns-type']);
+    await g.tick(8);
+    assert.deepEqual(g.uses().sort(), ['candle-type', 'gold-type', 'lure-type', 'orns-type']);
     assert.ok(g.refreshed() >= 1, 'the session is refreshed after a use (fresh active effects)');
     const rows = plain(await g.window.__qm.battleLogAll()).filter(r => r.type === 'boost');
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
 });
 
 test('a boost that is active (its effect icon is in active_items) is not used again', async () => {
@@ -90,11 +90,11 @@ test('a boost with none left is not looked for again for a while, and the status
 test('Auto Boosts settings: defaults, saved with the profile, on the Potion Refill tab', () => {
     const storage = {};
     const g = questGame(storage);
-    assert.deepEqual([g.window.autoBoosts, g.window.boostMonsters, g.window.boostStronger, g.window.boostGold, g.window.boostOrns, g.window.boostRoyalHunt], [false, true, false, true, true, false]);
-    Object.assign(g.window, { autoBoosts: true, boostMonsters: false, boostStronger: true, boostGold: false, boostOrns: false, boostRoyalHunt: true });
+    assert.deepEqual([g.window.autoBoosts, g.window.boostMonsters, g.window.boostStronger, g.window.boostGold, g.window.boostOrns, g.window.boostRoyalHunt], [false, true, true, true, true, false]);
+    Object.assign(g.window, { autoBoosts: true, boostMonsters: false, boostStronger: false, boostGold: false, boostOrns: false, boostRoyalHunt: true });
     g.window.saveProfile();
     const w = questGame(storage).window;
-    assert.deepEqual([w.autoBoosts, w.boostMonsters, w.boostStronger, w.boostGold, w.boostOrns, w.boostRoyalHunt], [true, false, true, false, false, true]);
+    assert.deepEqual([w.autoBoosts, w.boostMonsters, w.boostStronger, w.boostGold, w.boostOrns, w.boostRoyalHunt], [true, false, false, false, false, true]);
     const all = [];
     const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
     walk(g.window.__qm.buildRefillTab());

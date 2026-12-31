@@ -100,7 +100,7 @@
     ensureGlobal('upgradePerSlot', 1);
     ensureGlobal('autoBoosts', false);
     ensureGlobal('boostMonsters', true);
-    ensureGlobal('boostStronger', false);
+    ensureGlobal('boostStronger', true);
     ensureGlobal('boostGold', true);
     ensureGlobal('boostOrns', true);
     ensureGlobal('boostRoyalHunt', false);
@@ -5024,9 +5024,11 @@
     // on the player's mage (tier 8, regions cleared faster than they refill): an Occult Candle
     // gives monster_seed_bonus 2 (twice the monsters) and a Lucky Coin gold_bonus 2. Items and
     // their active effects (currentUser.active_items) are matched by icon, never by game text.
+    // The Alluring Candle (monster_power_bonus 1) on top of it: A/B on the same mage, 1-hour blocks,
+    // 163M vs 133M XP an hour (+27%; ordinary monsters +44%), win rate 99.2-99.7% vs 99.5-99.8%.
     var BOOSTS = [
         { key: 'boostMonsters', label: 'More Monsters', icon: 'useables/candle.png', desc: 'Occult Candle: twice the monsters around you for an hour' },
-        { key: 'boostStronger', label: 'Stronger Monsters', icon: 'useables/affinity_candle.png', desc: 'Alluring Candle: stronger monsters for an hour (untested: may lower the win rate)' },
+        { key: 'boostStronger', label: 'Stronger Monsters', icon: 'useables/affinity_candle.png', desc: 'Alluring Candle: stronger monsters for an hour (tested with the Occult Candle: +27% XP an hour, win rate unchanged)' },
         { key: 'boostGold', label: 'Gold', icon: 'useables/lucky_coin.png', desc: 'Lucky Coin: twice the gold for an hour' },
         { key: 'boostOrns', label: 'Orns', icon: 'useables/silver_coin.png', desc: 'Silver Lucky Coin: twice the orns for an hour' },
         { key: 'boostRoyalHunt', label: 'Royal Hunt', icon: 'useables/royal_hunt_writ.png', desc: 'Writ of the Royal Hunt: twice the monsters, rare monsters a little more common, extra King\'s Guard Proofs for an hour (usually scarce)' }
