@@ -1774,6 +1774,7 @@
                 if (row) slotRows.push(row);
             }
             slotRows.sort(planOrder);
+            markOvertakes(slotRows, worn, run, slot, hero, eq, stats);
             // The best two spares, and the worn item's own row (what to do with it, or why not).
             var wornRow = null, keep = [];
             for (var r = 0; r < slotRows.length; r++) {
@@ -1786,6 +1787,34 @@
         }
         rows.sort(planOrder);
         return rows;
+    }
+
+    // The player's rule: a spare is worth upgrading only if it overtakes the worn item at the level
+    // the plan takes THAT item to (the worn item keeps climbing too; with Paths Per Slot both
+    // upgrade at once), by UPGRADE_WEAR_MARGIN for farming now and for the next tier as a swap
+    // needs, while the spare is still at a LOWER level: then it is the better item. Overtaking only
+    // at the same or a higher level costs more than taking the worn item there. Sets row.wornTo,
+    // row.beatsWornAt (the level, or null: never) and row.spareWorthIt.
+    function markOvertakes(slotRows, worn, run, slot, hero, eq, stats) {
+        if (!worn) return;
+        var wornTo = Number(worn.level) || 1;
+        if (run[worn.uuid]) wornTo = Math.max(wornTo, Number(run[worn.uuid].to) || 0);
+        for (var w = 0; w < slotRows.length; w++) if (slotRows[w].item === worn) wornTo = Math.max(wornTo, Number(slotRows[w].to) || 0);
+        wornTo = Math.min(wornTo, MAX_ITEM_LEVEL);
+        var baseT = heroStatsWith(hero, worn, itemAtLevel(worn, wornTo), slot, eq);
+        for (var i = 0; i < slotRows.length; i++) {
+            var row = slotRows[i];
+            if (row.item === worn) continue;
+            row.wornTo = wornTo;
+            row.beatsWornAt = null;
+            for (var L = Number(row.item.level) || 1; L <= MAX_ITEM_LEVEL; L++) {
+                var after = heroStatsWith(hero, worn, itemAtLevel(row.item, L), slot, eq);
+                var gNow = gearGain(baseT, after, stats && stats.now);
+                var gNext = stats && stats.next ? gearGain(baseT, after, stats.next) : gNow;
+                if (gNow >= UPGRADE_WEAR_MARGIN && gNext >= UPGRADE_WEAR_MARGIN) { row.beatsWornAt = L; break; }
+            }
+            row.spareWorthIt = row.beatsWornAt != null && row.beatsWornAt < wornTo;
+        }
     }
 
     function planOrder(a, b) {
@@ -2047,11 +2076,18 @@
     function planDetail(row, tier, next) {
         if (!row.steps.length) return '';
         var parts = [];
-        if (row.wear && row.overtakesAt && row.worn) parts.push('overtakes worn ' + row.worn.name + ' at +' + row.overtakesAt);
+        if (row.worn && row.wornTo != null) {
+            var vs = 'worn ' + row.worn.name + ' +' + row.wornTo;
+            parts.push(row.beatsWornAt == null ? 'never overtakes ' + vs + ': not upgraded automatically'
+                : row.beatsWornAt < row.wornTo ? 'overtakes ' + vs + ' at +' + row.beatsWornAt
+                    : 'overtakes ' + vs + ' only at +' + row.beatsWornAt + ': not upgraded automatically');
+        } else if (row.wear && row.overtakesAt && row.worn) parts.push('overtakes worn ' + row.worn.name + ' at +' + row.overtakesAt);
         var gains = 'now ' + planPct(row.gainNow) + (next ? ', tier ' + (tier + 1) + ' ' + planPct(row.gainNext) + (next.estimated ? ' (estimated)' : '') : '');
         parts.push(gains + ' · ' + (row.exact ? 'exact' : 'projected') + (row.note ? ' · ' + row.note : ''));
         return parts.join('; ');
     }
+
+    function planDetailText(row, tier, next) { return planDetail(row, tier, next); }
 
     function planRowElement(row, label, data, rerender) {
         var el = upgradeEl('div', null, 'giga-up-row');
@@ -2169,6 +2205,9 @@
                 !ctx.estimated && !(swapped && (Number(ctx.now) || 0) - swapped < UPGRADE_SWAP_COOLDOWN_MS) &&
                 (!r.blocked || r.blocked.reason !== 'running') && !(r.blocked && r.blocked.reason === 'tier')) { out.equip.push(r); worn[r.slot] = true; }
             if (!r.steps || !r.steps.length || planValue(r) < UPGRADE_MIN_VALUE || slotFull(r.slot)) continue;
+            // A spare that does not overtake the worn item (at its planned level) while still below
+            // that level is not upgraded (false: checked and not; undefined: no worn item to beat).
+            if (r.spareWorthIt === false && r.worn && r.item && r.item.uuid !== r.worn.uuid) continue;
             var first = r.steps[0];
             if (r.blocked) {
                 if (r.blocked.reason === 'material' && (ctx.gold - spent - first.gold >= ctx.reserve) && spent + first.gold <= ctx.budgetLeft) {

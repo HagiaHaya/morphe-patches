@@ -364,7 +364,7 @@ test('Automation tab has an Upgrades section with ranked rows', async () => {
     assert.ok(all.includes('Upgrades'), 'section title');
     const first = all.find(t => /^1\. /.test(t));
     assert.match(first, /^1\. Body: Ornate Robe \+1 → \+\d+, then wear it/);
-    assert.ok(all.some(t => /overtakes worn Legendary Robe at \+4/.test(t)), 'overtakes line');
+    assert.ok(all.some(t => /overtakes worn Legendary Robe \+9 at \+\d+/.test(t)), 'overtakes line: ' + all.filter(t => /overtakes/.test(t)).join(' | '));
     assert.ok(all.some(t => /now \+\d+\.\d%/.test(t) && /· projected/.test(t)), 'gain line');
     assert.ok(all.includes('Do next step'), 'button');
     assert.ok(all.some(t => /upgrading to \+9/.test(t)), 'running row');
@@ -399,4 +399,43 @@ test('a finished card is only matched to the upgrade it finished; the next step 
     assert.deepEqual(rows.map(r => [r.from, r.to]), [[1, 2]], 'one row for the finished step only');
     assert.equal(rows[0].gain.defense, 20);
     assert.equal(JSON.parse(storage.gigaUpgradesOngoing).L.to, 3, 'the next step is still known as running');
+});
+
+// The player's rule (2026-12-31): a spare is worth upgrading only if, somewhere on its path, it
+// overtakes the worn item at the level the plan takes THAT item to (with Paths Per Slot the worn
+// item keeps climbing too). Otherwise the gold ends in an item that is never worn.
+test('a spare must overtake the worn item at its planned level, not at its level today', () => {
+    const { q } = qm();
+    const worn = robe({ level: 8, upgrade_stats: { magic_defense_bonus: 22, defense_bonus: 5 } }); // plan: +8 -> up to +10
+    const good = ornateRobe();                                                                       // 307 md, +63 then +32/level
+    const weak = Object.assign(ornateRobe(), { uuid: 'w1', name: 'Weak Robe', magic_defense_bonus: 300, upgrade_stats: { magic_defense_bonus: 12, defense_bonus: 2 } });
+    const rows = plain(q.planUpgrades([worn, good, weak, stack('silver', 999), stack('bone', 999)], { torso: worn }, HERO, STATS, {}, { reserve: 0 }));
+    const mine = rows.find(r => r.item.uuid === 'r8');
+    const g = rows.find(r => r.item.uuid === 'o1');
+    const w = rows.find(r => r.item.uuid === 'w1');
+    assert.ok(mine && mine.to > 8, 'the worn robe has its own path');
+    assert.equal(g.wornTo, mine.to);
+    assert.ok(g.beatsWornAt >= 2 && g.beatsWornAt < mine.to, 'the ornate robe overtakes the worn one below its level: ' + g.beatsWornAt);
+    assert.equal(g.spareWorthIt, true);
+    assert.ok(!w || (w.beatsWornAt === null && w.spareWorthIt === false), 'the weak robe never does');
+});
+
+test('a spare that overtakes the worn item only above its level is not worth it', () => {
+    const { q } = qm();
+    const worn = robe({ level: 5, magic_defense_bonus: 380, upgrade_stats: { magic_defense_bonus: 22, defense_bonus: 5 }, upgrade_cost_gold: 146875 });
+    const slow = Object.assign(ornateRobe(), { uuid: 's1', magic_defense_bonus: 250, upgrade_stats: { magic_defense_bonus: 60, defense_bonus: 15 } });
+    const rows = plain(q.planUpgrades([worn, slow, stack('silver', 999), stack('bone', 999)], { torso: worn }, HERO, STATS, {}, { reserve: 0 }));
+    const s = rows.find(r => r.item.uuid === 's1');
+    assert.ok(s, 'the spare has a row');
+    assert.ok(s.beatsWornAt == null || s.beatsWornAt >= s.wornTo, 'it catches up only at or above the worn level: ' + s.beatsWornAt + ' vs +' + s.wornTo);
+    assert.equal(s.spareWorthIt, false);
+});
+
+test('the plan says where a spare overtakes the worn item, or that it never does', () => {
+    const { q } = qm();
+    const row = { slot: 'torso', item: { name: 'Ornate Robe' }, worn: { name: 'Legendary Robe' }, from: 1, to: 6, gold: 1, steps: [{ minutes: 60 }],
+        gainNow: 0.02, gainNext: 0.03, wear: true, overtakesAt: 4, beatsWornAt: 6, wornTo: 10, exact: false };
+    assert.match(q.planDetailText(row, 7, null), /overtakes worn Legendary Robe \+10 at \+6/);
+    assert.match(q.planDetailText(Object.assign({}, row, { beatsWornAt: null }), 7, null), /never overtakes worn Legendary Robe \+10/);
+    assert.match(q.planDetailText(Object.assign({}, row, { beatsWornAt: 10, wornTo: 8 }), 7, null), /overtakes worn Legendary Robe \+8 only at \+10: not upgraded automatically/);
 });

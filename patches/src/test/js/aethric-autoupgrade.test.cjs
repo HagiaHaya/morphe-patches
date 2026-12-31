@@ -541,3 +541,15 @@ test('Paths Per Slot: default 1, saved with the profile, on the Upgrades section
     walk(g.window.__qm.buildAutomationTab());
     assert.ok(all.includes('Paths Per Slot'));
 });
+
+test('a spare is upgraded only if it overtakes the worn item while still below its planned level', () => {
+    const { q } = qm();
+    const worn = { uuid: 'w' };
+    const never = row({ slot: 'torso', item: { uuid: 'n' }, worn, gain: 0.05, beatsWornAt: null, wornTo: 7, spareWorthIt: false });
+    const late = row({ slot: 'torso', item: { uuid: 'h' }, worn, gain: 0.05, beatsWornAt: 9, wornTo: 7, spareWorthIt: false });
+    const better = row({ slot: 'torso', item: { uuid: 'l' }, worn, gain: 0.04, beatsWornAt: 5, wornTo: 7, spareWorthIt: true });
+    const stone = row({ slot: 'weapon', item: { uuid: 's' }, worn: { uuid: 'ww' }, gain: 0.05, beatsWornAt: null, spareWorthIt: false, steps: [step({ whetstone: 'upgrade_weapon_2' })] });
+    const acts = plain(q.chooseUpgradeActions([never, late, better, stone], ctx({ perSlot: 3, stones: { upgrade_weapon_2: 9 } })));
+    assert.deepEqual(acts.smith.map(r => r.item.uuid), ['l']);
+    assert.deepEqual(acts.stones, [], 'no whetstone on a spare that never overtakes');
+});
