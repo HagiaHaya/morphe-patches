@@ -4822,7 +4822,10 @@
         if (!shop || !shop.uuid) return false;
         var bought = {};
         for (var b = 0; b < refill.bought.length; b++) bought[refill.bought[b].key] = (bought[refill.bought[b].key] || 0) + refill.bought[b].qty;
-        var sells = function (g) { return (shop.inventory || []).some(function (i) { return i && g.match(i); }); };
+        // Sells it now, or did earlier on this trip (a restock's random stock may leave it out).
+        refill.sells = refill.sells || {};
+        (shop.inventory || []).forEach(function (i) { refill.queue.forEach(function (g) { if (i && g.residence && g.match(i)) refill.sells[g.key] = true; }); });
+        var sells = function (g) { return !!refill.sells[g.key]; };
         var short = refill.queue.some(function (g) { return g.residence && (refill.heldAtStart[g.key] || 0) + (bought[g.key] || 0) < g.keep && sells(g); });
         if (!short) return false;
         var cost = Number(shop.restock_cost) || 0;
