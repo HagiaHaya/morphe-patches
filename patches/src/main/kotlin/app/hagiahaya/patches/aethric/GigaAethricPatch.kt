@@ -177,6 +177,8 @@ window.boostRoyalHunt = false;
 window.boostSummon = true;
 window.marketBuyer = false;
 window.buildResidences = false;
+window.bagCleanup = false;
+window.bagCleanupTarget = 3500;
 window.autoDismantle = true;
 window.xpDeeperWaves = true;
 window.battleLogServer = "";
@@ -319,6 +321,8 @@ window.saveProfile = function() {
         boostSummon: window.boostSummon,
         marketBuyer: window.marketBuyer,
         buildResidences: window.buildResidences,
+        bagCleanup: window.bagCleanup,
+        bagCleanupTarget: window.bagCleanupTarget,
         autoDismantle: window.autoDismantle,
         xpDeeperWaves: window.xpDeeperWaves,
         battleLogServer: window.battleLogServer,
@@ -392,7 +396,7 @@ window.loadProfile = function() {
         if (config.autoDungeon != null) window.autoDungeon = config.autoDungeon;
         if (config.recordBattles != null) window.recordBattles = config.recordBattles;
         if (config.healBeforeFights != null) window.healBeforeFights = config.healBeforeFights;
-        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer', 'autoUpgrade', 'upgradeDailyBudget', 'upgradeCheckHours', 'upgradeKeepStones', 'upgradePerSlot', 'autoDismantle', 'autoBoosts', 'boostMonsters', 'boostStronger', 'boostGold', 'boostOrns', 'boostRoyalHunt', 'boostSummon', 'marketBuyer', 'buildResidences', 'xpDeeperWaves'].forEach(function (k) {
+        ['preferLevelMatched', 'teleportToMobs', 'showWinChance', 'trustWinChance', 'winChanceKeep', 'battleCopyWhat', 'battleCopyAs', 'battleCopySize', 'skipArisenMobs', 'raidRange', 'raidEvery', 'edgeFights', 'battleLogServer', 'autoUpgrade', 'upgradeDailyBudget', 'upgradeCheckHours', 'upgradeKeepStones', 'upgradePerSlot', 'autoDismantle', 'autoBoosts', 'boostMonsters', 'boostStronger', 'boostGold', 'boostOrns', 'boostRoyalHunt', 'boostSummon', 'marketBuyer', 'buildResidences', 'bagCleanup', 'bagCleanupTarget', 'xpDeeperWaves'].forEach(function (k) {
             if (config[k] != null) window[k] = config[k];
         });
         if (Array.isArray(config.autoBattleWatchNames)) window.autoBattleWatchNames = config.autoBattleWatchNames;
