@@ -19,6 +19,7 @@ function boostGame(over = {}) {
     window.autoQuest = false;
     window.activateAutoBattle = true;
     window.autoBoosts = true;
+    window.boostSummon = !!over.summon; // its own tests turn it on
     window.currentUser.active_items = over.active || [];
     g.responses['GET /api/inventory/'] = { success: true, result: over.inventory || [CANDLE, LURE, GOLD, ORNS, WRIT] };
     let refreshed = 0;
@@ -99,4 +100,29 @@ test('Auto Boosts settings: defaults, saved with the profile, on the Potion Refi
     const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
     walk(g.window.__qm.buildRefillTab());
     for (const label of ['Auto Boosts', 'More Monsters', 'Stronger Monsters', 'Gold', 'Orns', 'Royal Hunt']) assert.ok(all.includes(label), label);
+});
+
+// Monster Remains summon a boss next to the hero (seen live: level 180, 559k XP in 3.4 s).
+const REM = { id: 'rem-type', name: 'Szczątki Potwora', type: 'field', icon: 'img/useables/remains.png', count: 3 };
+const GREM = { id: 'grem-type', name: 'Szczątki Wielkiego Potwora', type: 'field', icon: 'img/useables/great_remains.png', count: 1 };
+
+test('Summon Bosses uses a Monster Remains while farming, at most one per 2 minutes, never Great Remains', async () => {
+    const { g } = boostGame({ inventory: [REM, GREM] });
+    Object.assign(g.window, { boostMonsters: false, boostStronger: false, boostGold: false, boostOrns: false, boostSummon: true });
+    await g.tick(2);
+    assert.deepEqual(g.uses(), ['rem-type']);
+    await g.tick(4); // 1 minute
+    assert.deepEqual(g.uses(), ['rem-type']);
+    await g.tick(6); // past 2 minutes
+    assert.deepEqual(g.uses(), ['rem-type', 'rem-type']);
+    assert.ok(!g.uses().includes('grem-type'));
+});
+
+test('Summon Bosses is on by default under Auto Boosts and saved with the profile', () => {
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.boostSummon, true);
+    g.window.boostSummon = false;
+    g.window.saveProfile();
+    assert.equal(questGame(storage).window.boostSummon, false);
 });
