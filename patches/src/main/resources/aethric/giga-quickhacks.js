@@ -4279,8 +4279,24 @@
         window.inBattle = true;
     }
 
+    // The reverse: inBattle true but no battle view and no battle menu (the view unmounted without
+    // closing: the game clears gigaBattle, not inBattle). Seen live next to the Tower of Themis:
+    // nothing started a fight for 27 minutes until the watchdog reloaded the page.
+    var BATTLE_STALE_MS = 30000;
+    var battleStaleSince = 0;
+
+    function healStaleInBattle(now) {
+        var stale = window.inBattle && !window.gigaBattle && !document.querySelector('.orna-arena-command-menu');
+        if (!stale) { battleStaleSince = 0; return; }
+        if (!battleStaleSince) { battleStaleSince = now; return; }
+        if (now - battleStaleSince < BATTLE_STALE_MS) return;
+        battleStaleSince = 0;
+        window.inBattle = false;
+    }
+
     function trackFights(now) {
         healOrphanBattle(now);
+        healStaleInBattle(now);
         sessionXp(); // starts the session XP count at page load, not when the Filters tab opens
         var gb = window.inBattle && window.gigaBattle && window.gigaBattle.battle;
         if (gb && gb.uuid) {

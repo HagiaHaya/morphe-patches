@@ -426,3 +426,29 @@ test('a flee after a real exchange still counts against the kind', () => {
     const s = JSON.parse(storage.gigaMobStats)['Great Wyvern'];
     assert.equal(s.r, 'f');
 });
+
+// Seen live (2027-01-01 08:23, next to the Tower of Themis): the battle view unmounted without
+// closing (the game clears gigaBattle, not inBattle), so inBattle stayed true with no battle on
+// screen and Auto Battle waited 27 minutes until the watchdog reloaded the page.
+test('inBattle with no battle view and no battle menu for 30 s is cleared', () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    window.gigaBattle = null;
+    window.__qm.trackFights(g.clock.now);
+    g.clock.now += 20000;
+    window.__qm.trackFights(g.clock.now);
+    assert.equal(window.inBattle, true, 'a short gap (view switching) is left alone');
+    g.clock.now += 15000;
+    window.__qm.trackFights(g.clock.now);
+    assert.equal(window.inBattle, false);
+});
+
+test('a battle on screen keeps inBattle, however long it takes', () => {
+    const g = heroGame();
+    const { window } = g;
+    window.inBattle = true;
+    window.gigaBattle = { battle: { uuid: 'long', battleType: 'world:monster', opponents: { f1: foe() } } };
+    for (let i = 0; i < 10; i++) { g.clock.now += 10000; window.__qm.trackFights(g.clock.now); }
+    assert.equal(window.inBattle, true);
+});
