@@ -20,7 +20,7 @@ const HOOKS = `window.gigaRefillTest = {
     qty: purchaseQuantity, tick: autoRefillTick, sync: syncAutoRefill,
     battle: doStartBattle, walk: performWalk, gather: performGather,
     fish: performAutoFish, heal: performAutoHeal,
-    state: function () { return refill; }, market: function () { return marketState; }
+    state: function () { return refill; }, market: function () { return marketState; }, setResidenceNeed: function (n) { residenceNeedCache = n; }
 }; if (document.readyState ===`;
 
 function element() {
@@ -94,10 +94,10 @@ function refillWorld(options = {}) {
         }
     };
     window.gigaMarket = market;
-    const marketShop = {
+    const marketShop = Object.assign({
         uuid: 'market-1',
         inventory: options.marketInventory || []
-    };
+    }, options.marketShop || {});
     let townUuid = options.startTown || null;
     let townLoaded = options.townLoaded !== undefined ? options.townLoaded : true;
     const shops = options.shops || [{ uuid: 'market-1', name: 'Market', shop_type: 0, type: 'building' }];
@@ -952,4 +952,92 @@ test('a potion that reached its target by the end of the trip is not reported sh
     const trips = () => w.calls.filter(c => c[0] === 'goToTown').length;
     w.runTicks(330, 1000);
     assert.equal(trips(), 1, 'no retry trip');
+});
+
+// Build Residences: short of Wood, the trip buys the Great Market's Wood and, still short, pays
+// for one restock (the game's "Hold to restock", 2.5M) and buys again.
+test('short of Wood for the Residences: buy the Market stock, restock until enough, buy again', async () => {
+    const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 54 };
+    const w = marketWorld({ marketInventory: [WOOD], marketShop: { restock_cost: 2500000 },
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 48 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 }); // seen live: the 20th costs 200 Wood, 48 held
+    let restocks = 0;
+    w.window.gigaQuestBridge = { post(url, body) {
+        if (body.action === 'restock') { restocks++; w.market.shop.inventory.forEach(i => { i.quantity = 54; }); }
+        return Promise.resolve({ success: true });
+    } };
+    w.hooks.sync();
+    for (let i = 0; i < 120; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 2);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 54, 44]);
+    assert.equal(w.window.gigaRefillActive, false);
+});
+
+test('a Wood trip for the Residences does not wait for the Market\'s free restock', () => {
+    const w = marketWorld({ inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 48 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 });
+    w.hooks.market().nextAt = w.clock.now + 3600000; // the last trip set the next free restock an hour out
+    w.hooks.sync();
+    w.runTicks(40);
+    assert.equal(w.calls.filter(c => c[0] === 'goToTown').length, 1);
+});
+
+test('enough Wood and Stone for the Residences: no Market trip for them', () => {
+    const w = marketWorld({ inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 1279 },
+        { id: 'stone', type: 'material', icon: 'img/materials/stone.png', count: 1657 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 1080, stone: 216 });
+    w.hooks.sync();
+    w.runTicks(40);
+    assert.equal(w.calls.filter(c => c[0] === 'goToTown').length, 0);
+});
+
+// Seen live: the second restock of the Great Market brought no Wood at all (its stock is random),
+// and the trip stopped 11 Wood short. A Market seen selling Wood is restocked again (up to 5 a trip).
+test('a restock without Wood in it is followed by another restock', async () => {
+    const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 54 };
+    const w = marketWorld({ marketInventory: [WOOD], marketShop: { restock_cost: 2500000 },
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 48 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 });
+    let restocks = 0;
+    w.window.gigaQuestBridge = { post(url, body) {
+        if (body.action === 'restock') {
+            restocks++;
+            // the first restock has no Wood at all (a fresh stock does not list it), the second has 200
+            const inv = w.market.shop.inventory;
+            inv.splice(0, inv.length);
+            if (restocks >= 2) inv.push(Object.assign({}, WOOD, { quantity: 200 }));
+        }
+        return Promise.resolve({ success: true });
+    } };
+    w.hooks.sync();
+    for (let i = 0; i < 160; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 2);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 98]);
+});
+
+test('a Market that sold Wood before is restocked even when its current stock has none', async () => {
+    const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 200 };
+    const w = marketWorld({ marketInventory: [], marketShop: { restock_cost: 2500000 },
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 189 }] });
+    w.context.localStorage.setItem('gigaMarketSells', JSON.stringify({ 'market:res-wood': true }));
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 });
+    let restocks = 0;
+    w.window.gigaQuestBridge = { post(url, body) {
+        if (body.action === 'restock') { restocks++; w.market.shop.inventory.push(Object.assign({}, WOOD)); }
+        return Promise.resolve({ success: true });
+    } };
+    w.hooks.sync();
+    for (let i = 0; i < 120; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 1);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [11]);
 });
