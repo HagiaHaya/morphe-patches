@@ -10,7 +10,7 @@ gummy-bears = "0.16.0"
 #noinspection GradleDependency
 android = "4.1.1.4"
 # The version the Morphe Gradle plugin compiles the extension with.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 
 [libraries]
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
