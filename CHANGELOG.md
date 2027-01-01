@@ -1,3 +1,14 @@
+## [1.7.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** clear inBattle when the battle view went away without closing (27-minute stall) ([c552781](https://github.com/HagiaHaya/morphe-patches/commit/c5527817c7ff6474cce7c6ea71b98c4c7c49f6c3))
+* **Aethric:** Potion Refill does not report a potion short (and retry) when it reached its target during the trip ([11419d3](https://github.com/HagiaHaya/morphe-patches/commit/11419d324b7b1e8d40d0a62c39b1711438cf39fa))
+
+### ✨ New Features
+
+* **Aethric:** Market Buyer buys Monster Remains and the worn gear's upgrade materials at the Great Market; Auto Boosts summons bosses ([f2e291e](https://github.com/HagiaHaya/morphe-patches/commit/f2e291ec9edc7a0b76b9519f53ba3223eb59aab0))
+
 ## [1.7.0-dev.2](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-31)
 
 ### ✨ New Features
