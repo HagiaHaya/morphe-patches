@@ -4790,9 +4790,16 @@
     }
 
     function marketBuyerDue(now, inventory) {
-        if (now < marketState.nextAt || window.gigaTourActive || window.gigaDungeonActive) return false;
-        return !!window.marketBuyer || residenceMaterialsShort(inventory);
+        if (window.gigaTourActive || window.gigaDungeonActive) return false;
+        // Build Residences pays for restocks itself: a Wood/Stone trip does not wait for the
+        // Market's free restock, only for the last such trip (RESIDENCE_TRIP_GAP_MS).
+        if (now >= residenceTripAt && residenceMaterialsShort(inventory)) return true;
+        return !!window.marketBuyer && now >= marketState.nextAt;
     }
+    var RESIDENCE_TRIP_GAP_MS = 2 * 60000;
+    var RESIDENCE_TRIP_IDLE_MS = 30 * 60000; // a trip that bought no Wood or Stone at all
+    var RESIDENCE_MAX_RESTOCKS = 5;          // per trip (2.5M each on the player's Market)
+    var residenceTripAt = 0;
 
     // Build Residences is short of Wood or Stone (held now, against the builder's last check).
     function residenceMaterialsShort(inventory) {
@@ -4807,10 +4814,10 @@
     }
 
     // Still short of the Residences' Wood or Stone after buying the Great Market's stock: pay for
-    // one restock (the game's "Hold to restock", shop.restock_cost, 2.5M on the player's Market)
-    // above the gold reserve, reopen the Market and buy again. Once per trip.
+    // a restock (the game's "Hold to restock", shop.restock_cost, 2.5M on the player's Market)
+    // above the gold reserve, reopen the Market and buy again, up to RESIDENCE_MAX_RESTOCKS a trip.
     function residenceRestockStarted() {
-        if (!refill || refill.restocked || refill.preferType !== 40 || refill.town !== 'home') return false;
+        if (!refill || (refill.restocks || 0) >= RESIDENCE_MAX_RESTOCKS || refill.preferType !== 40 || refill.town !== 'home') return false;
         var mkt = window.gigaMarket, shop = mkt && mkt.shop;
         if (!shop || !shop.uuid) return false;
         var bought = {};
@@ -4821,7 +4828,7 @@
         var cost = Number(shop.restock_cost) || 0;
         var bridge = window.gigaQuestBridge;
         if (!(cost > 0) || spendableGold(potionGold(), window.homeGoldReserve) < cost || !bridge || typeof bridge.post !== 'function') return false;
-        refill.restocked = true;
+        refill.restocks = (refill.restocks || 0) + 1;
         refill.waiting = true;
         var done = function (ok) {
             if (!refill) return;
@@ -4969,6 +4976,10 @@
             var gap = refill.restockAt > 0 ? refill.restockAt - Date.now() + 60000 : MARKET_FALLBACK_GAP_MS;
             if (failMessage) gap = MARKET_MIN_GAP_MS;
             marketState.nextAt = Date.now() + Math.max(MARKET_MIN_GAP_MS, Math.min(MARKET_MAX_GAP_MS, gap));
+            var resBought = refill.bought.some(function (bb) { return /^market:res-/.test(bb.key); });
+            if (refill.queue.some(function (g) { return g.residence; })) residenceTripAt = Date.now() + (resBought ? RESIDENCE_TRIP_GAP_MS : RESIDENCE_TRIP_IDLE_MS);
+            // The materials are in: build the next Residence now, not at the builder's next round.
+            if (resBought && upkeepNext.build > Date.now() + 5000) upkeepNext.build = Date.now() + 5000;
         }
         var message = '';
         if (refill.bought.length) {

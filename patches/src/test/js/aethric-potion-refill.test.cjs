@@ -956,23 +956,34 @@ test('a potion that reached its target by the end of the trip is not reported sh
 
 // Build Residences: short of Wood, the trip buys the Great Market's Wood and, still short, pays
 // for one restock (the game's "Hold to restock", 2.5M) and buys again.
-test('short of Wood for the Residences: buy the Market stock, restock once, buy again', async () => {
+test('short of Wood for the Residences: buy the Market stock, restock until enough, buy again', async () => {
     const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 54 };
     const w = marketWorld({ marketInventory: [WOOD], marketShop: { restock_cost: 2500000 },
-        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 700 }] });
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 48 }] });
     w.window.marketBuyer = false;
     w.window.buildResidences = true;
-    w.hooks.setResidenceNeed({ wood: 1080, stone: 0 });
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 }); // seen live: the 20th costs 200 Wood, 48 held
     let restocks = 0;
     w.window.gigaQuestBridge = { post(url, body) {
         if (body.action === 'restock') { restocks++; w.market.shop.inventory.forEach(i => { i.quantity = 54; }); }
         return Promise.resolve({ success: true });
     } };
     w.hooks.sync();
-    for (let i = 0; i < 80; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
-    assert.equal(restocks, 1);
-    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 54]);
+    for (let i = 0; i < 120; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 2);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 54, 44]);
     assert.equal(w.window.gigaRefillActive, false);
+});
+
+test('a Wood trip for the Residences does not wait for the Market\'s free restock', () => {
+    const w = marketWorld({ inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 48 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 });
+    w.hooks.market().nextAt = w.clock.now + 3600000; // the last trip set the next free restock an hour out
+    w.hooks.sync();
+    w.runTicks(40);
+    assert.equal(w.calls.filter(c => c[0] === 'goToTown').length, 1);
 });
 
 test('enough Wood and Stone for the Residences: no Market trip for them', () => {
