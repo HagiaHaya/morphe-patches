@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T11:52:22",
-  "description": "## [1.7.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** remember that the Great Market sells Wood and Stone, so a trip restocks even when the current stock has none ([72d39a8](https://github.com/HagiaHaya/morphe-patches/commit/72d39a865ddacbf72d16f67e713f73885915988c))\n* **Aethric:** Residence Wood/Stone trips do not wait for the free Market restock; restock up to 5 times a trip; build right after ([a99364f](https://github.com/HagiaHaya/morphe-patches/commit/a99364f2549be5f40485c92c549695874ec8355e))\n* **Aethric:** restock again when a Great Market restock left out the Wood or Stone the Residences need ([e752f11](https://github.com/HagiaHaya/morphe-patches/commit/e752f11234beaf3925e37c6227ec177bd38d293f))\n\n### ✨ New Features\n\n* **Aethric:** Build Residences up to the Town Hall maximum, buying (and restocking) Wood and Stone at the Great Market ([c8a496e](https://github.com/HagiaHaya/morphe-patches/commit/c8a496ec94f572f24db82985510b68398520967a))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.7.0-dev.4/patches-1.7.0-dev.4.mpp",
+  "created_at": "2027-01-01T13:57:42",
+  "description": "## [1.7.0-dev.5](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2027-01-01)\n\n### ✨ New Features\n\n* **Aethric:** Bag Cleanup keeps the bag under the game's 4000-item warning by bulk-dismantling the least useful spares ([d016312](https://github.com/HagiaHaya/morphe-patches/commit/d016312d70da4d8204b31e71f871dd5bb40e83f1))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.7.0-dev.5/patches-1.7.0-dev.5.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.4"
+  "version": "1.7.0-dev.5"
 }
