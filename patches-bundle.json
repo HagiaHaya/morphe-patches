@@ -1,7 +1,7 @@
 {
-  "created_at": "2027-01-01T09:47:33",
-  "description": "## [1.7.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** clear inBattle when the battle view went away without closing (27-minute stall) ([c552781](https://github.com/HagiaHaya/morphe-patches/commit/c5527817c7ff6474cce7c6ea71b98c4c7c49f6c3))\n* **Aethric:** Potion Refill does not report a potion short (and retry) when it reached its target during the trip ([11419d3](https://github.com/HagiaHaya/morphe-patches/commit/11419d324b7b1e8d40d0a62c39b1711438cf39fa))\n\n### ✨ New Features\n\n* **Aethric:** Market Buyer buys Monster Remains and the worn gear's upgrade materials at the Great Market; Auto Boosts summons bosses ([f2e291e](https://github.com/HagiaHaya/morphe-patches/commit/f2e291ec9edc7a0b76b9519f53ba3223eb59aab0))",
-  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.7.0-dev.3/patches-1.7.0-dev.3.mpp",
+  "created_at": "2027-01-01T11:52:22",
+  "description": "## [1.7.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **Aethric:** remember that the Great Market sells Wood and Stone, so a trip restocks even when the current stock has none ([72d39a8](https://github.com/HagiaHaya/morphe-patches/commit/72d39a865ddacbf72d16f67e713f73885915988c))\n* **Aethric:** Residence Wood/Stone trips do not wait for the free Market restock; restock up to 5 times a trip; build right after ([a99364f](https://github.com/HagiaHaya/morphe-patches/commit/a99364f2549be5f40485c92c549695874ec8355e))\n* **Aethric:** restock again when a Great Market restock left out the Wood or Stone the Residences need ([e752f11](https://github.com/HagiaHaya/morphe-patches/commit/e752f11234beaf3925e37c6227ec177bd38d293f))\n\n### ✨ New Features\n\n* **Aethric:** Build Residences up to the Town Hall maximum, buying (and restocking) Wood and Stone at the Great Market ([c8a496e](https://github.com/HagiaHaya/morphe-patches/commit/c8a496ec94f572f24db82985510b68398520967a))",
+  "download_url": "https://github.com/HagiaHaya/morphe-patches/releases/download/v1.7.0-dev.4/patches-1.7.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.3"
+  "version": "1.7.0-dev.4"
 }
