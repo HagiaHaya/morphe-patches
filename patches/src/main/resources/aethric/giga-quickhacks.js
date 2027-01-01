@@ -86,6 +86,8 @@
     ensureGlobal('autoBattleTargets', []);
     ensureGlobal('autoEquip', false);
     ensureGlobal('autoJunk', false);
+    ensureGlobal('bagCleanup', false);
+    ensureGlobal('bagCleanupTarget', 3500);
     ensureGlobal('astralBranch', 'off');
     ensureGlobal('autoClaimRewards', false);
     ensureGlobal('autoClassUpgrade', false);
@@ -2793,6 +2795,145 @@
     function syncAutoJunk() {
         if (window.autoJunk && !junkTimer) { junkScanAt = -Infinity; autoJunkTick(); }
         if (!window.autoJunk && junkTimer) { clearTimeout(junkTimer); junkTimer = null; }
+    }
+
+    /* ---- Bag Cleanup ---------------------------------------------------- */
+    // The game warns "Overencumbered" above 4,000 bag entries (each distinct item or stack is one;
+    // seen live: 6,188 on the player's mage, mostly unstacked superior/famed/legendary spares of
+    // tiers 7-8, while 20,000 standard pieces took 90 entries). Over bagCleanupTarget, the least
+    // useful spares are dismantled with the bag screen's bulk request (/api/item/ "dismantle",
+    // 50 a request) down to CLEANUP_MARGIN below the target. Never touched: worn, loadout, plan,
+    // locked, junk-marked, ornate or better, upgraded (+2 and up), above the hero's tier, and the
+    // best CLEANUP_KEEP_PER_SLOT usable spares per slot of the hero's tier and the one below.
+    // Also keeps the game's own auto-dismantle of drops on for broken and poor quality and for
+    // tiers up to two below the hero (the settings the player can change in the game).
+    var CLEANUP_TICK_MS = 5000;
+    var CLEANUP_SCAN_MS = 5 * 60000;
+    var CLEANUP_BATCH = 50;
+    var CLEANUP_MARGIN = 200;
+    var CLEANUP_KEEP_PER_SLOT = 3;
+    var CLEANUP_DAY_MAX = 5000;
+    var CLEANUP_SETTINGS_MS = 3600000;
+    var CLEANUP_QUALITY_OFFSET = { standard: 0, superior: 0.3, famed: 0.6, legendary: 0.9 };
+    var cleanupTimer = null;
+    var cleanup = { busy: false, scanAt: -Infinity, queue: [], settingsAt: -Infinity, day: -1, done: 0, entries: null };
+
+    function cleanupScore(it) {
+        return Math.max(Number(it.magic_bonus) || 0, Number(it.attack_bonus) || 0) + (Number(it.defense_bonus) || 0) +
+            (Number(it.magic_defense_bonus) || 0) + (Number(it.hp_bonus) || 0) / 4 + (Number(it.ward_bonus) || 0);
+    }
+
+    function chooseCleanup(inventory, equipment, heroTier, opts) {
+        opts = opts || {};
+        var keep = protectedUuids(equipment);
+        var job = (window.currentUser || {}).job_id;
+        var perSlot = opts.keepPerSlot != null ? opts.keepPerSlot : CLEANUP_KEEP_PER_SLOT;
+        var spares = (inventory || []).filter(function (it) {
+            return it && (it.type === 'weapon' || it.type === 'armor') && it.uuid && !keep[it.uuid] && !it.locked && !it.junk &&
+                qualityRank(it) < QUALITY_RANK.ornate && (Number(it.level) || 1) <= 1 && (Number(it.tier) || 0) <= heroTier;
+        });
+        // The best usable spares per slot of the hero's tier and the one below stay.
+        var usable = function (it) { return !(it.useable_by || []).length || it.useable_by.indexOf(job) !== -1; };
+        var best = spares.filter(function (it) { return usable(it) && (Number(it.tier) || 0) >= heroTier - 1; })
+            .sort(function (a, b) { return (qualityRank(b) - qualityRank(a)) || (b.tier - a.tier) || (cleanupScore(b) - cleanupScore(a)); });
+        var kept = {}, bySlot = {};
+        for (var i = 0; i < best.length; i++) {
+            var slot = best[i].place || best[i].type;
+            if ((bySlot[slot] || 0) >= perSlot) continue;
+            bySlot[slot] = (bySlot[slot] || 0) + 1;
+            kept[best[i].uuid] = true;
+        }
+        var key = function (it) {
+            var tier = Number(it.tier) || 0, q = qualityRank(it);
+            if (tier <= heroTier - 2) return [0, tier, q, cleanupScore(it)];
+            if (q < QUALITY_RANK.standard) return [1, tier, q, cleanupScore(it)];
+            return [2, tier + (CLEANUP_QUALITY_OFFSET[it.quality_id] || 0), q, cleanupScore(it)];
+        };
+        var list = spares.filter(function (it) { return !kept[it.uuid]; }).map(function (it) { return { it: it, k: key(it) }; });
+        list.sort(function (a, b) {
+            for (var j = 0; j < a.k.length; j++) if (a.k[j] !== b.k[j]) return a.k[j] - b.k[j];
+            return 0;
+        });
+        return list.slice(0, Math.max(0, Number(opts.count) || 0)).map(function (x) { return x.it; });
+    }
+
+    // The game's own auto-dismantle of drops: broken and poor, and tiers up to two below the hero.
+    function cleanupSettingsWanted(user) {
+        var s = (user && user.settings) || {};
+        var want = { auto_dismantle: true, auto_dismantle__1: true, auto_dismantle__2: true, auto_dismantle_tier: true };
+        for (var t = 1; t <= (Number(user && user.tier) || 0) - 2; t++) want['auto_dismantle_tier__' + t] = true;
+        var out = [];
+        Object.keys(want).forEach(function (k) { if (s[k] !== want[k]) out.push(k); });
+        return out;
+    }
+
+    function performBagCleanup(now) {
+        if (!window.bagCleanup || cleanup.busy || window.inBattle) return;
+        var bridge = window.gigaQuestBridge;
+        if (!bridge || typeof bridge.post !== 'function') return;
+        var user = window.currentUser || {};
+        var day = Math.floor(now / 86400000);
+        if (cleanup.day !== day) { cleanup.day = day; cleanup.done = 0; }
+        if (now - cleanup.settingsAt >= CLEANUP_SETTINGS_MS && user.settings) {
+            cleanup.settingsAt = now;
+            var keys = cleanupSettingsWanted(user);
+            if (keys.length) {
+                cleanup.busy = true;
+                runSequential(keys, function (k) {
+                    return bridge.post(String(window.SERVER_URI || '') + '/api/player/', { action: 'setting', key: k, value: true }).then(function (res) {
+                        if (res && res.success !== false) user.settings[k] = true;
+                    }, function () { /* try again in an hour */ });
+                }).then(function () { cleanup.busy = false; }, function () { cleanup.busy = false; });
+                return;
+            }
+        }
+        if (cleanup.queue.length) {
+            var room = CLEANUP_DAY_MAX - cleanup.done;
+            if (room <= 0) { cleanup.queue = []; return; }
+            var batch = cleanup.queue.splice(0, Math.min(CLEANUP_BATCH, room));
+            cleanup.busy = true;
+            bridge.post(String(window.SERVER_URI || '') + '/api/item/', { action: 'dismantle',
+                data: JSON.stringify(batch.map(function (it) { return { uuid: it.uuid, quantity: Number(it.count) || 1 }; })) }).then(function (res) {
+                cleanup.busy = false;
+                if (!res || res.success === false) { cleanup.queue = []; cleanup.scanAt = now; return; }
+                cleanup.done += batch.length;
+                if (cleanup.entries != null) cleanup.entries -= batch.length;
+                var got = {};
+                (Array.isArray(res.result) ? res.result : []).forEach(function (m) { if (m && m.name) got[m.name] = (got[m.name] || 0) + 1; });
+                battleLogAdd({ type: 'dismantle', ts: Date.now(), via: 'bag-cleanup', items: batch.length, gave: got });
+                if (!cleanup.queue.length) notify('Bag Cleanup: dismantled ' + cleanup.done + ' spare' + (cleanup.done === 1 ? '' : 's') + ' today; ' + cleanup.entries + ' items in the bag');
+            }, function () { cleanup.busy = false; cleanup.queue = []; cleanup.scanAt = now; });
+            return;
+        }
+        if (now - cleanup.scanAt < CLEANUP_SCAN_MS) return;
+        cleanup.scanAt = now;
+        cleanup.busy = true;
+        fetchInventory().then(function (inv) {
+            cleanup.busy = false;
+            if (!inv) return;
+            cleanup.entries = inv.length;
+            var target = Number(window.bagCleanupTarget) || 3500;
+            if (inv.length <= target) return;
+            cleanup.queue = chooseCleanup(inv, (liveHero() || {}).equipment || user.equipment || {}, questHeroTier(),
+                { count: inv.length - (target - CLEANUP_MARGIN) });
+        }, function () { cleanup.busy = false; });
+    }
+
+    function bagCleanupStatusText() {
+        if (!window.bagCleanup) return 'Bag Cleanup: off';
+        return 'Bag Cleanup: ' + (cleanup.entries != null ? cleanup.entries + ' items in the bag (the game warns above 4000)' : 'checking') +
+            ' · dismantled today ' + cleanup.done;
+    }
+
+    function bagCleanupTick() {
+        if (!window.bagCleanup) { cleanupTimer = null; return; }
+        try { performBagCleanup(Date.now()); } catch (e) { console.warn('[GigaQuickHacks] bagCleanup error:', e); }
+        cleanupTimer = setTimeout(bagCleanupTick, CLEANUP_TICK_MS);
+    }
+
+    function syncBagCleanup() {
+        if (window.bagCleanup && !cleanupTimer) { cleanup.scanAt = -Infinity; bagCleanupTick(); }
+        if (!window.bagCleanup && cleanupTimer) { clearTimeout(cleanupTimer); cleanupTimer = null; }
     }
 
     /* ---- Daily upkeep: Astral Tree, Claim Rewards, Auto Class Upgrade --- */
@@ -8763,6 +8904,7 @@
         syncAutoWalk();
         syncAutoEquip();
         syncAutoJunk();
+        syncBagCleanup();
         syncAutoUpgrade();
         syncAutoBoosts();
         syncUpkeep();
@@ -9187,6 +9329,18 @@
             syncAutoJunk();
             saveSettings();
         }));
+        wrap.appendChild(makeToggle('Bag Cleanup', 'Keep the bag under the target (the game warns above 4000 items): dismantle the least useful spares (never worn, locked, ornate+, upgraded, higher-tier, planned, or the best 3 per slot), and let the game auto-dismantle broken/poor drops and drops two tiers below you', window.bagCleanup, function (checked) {
+            window.bagCleanup = checked;
+            syncBagCleanup();
+            saveSettings();
+        }));
+        wrap.appendChild(makeCycle('Bag Target', 'Bag Cleanup dismantles down to a little below this many items', [
+            { label: '2500', value: 2500 }, { label: '3000', value: 3000 }, { label: '3500', value: 3500 }, { label: '3900', value: 3900 }
+        ], function () { return Number(window.bagCleanupTarget) || 3500; }, function (v) { window.bagCleanupTarget = v; }));
+        var cleanupHint = document.createElement('p');
+        cleanupHint.className = 'giga-qh-hint';
+        cleanupHint.textContent = bagCleanupStatusText();
+        wrap.appendChild(cleanupHint);
         wrap.appendChild(makeCycle('Astral Tree', 'Spend Astralseeds on this Astral Tree branch (Any: nearest nodes first). The tree resets weekly', [
             { label: 'Off', value: 'off' },
             { label: 'Any branch', value: 'any' },

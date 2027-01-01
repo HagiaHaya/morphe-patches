@@ -23,7 +23,7 @@ const EXPOSED = ['buildQuestsTab', 'buildAutomationTab', 'npcQuestActions', 'ite
     'upgradePath', 'upgradeCandidates', 'battleLogRecent', 'regionStats', 'heroStatsWith', 'gearGain', 'blendWeight', 'planUpgrades', 'noteSmithState', 'doUpgradeStep', 'loadUpgradePlan', 'planDetailText',
     'chooseUpgradeActions', 'notePlanProtected', 'pickDismantle', 'dismantleItems', 'protectedUuids', 'chooseJunk', 'upgradeCheck', 'upgradeNextCheckAt',
     'startUpgradeTrip', 'advanceUpgradeTrip', 'autoUpgradeState', 'performPotionRefill', 'syncAutoUpgrade', 'performAutoUpgrade', 'upgradeContextFor',
-    'performAutoBoosts', 'autoBoostsStatusText', 'buildRefillTab', 'residenceMaterialNeed'];
+    'performAutoBoosts', 'autoBoostsStatusText', 'buildRefillTab', 'residenceMaterialNeed', 'chooseCleanup', 'performBagCleanup'];
 
 function element() {
     return {
