@@ -1,3 +1,15 @@
+## [1.7.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **Aethric:** remember that the Great Market sells Wood and Stone, so a trip restocks even when the current stock has none ([72d39a8](https://github.com/HagiaHaya/morphe-patches/commit/72d39a865ddacbf72d16f67e713f73885915988c))
+* **Aethric:** Residence Wood/Stone trips do not wait for the free Market restock; restock up to 5 times a trip; build right after ([a99364f](https://github.com/HagiaHaya/morphe-patches/commit/a99364f2549be5f40485c92c549695874ec8355e))
+* **Aethric:** restock again when a Great Market restock left out the Wood or Stone the Residences need ([e752f11](https://github.com/HagiaHaya/morphe-patches/commit/e752f11234beaf3925e37c6227ec177bd38d293f))
+
+### ✨ New Features
+
+* **Aethric:** Build Residences up to the Town Hall maximum, buying (and restocking) Wood and Stone at the Great Market ([c8a496e](https://github.com/HagiaHaya/morphe-patches/commit/c8a496ec94f572f24db82985510b68398520967a))
+
 ## [1.7.0-dev.3](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2027-01-01)
 
 ### 🐛 Bug Fixes
