@@ -1,3 +1,9 @@
+## [1.7.0-dev.5](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2027-01-01)
+
+### ✨ New Features
+
+* **Aethric:** Bag Cleanup keeps the bag under the game's 4000-item warning by bulk-dismantling the least useful spares ([d016312](https://github.com/HagiaHaya/morphe-patches/commit/d016312d70da4d8204b31e71f871dd5bb40e83f1))
+
 ## [1.7.0-dev.4](https://github.com/HagiaHaya/morphe-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2027-01-01)
 
 ### 🐛 Bug Fixes
