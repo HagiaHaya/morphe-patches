@@ -1022,3 +1022,22 @@ test('a restock without Wood in it is followed by another restock', async () => 
     assert.equal(restocks, 2);
     assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 98]);
 });
+
+test('a Market that sold Wood before is restocked even when its current stock has none', async () => {
+    const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 200 };
+    const w = marketWorld({ marketInventory: [], marketShop: { restock_cost: 2500000 },
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 189 }] });
+    w.context.localStorage.setItem('gigaMarketSells', JSON.stringify({ 'market:res-wood': true }));
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 200, stone: 0 });
+    let restocks = 0;
+    w.window.gigaQuestBridge = { post(url, body) {
+        if (body.action === 'restock') { restocks++; w.market.shop.inventory.push(Object.assign({}, WOOD)); }
+        return Promise.resolve({ success: true });
+    } };
+    w.hooks.sync();
+    for (let i = 0; i < 120; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 1);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [11]);
+});

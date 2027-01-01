@@ -4799,6 +4799,7 @@
     var RESIDENCE_TRIP_GAP_MS = 2 * 60000;
     var RESIDENCE_TRIP_IDLE_MS = 30 * 60000; // a trip that bought no Wood or Stone at all
     var RESIDENCE_MAX_RESTOCKS = 5;          // per trip (2.5M each on the player's Market)
+    var MARKET_SELLS_KEY = 'gigaMarketSells';
     var residenceTripAt = 0;
 
     // Build Residences is short of Wood or Stone (held now, against the builder's last check).
@@ -4822,9 +4823,12 @@
         if (!shop || !shop.uuid) return false;
         var bought = {};
         for (var b = 0; b < refill.bought.length; b++) bought[refill.bought[b].key] = (bought[refill.bought[b].key] || 0) + refill.bought[b].qty;
-        // Sells it now, or did earlier on this trip (a restock's random stock may leave it out).
-        refill.sells = refill.sells || {};
-        (shop.inventory || []).forEach(function (i) { refill.queue.forEach(function (g) { if (i && g.residence && g.match(i)) refill.sells[g.key] = true; }); });
+        // Sells it now, or did before (a restock's random stock may leave it out): remembered
+        // across trips and reloads (gigaMarketSells), seen live for both Wood and Stone.
+        refill.sells = refill.sells || readStored(MARKET_SELLS_KEY) || {};
+        var seenNew = false;
+        (shop.inventory || []).forEach(function (i) { refill.queue.forEach(function (g) { if (i && g.residence && g.match(i) && !refill.sells[g.key]) { refill.sells[g.key] = true; seenNew = true; } }); });
+        if (seenNew) writeStored(MARKET_SELLS_KEY, refill.sells);
         var sells = function (g) { return !!refill.sells[g.key]; };
         var short = refill.queue.some(function (g) { return g.residence && (refill.heldAtStart[g.key] || 0) + (bought[g.key] || 0) < g.keep && sells(g); });
         if (!short) return false;
