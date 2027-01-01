@@ -5,7 +5,7 @@ smali = "a68ae1212f"
 gson = "2.15.0"
 annotation = "1.11.0"
 animalsniffer = "2.0.1"
-gummy-bears = "0.16.0"
+gummy-bears = "0.17.0"
 # Last release of the Android API on Maven Central, only for the names of the framework classes.
 #noinspection GradleDependency
 android = "4.1.1.4"
