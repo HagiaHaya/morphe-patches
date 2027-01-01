@@ -104,6 +104,8 @@
     ensureGlobal('boostGold', true);
     ensureGlobal('boostOrns', true);
     ensureGlobal('boostRoyalHunt', false);
+    ensureGlobal('boostSummon', true);
+    ensureGlobal('marketBuyer', false);
     ensureGlobal('autoDismantle', true);
     ensureGlobal('xpDeeperWaves', true);
     ensureGlobal('battleLogServer', '');
@@ -4639,6 +4641,89 @@
         return null;
     }
 
+    /* ---- Market Buyer --------------------------------------------------- */
+    // Rides on the Potion Refill trip: at Origin Town's Great Market (shop_type 40) buy the Monster
+    // Remains it stocks (one per restock, 250k; Auto Boosts > Summon Bosses uses them: seen live,
+    // a level-180 boss for 559k XP in 3.4 s) and the upgrade materials the worn items' next steps
+    // need (up to MARKET_MAT_FACTOR times that; Bone ran short with 6 per restock). Never below the
+    // gold reserve, never Great Remains (a berserk boss). Matched by icon and material id. Visits
+    // again when the Market restocks (its next_restock), at most every MARKET_MIN_GAP_MS.
+    var MARKET_REMAINS_ICON = 'useables/remains.png';
+    var MARKET_REMAINS_KEEP = 50;
+    var MARKET_REMAINS_MAX_PRICE = 500000;
+    var MARKET_MAT_FACTOR = 2.5;
+    var MARKET_MAT_MAX_PRICE = 5000;
+    var MARKET_MIN_GAP_MS = 10 * 60000;
+    var MARKET_MAX_GAP_MS = 2 * 3600000;
+    var MARKET_FALLBACK_GAP_MS = 30 * 60000;
+    var marketState = { nextAt: 0 };
+
+    function iconEndsWith(item, tail) {
+        return String(item && item.icon || '').slice(-tail.length) === tail;
+    }
+
+    function heldWhere(inv, fn) {
+        var n = 0;
+        for (var i = 0; i < (inv || []).length; i++) if (inv[i] && fn(inv[i])) n += Number(inv[i].count) || 0;
+        return n;
+    }
+
+    function marketItemMatching(inventory, match) {
+        for (var i = 0; i < (inventory || []).length; i++) {
+            var item = inventory[i];
+            if (!item || !match(item)) continue;
+            if (item.quantity != null && !(item.quantity > 0)) continue;
+            return item;
+        }
+        return null;
+    }
+
+    // What the worn items' next upgrade steps need, per material id (from upgrade_materials).
+    function wornMaterialNeeds() {
+        var hero = liveHero() || {};
+        var eq = hero.equipment || {};
+        var need = {};
+        for (var s = 0; s < PLAN_SLOTS.length; s++) {
+            var it = eq[PLAN_SLOTS[s]];
+            if (!it || !it.upgradable || (Number(it.level) || 0) >= MAX_ITEM_LEVEL || !Array.isArray(it.upgrade_materials)) continue;
+            for (var m = 0; m < it.upgrade_materials.length; m++) {
+                var mat = it.upgrade_materials[m] && it.upgrade_materials[m].material;
+                if (!mat || !mat.id) continue;
+                if (!need[mat.id]) need[mat.id] = { amount: 0, name: mat.name || mat.id };
+                need[mat.id].amount += Number(it.upgrade_materials[m].amount) || 0;
+            }
+        }
+        return need;
+    }
+
+    function marketBuyerGoals() {
+        if (!window.marketBuyer) return [];
+        var goals = [{
+            key: 'market:remains', name: 'Monster Remains', keep: MARKET_REMAINS_KEEP, optional: true, reserve: true,
+            maxPrice: MARKET_REMAINS_MAX_PRICE,
+            match: function (item) { return iconEndsWith(item, MARKET_REMAINS_ICON); },
+            held: function (inv) { return heldWhere(inv, function (o) { return iconEndsWith(o, MARKET_REMAINS_ICON); }); }
+        }];
+        var need = wornMaterialNeeds();
+        Object.keys(need).forEach(function (id) {
+            goals.push({
+                key: 'market:' + id, name: need[id].name, keep: Math.ceil(need[id].amount * MARKET_MAT_FACTOR),
+                optional: true, reserve: true, maxPrice: MARKET_MAT_MAX_PRICE,
+                match: function (item) { return item.type === 'material' && item.id === id; },
+                held: function (inv) { return heldWhere(inv, function (o) { return o.type === 'material' && o.id === id; }); }
+            });
+        });
+        return goals;
+    }
+
+    function marketBuyerDue(now) {
+        return !!window.marketBuyer && now >= marketState.nextAt && !window.gigaTourActive && !window.gigaDungeonActive;
+    }
+
+    function refillOn() {
+        return !!(window.autoPotionRefill || window.marketBuyer);
+    }
+
     // Potions are sold by the Shop (type 0): the player's Shop building in Origin Town
     // (`shop_type`) or a static town shop (numeric `type`). Type 40 is the Market modal.
     function isPotionShop(shop) {
@@ -4659,12 +4744,15 @@
         var held = potionInventory() || [];
         var queue = [];
         var heldAtStart = {};
+        var market = false;
         for (var i = 0; i < goals.length; i++) {
             var goal = goals[i];
-            var count = heldPotionCount(held, goal.key);
+            var count = goal.held ? goal.held(held) : heldPotionCount(held, goal.key);
             heldAtStart[goal.key] = count;
+            if (goal.optional) market = true;
             if (count < goal.keep) {
-                queue.push({ key: goal.key, name: goal.name, keep: goal.keep });
+                queue.push({ key: goal.key, name: goal.name, keep: goal.keep, held: goal.held, match: goal.match,
+                    optional: !!goal.optional, maxPrice: goal.maxPrice, reserve: !!goal.reserve });
             }
         }
         refill = {
@@ -4681,7 +4769,11 @@
             enteredTown: false,
             town: 'home',
             townName: 'Origin Town',
-            fallbackUsed: false
+            fallbackUsed: false,
+            // Market Buyer: the Great Market (shop_type 40) sells the remains and materials too
+            preferType: window.marketBuyer ? 40 : null,
+            marketTrip: market,
+            restockAt: 0
         };
         window.gigaRefillActive = true;
     }
@@ -4751,10 +4843,16 @@
         var stillShort = [];
         for (var q = 0; q < refill.queue.length; q++) {
             var goal = refill.queue[q];
+            if (goal.optional) continue; // Market Buyer goals: bought when the Market has them
             var after = (refill.heldAtStart[goal.key] || 0) + (boughtTotals[goal.key] || 0);
             if (after < goal.keep) {
                 stillShort.push({ key: goal.key, name: goal.name, missing: goal.keep - after });
             }
+        }
+        if (refill.marketTrip) {
+            var gap = refill.restockAt > 0 ? refill.restockAt - Date.now() + 60000 : MARKET_FALLBACK_GAP_MS;
+            if (failMessage) gap = MARKET_MIN_GAP_MS;
+            marketState.nextAt = Date.now() + Math.max(MARKET_MIN_GAP_MS, Math.min(MARKET_MAX_GAP_MS, gap));
         }
         var message = '';
         if (refill.bought.length) {
@@ -4762,7 +4860,7 @@
             for (var b = 0; b < refill.bought.length; b++) {
                 boughtParts.push(refill.bought[b].qty + ' ' + refill.bought[b].name);
             }
-            message = 'Refilled ' + boughtParts.join(', ');
+            message = (refill.marketTrip ? 'Bought ' : 'Refilled ') + boughtParts.join(', ');
         }
         if (failMessage) {
             message = message ? message + '; ' + failMessage : failMessage;
@@ -4871,6 +4969,9 @@
                 for (var i = 0; i < shops.length; i++) {
                     if (shops[i] && refill.shopUuid && shops[i].uuid === refill.shopUuid) { market = shops[i]; break; }
                 }
+                for (var p = 0; !market && refill.preferType != null && refill.town === 'home' && p < shops.length; p++) {
+                    if (shops[p] && Number(shops[p].shop_type) === refill.preferType) market = shops[p];
+                }
                 for (var k = 0; !market && k < shops.length; k++) {
                     if (isPotionShop(shops[k])) market = shops[k];
                 }
@@ -4896,6 +4997,7 @@
             case 'wait-shop': {
                 var mkt = window.gigaMarket;
                 if (mkt && mkt.shop && (!refill.shopUuid || mkt.shop.uuid === refill.shopUuid) && !mkt.loading) {
+                    if (Number(mkt.shop.next_restock) > 0) refill.restockAt = Date.now() + Number(mkt.shop.next_restock) * 1000;
                     setRefillPhase('buy');
                 }
                 break;
@@ -4907,17 +5009,18 @@
                 if (refill.index >= refill.queue.length) { setRefillPhase('close'); break; }
                 {
                     var goal = refill.queue[refill.index];
-                    var held = heldPotionCount(potionInventory(), goal.key);
+                    var held = goal.held ? goal.held(potionInventory() || []) : heldPotionCount(potionInventory(), goal.key);
                     var need = goal.keep - held;
                     if (need <= 0) { refill.index += 1; break; }
                     var inventory = (window.gigaMarket.shop && window.gigaMarket.shop.inventory) || [];
-                    var item = marketPotionItem(inventory, goal.key);
+                    var item = goal.match ? marketItemMatching(inventory, goal.match) : marketPotionItem(inventory, goal.key);
+                    if (goal.optional && (!item || (goal.maxPrice && Number(item.price) > goal.maxPrice))) { refill.index += 1; break; }
                     // This shop does not sell it at all (a new Origin Town shop sells little): buy at
                     // the nearest known shop that does, once per trip, if nothing was bought here yet.
                     if (!item && !refill.bought.length && tryRefillFallback(refill.townName + ' does not sell ' + goal.name)) break;
-                    var qty = purchaseQuantity(need, item, potionGold());
+                    var qty = purchaseQuantity(need, item, goal.reserve ? spendableGold(potionGold(), window.homeGoldReserve) : potionGold());
                     if (!qty) {
-                        refill.short.push({ key: goal.key, name: goal.name, want: need });
+                        if (!goal.optional) refill.short.push({ key: goal.key, name: goal.name, want: need });
                         refill.index += 1;
                         break;
                     }
@@ -4932,6 +5035,7 @@
                             refill.waiting = false;
                             if (ok) {
                                 refill.bought.push({ key: buyGoal.key, name: buyGoal.name, qty: buyQty });
+                                if (buyGoal.optional) battleLogAdd({ type: 'market', ts: Date.now(), name: buyItem.name, qty: buyQty, gold: buyQty * (Number(buyItem.price) || 0) });
                                 if (buyItem.quantity != null) {
                                     buyItem.quantity = Math.max(0, Number(buyItem.quantity) - buyQty);
                                 }
@@ -4975,7 +5079,7 @@
     }
 
     function performPotionRefill() {
-        if (!window.autoPotionRefill) return;
+        if (!refillOn()) return;
         var now = Date.now();
         if (refill) {
             advanceRefillTrip(now);
@@ -4986,8 +5090,7 @@
         if (window.inBattle || isFishingScene()) return;
         var inventory = potionInventory();
         if (!inventory) return;
-        var goals = activePotionRefillGoals();
-        if (!goals.length) return;
+        var goals = window.autoPotionRefill ? activePotionRefillGoals() : [];
         var low = false;
         for (var i = 0; i < goals.length; i++) {
             if (heldPotionCount(inventory, goals[i].key) < goals[i].low) {
@@ -4995,24 +5098,26 @@
                 break;
             }
         }
-        if (!low) return;
-        startRefillTrip(goals);
+        var market = marketBuyerDue(now);
+        if (!low && !market) return;
+        // A potion trip buys at the Great Market too (and tops the potions up on a Market trip).
+        startRefillTrip(goals.concat(marketBuyerGoals()));
         advanceRefillTrip(now);
     }
 
     function autoRefillTick() {
-        if (!window.autoPotionRefill) { refillTimer = null; return; }
+        if (!refillOn()) { refillTimer = null; return; }
         try { performPotionRefill(); } catch (e) { console.warn('[GigaQuickHacks] potionRefill error:', e); }
-        if (window.autoPotionRefill) refillTimer = setTimeout(autoRefillTick, REFILL_TICK_MS);
+        if (refillOn()) refillTimer = setTimeout(autoRefillTick, REFILL_TICK_MS);
         else refillTimer = null;
     }
 
     function syncAutoRefill() {
-        if (window.autoPotionRefill && !refillTimer) {
+        if (refillOn() && !refillTimer) {
             refillNextAt = 0;
             autoRefillTick();
         }
-        if (!window.autoPotionRefill) {
+        if (!refillOn()) {
             if (refillTimer) { clearTimeout(refillTimer); refillTimer = null; }
             if (refill) { refill = null; window.gigaRefillActive = false; }
             refillNextAt = 0;
@@ -5034,6 +5139,13 @@
         { key: 'boostRoyalHunt', label: 'Royal Hunt', icon: 'useables/royal_hunt_writ.png', desc: 'Writ of the Royal Hunt: twice the monsters, rare monsters a little more common, extra King\'s Guard Proofs for an hour (usually scarce)' }
     ];
     var BOOST_TICK_MS = 15000;
+    // Summon Bosses: a Monster Remains (not Great Remains: a berserk boss) brings a boss next to the
+    // hero, which Auto Battle fights at once (seen live: level 180, 559k XP in 3.4 s).
+    var SUMMON_BOOST = { key: 'boostSummon', label: 'Summon Bosses', icon: 'useables/remains.png', summon: true,
+        desc: 'Monster Remains: summon a boss next to you (one every 2 minutes while you have them; Market Buyer buys them)' };
+    var BOOST_SUMMON_GAP_MS = 120000;
+    var BOOST_SUMMON_MISSING_MS = 10 * 60000;
+    var boostSummonNextAt = 0;
     var BOOST_HOUR_MS = 3600000;
     var BOOST_RENEW_MS = 60000;          // renew a boost with less than this left
     var BOOST_MISSING_RETRY_MS = 30 * 60000;
@@ -5071,6 +5183,8 @@
         var due = BOOSTS.filter(function (b) {
             return window[b.key] && now >= (boostMissing[b.key] || 0) && boostUntil(b, now) - now < BOOST_RENEW_MS;
         });
+        // Summon Bosses: one Monster Remains per BOOST_SUMMON_GAP_MS, after the timed boosts.
+        if (!due.length && window.boostSummon && now >= boostSummonNextAt && now >= (boostMissing[SUMMON_BOOST.key] || 0)) due = [SUMMON_BOOST];
         if (!due.length) return;
         var bridge = window.gigaQuestBridge;
         if (!bridge || typeof bridge.post !== 'function') return;
@@ -5079,13 +5193,17 @@
         fetchInventory().then(function (inv) {
             if (!inv) { boostBusy = false; return; }
             var item = inv.filter(function (it) { return it && boostIcon(it, b.icon) && (Number(it.count) || 0) > 0; })[0];
-            if (!item) { boostMissing[b.key] = now + BOOST_MISSING_RETRY_MS; boostBusy = false; return; }
+            if (!item) { boostMissing[b.key] = now + (b.summon ? BOOST_SUMMON_MISSING_MS : BOOST_MISSING_RETRY_MS); boostBusy = false; return; }
             return bridge.post(String(window.SERVER_URI || '') + '/api/player/', { type_id: item.id, action: 'item' }).then(function (res) {
                 boostBusy = false;
                 if (!res || res.success === false) { boostMissing[b.key] = now + BOOST_MISSING_RETRY_MS; return; }
-                var used = readStored(BOOST_USED_KEY) || {};
-                used[b.key] = now + BOOST_HOUR_MS;
-                writeStored(BOOST_USED_KEY, used);
+                if (b.summon) {
+                    boostSummonNextAt = now + BOOST_SUMMON_GAP_MS;
+                } else {
+                    var used = readStored(BOOST_USED_KEY) || {};
+                    used[b.key] = now + BOOST_HOUR_MS;
+                    writeStored(BOOST_USED_KEY, used);
+                }
                 delete boostMissing[b.key];
                 battleLogAdd({ type: 'boost', ts: now, name: item.name, boost: b.key, left: (Number(item.count) || 1) - 1 });
                 try { if (typeof bridge.refreshPlayer === 'function') bridge.refreshPlayer(); } catch (e) { /* ignore */ }
@@ -5102,6 +5220,7 @@
             var left = boostUntil(b, now) - now;
             parts.push(b.label + ': ' + (now < (boostMissing[b.key] || 0) ? 'none left' : left > 0 ? Math.ceil(left / 60000) + ' min left' : 'next fight'));
         }
+        if (window.boostSummon) parts.push(SUMMON_BOOST.label + ': ' + (now < (boostMissing[SUMMON_BOOST.key] || 0) ? 'none left' : 'on'));
         return 'Auto Boosts: ' + (parts.join(' · ') || 'nothing chosen');
     }
 
@@ -9233,10 +9352,21 @@
                 saveSettings();
             }));
         });
+        wrap.appendChild(makeToggle(SUMMON_BOOST.label, SUMMON_BOOST.desc, window.boostSummon, function (checked) {
+            window.boostSummon = checked;
+            saveSettings();
+        }));
         var boostHint = document.createElement('p');
         boostHint.className = 'giga-qh-hint';
         boostHint.textContent = autoBoostsStatusText(Date.now());
         wrap.appendChild(boostHint);
+        wrap.appendChild(sectionTitle('Market Buyer'));
+        wrap.appendChild(makeToggle('Market Buyer', 'At the Origin Town Great Market, buy the Monster Remains and the upgrade materials your worn gear runs short of whenever it has them (once per Market restock, never below the Gold Reserve)', window.marketBuyer, function (checked) {
+            window.marketBuyer = checked;
+            marketState.nextAt = 0;
+            syncAutoRefill();
+            saveSettings();
+        }));
         return wrap;
     }
 

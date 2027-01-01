@@ -20,7 +20,7 @@ const HOOKS = `window.gigaRefillTest = {
     qty: purchaseQuantity, tick: autoRefillTick, sync: syncAutoRefill,
     battle: doStartBattle, walk: performWalk, gather: performGather,
     fish: performAutoFish, heal: performAutoHeal,
-    state: function () { return refill; }
+    state: function () { return refill; }, market: function () { return marketState; }
 }; if (document.readyState ===`;
 
 function element() {
@@ -830,4 +830,107 @@ test('a buy the shop refused once (seen live right after Auto Junk sold at the s
     assert.equal(window.gigaRefillActive, false);
     assert.deepEqual(calls.filter(c => c[0] === 'buy'), [['buy', 'i1', 25], ['buy', 'i1', 25]]);
     assert.equal(toast.textContent, 'Refilled 25 X Health Potion');
+});
+
+// ---- Market Buyer (the player's request, 2027-01-01) ------------------------------------------
+// Origin Town's Great Market (shop_type 40) stocks one Monster Remains (250k; summons a boss: seen
+// live, a level-180 boss for 559k XP in 3.4 s) and the upgrade materials the worn items run short
+// of (Bone: 6 in stock, 18 needed per step). Bought on the Potion Refill trip, matched by icon/id.
+const GREAT = { uuid: 'gm-1', name: 'Great Market', shop_type: 40, type: 'building' };
+const SHOP = { uuid: 'market-1', name: 'Shop', shop_type: 0, type: 'building' };
+const REMAINS = { id: 'rem', name: 'Szczątki Potwora', type: 'field', icon: 'img/useables/remains.png', price: 250000, quantity: 1 };
+const GREAT_REMAINS = { id: 'grem', name: 'Szczątki Wielkiego Potwora', type: 'field', icon: 'img/useables/great_remains.png', price: 900000, quantity: 1 };
+const SILVER = { id: 'silver', name: 'Srebro', type: 'material', icon: 'img/materials/silver.png', price: 50, quantity: 47 };
+const BONE = { id: 'bone', name: 'Kość', type: 'material', icon: 'img/materials/bone.png', price: 50, quantity: 6 };
+const STONE = { id: 'fire', name: 'Kamień Ognia', type: 'material', icon: 'img/materials/fire_stone.png', price: 1000, quantity: 85 };
+const robeWorn = { uuid: 'robe', place: 'torso', level: 6, upgradable: true,
+    upgrade_materials: [{ amount: 18, material: { id: 'silver' } }, { amount: 18, material: { id: 'bone' } }] };
+
+function marketWorld(extra = {}) {
+    // fresh copies: a buy lowers the Market item's quantity
+    if (extra.marketInventory) extra.marketInventory = extra.marketInventory.map(i => ({ ...i }));
+    const w = refillWorld(Object.assign({
+        gold: 50000000,
+        healthTier: 'off', manaTier: 'off',
+        shops: [SHOP, GREAT],
+        marketInventory: [REMAINS, GREAT_REMAINS, SILVER, BONE, STONE].map(i => ({ ...i })),
+        inventory: [{ id: 'silver', type: 'material', count: 90 }, { id: 'bone', type: 'material', count: 18 }],
+        updateInventory(inv, item, qty) {
+            const held = inv.find(i => i.id === item.id);
+            if (held) held.count += qty; else inv.push({ id: item.id, type: item.type, icon: item.icon, count: qty });
+        }
+    }, extra));
+    w.window.autoPotionRefill = !!extra.potions;
+    w.window.marketBuyer = true;
+    w.window.homeGoldReserve = 10000000;
+    w.player.user.equipment = { torso: robeWorn };
+    return w;
+}
+const buys = w => w.calls.filter(c => c[0] === 'buy').map(c => [c[1], c[2]]);
+
+test('Market Buyer buys the Monster Remains and the materials the worn items run short of, at the Great Market', () => {
+    const w = marketWorld();
+    w.hooks.sync();
+    w.runTicks(60);
+    assert.ok(w.calls.some(c => c[0] === 'openShop' && c[1] === 'gm-1'), 'the Great Market, not the Shop');
+    assert.deepEqual(buys(w), [['rem', 1], ['bone', 6]], 'remains, and Bone up to the stock (Silver held: 90 of 45)');
+    assert.equal(w.window.gigaRefillActive, false);
+    assert.match(w.toast.textContent, /Szczątki Potwora|Monster Remains/);
+});
+
+test('Market Buyer never buys Great Remains (a berserk boss) or materials nobody needs', () => {
+    const w = marketWorld();
+    w.hooks.sync();
+    w.runTicks(60);
+    assert.ok(!buys(w).some(([id]) => id === 'grem' || id === 'fire' || id === 'silver'));
+});
+
+test('Market Buyer keeps the gold reserve', () => {
+    const w = marketWorld({ gold: 10100000 });
+    w.hooks.sync();
+    w.runTicks(60);
+    assert.ok(!buys(w).some(([id]) => id === 'rem'), 'the 250k remains would go below the 10M reserve');
+    assert.ok(buys(w).some(([id]) => id === 'bone'), 'Bone (300 gold) still fits');
+});
+
+test('Market Buyer visits once per Market restock, not on every tick', () => {
+    const w = marketWorld();
+    w.hooks.sync();
+    w.runTicks(60);
+    const visits = () => w.calls.filter(c => c[0] === 'goToTown').length;
+    assert.equal(visits(), 1);
+    w.runTicks(300, 1000); // 5 minutes
+    assert.equal(visits(), 1);
+    w.clock.now += 80 * 60000; // past the Market's restock
+    w.runTicks(60);
+    assert.equal(visits(), 2);
+});
+
+test('Market Buyer waits for fights and other town trips', () => {
+    const w = marketWorld();
+    w.window.inBattle = true;
+    w.hooks.sync();
+    w.runTicks(20);
+    assert.equal(w.calls.filter(c => c[0] === 'goToTown').length, 0);
+});
+
+test('with Market Buyer on, a potion refill also goes to the Great Market and buys the remains', () => {
+    const w = marketWorld({ potions: true, healthTier: 'large', healthLow: 20, healthKeep: 60,
+        marketInventory: [REMAINS, BONE, { id: 'hp', type: 'useable', icon: 'img/useables/large_health_potion.png', price: 500 }] });
+    w.window.autoPotionRefill = true;
+    w.hooks.sync();
+    w.runTicks(60);
+    assert.ok(w.calls.some(c => c[0] === 'openShop' && c[1] === 'gm-1'));
+    const b = buys(w);
+    assert.ok(b.some(([id, q]) => id === 'hp' && q === 60), 'potions: ' + JSON.stringify(b));
+    assert.ok(b.some(([id]) => id === 'rem'));
+});
+
+test('Market Buyer is off by default and saved with the profile', () => {
+    const storage = {};
+    const { window } = game(storage);
+    assert.equal(window.marketBuyer, false);
+    window.marketBuyer = true;
+    window.saveProfile();
+    assert.equal(game(storage).window.marketBuyer, true);
 });
