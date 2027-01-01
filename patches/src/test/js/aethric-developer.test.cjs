@@ -154,3 +154,95 @@ test('the Grand Market past 10 is upgraded once everything else is done', async 
     await g.tick(5);
     assert.ok(g.upgrades().includes('gm'));
 });
+
+// ---- Build Residences (the player's request, 2027-01-01) ---------------------------------------
+// Town Hall (shop_type 15) reports residences 11 / residences_max 20. A Residence costs 6M gold,
+// 120 Wood and 24 Stone (seen live in /api/build/). Build them one after another until the Town
+// Hall's maximum, never below the gold reserve.
+const RES = b('Residence', 20, 6000000, { wood: 120, stone: 24 });
+
+test('Build Residences picks a Residence while the town has fewer than the Town Hall allows', () => {
+    const { window } = questGame();
+    const wallet = window.__qm.homeWallet({ gold: 50000000 }, BAG);
+    const pick = (residences, reserve = 10000000, refused) => {
+        const p = window.__qm.pickBuildable([RES], [], wallet, { residences, reserve, built: { 20: true }, refused });
+        return p && p.id;
+    };
+    assert.equal(pick(9), 'Residence', 'even with a Residence built (Develop alone skips built types)');
+    assert.equal(pick(0), null, 'at the maximum');
+    assert.equal(pick(9, 45000000), null, 'the 6M would cut into the reserve');
+    assert.equal(pick(9, 10000000, { 20: true }), null, 'refused lately (e.g. no free spot)');
+    const poor = window.__qm.homeWallet({ gold: 50000000 }, [{ icon: 'img/materials/wood.png', type: 'material', count: 50 }, BAG[1]]);
+    assert.equal(window.__qm.pickBuildable([RES], [], poor, { residences: 9, reserve: 0, built: {} }), null, 'not enough Wood');
+});
+
+function resGame({ residences = 11, wood = 500, stone = 400, gold = 60000000 } = {}) {
+    const g = questGame();
+    const { window, api, responses } = g;
+    window.autoQuest = false;
+    window.SERVER_URI = 'https://srv';
+    window.currentUser.gold = gold;
+    window.buildResidences = true;
+    window.homeGoldReserve = 10000000;
+    const buildings = [{ uuid: 'hall', shop_type: 15, type: 'building' }];
+    for (let i = 0; i < residences; i++) buildings.push({ uuid: 'r' + i, shop_type: 20, type: 'building' });
+    const bag = [{ id: 'w', icon: 'img/materials/wood.png', type: 'material', count: wood }, { id: 's', icon: 'img/materials/stone.png', type: 'material', count: stone }];
+    responses['POST towns undefined'] = () => ({ success: true, result: { buildings } });
+    responses['GET https://srv/api/build/'] = () => ({ success: true, result: [RES] });
+    responses['GET https://srv/api/inventory/'] = () => ({ success: true, result: bag });
+    responses['GET shopkeeper'] = p => ({ success: true, result: p.uuid === 'hall' ? { uuid: 'hall', type: 15, residences: buildings.filter(x => x.shop_type === 20).length, residences_max: 20 } : { uuid: p.uuid, upgradable: false } });
+    g.built = [];
+    api.enterTown = uuid => {
+        g.calls.push(['enterTown', uuid]);
+        window.gigaTownApi = { uuid: () => uuid, loaded: () => true, shops: () => [],
+            leave() { g.calls.push(['leave']); window.gigaTownApi = null; },
+            build(id, type, cb) {
+                g.built.push(id);
+                buildings.push({ uuid: 'n' + g.built.length, shop_type: 20, type: 'building' });
+                bag[0].count -= 120; bag[1].count -= 24; window.currentUser.gold -= 6000000;
+                cb(true, { success: true });
+            } };
+        return true;
+    };
+    g.buildings = buildings;
+    g.tick = async (n, step = 1000) => { for (let i = 0; i < n; i++) { g.clock.now += step; window.upkeepTick(); await g.flush(); } };
+    return g;
+}
+
+test('Build Residences builds one after another until the Town Hall maximum, then stops', async () => {
+    const g = resGame({ residences: 17 });
+    g.window.syncUpkeep();
+    await g.tick(600);
+    assert.equal(g.built.length, 3, 'three more: 17 -> 20');
+    assert.equal(g.buildings.filter(x => x.shop_type === 20).length, 20);
+    await g.tick(1800);
+    assert.equal(g.built.length, 3, 'none past the maximum');
+});
+
+test('Build Residences stops at the gold reserve', async () => {
+    const g = resGame({ residences: 11, gold: 23000000 }); // 10M reserve: two 6M Residences fit
+    g.window.syncUpkeep();
+    await g.tick(900);
+    assert.equal(g.built.length, 2);
+});
+
+test('the Wood and Stone the remaining Residences need are what the Market Buyer tops up', () => {
+    const { window } = questGame();
+    window.buildResidences = true;
+    const need = plain(window.__qm.residenceMaterialNeed({ residences: 11, max: 20, price: { wood: 120, stone: 24 } },
+        window.__qm.homeWallet({ gold: 0 }, [{ icon: 'img/materials/wood.png', type: 'material', count: 700 }, { icon: 'img/materials/stone.png', type: 'material', count: 1000 }])));
+    assert.deepEqual(need, { wood: 1080, stone: 216, shortWood: 380, shortStone: 0 });
+});
+
+test('Build Residences is off by default, saved with the profile, and on the Automation tab', () => {
+    const storage = {};
+    const g = questGame(storage);
+    assert.equal(g.window.buildResidences, false);
+    g.window.buildResidences = true;
+    g.window.saveProfile();
+    assert.equal(questGame(storage).window.buildResidences, true);
+    const all = [];
+    const walk = n => { if (!n) return; if (typeof n.textContent === 'string' && n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); };
+    walk(g.window.__qm.buildAutomationTab());
+    assert.ok(all.includes('Build Residences'));
+});

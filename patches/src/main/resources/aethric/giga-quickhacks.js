@@ -63,6 +63,7 @@
     ensureGlobal('autoExpPotion', false);
     ensureGlobal('skipLosingMobs', true);
     ensureGlobal('autoDevelopHome', false);
+    ensureGlobal('buildResidences', false);
     ensureGlobal('autoEventHouses', true);
     ensureGlobal('autoDungeon', false);
     ensureGlobal('recordBattles', true);
@@ -3032,8 +3033,14 @@
         var list = (catalog || []).filter(function (b) { return b && b.id && affordable(b); });
         for (var i = 0; i < list.length; i++) if (wanted[list[i].shop_type]) return list[i];
         for (var j = 0; j < list.length; j++) if (free(list[j])) return list[j];
-        if (!opts.develop) return null;
         var cap = spendableGold(wallet.gold, opts.reserve);
+        // Build Residences: more Residences (even with one built) until the Town Hall's maximum.
+        if (Number(opts.residences) > 0 && !(opts.refused || {})[20]) {
+            for (var r = 0; r < list.length; r++) {
+                if (list[r].type === 'building' && list[r].shop_type === 20 && affordable(list[r], cap)) return list[r];
+            }
+        }
+        if (!opts.develop) return null;
         var built = opts.built || {}, refused = opts.refused || {};
         for (var o = 0; o < DEVELOP_ORDER.length; o++) {
             var type = DEVELOP_ORDER[o];
@@ -3120,19 +3127,54 @@
         upkeepNext.build = now + UPKEEP_EVERY_MS;
         if (window.gigaRefillActive || window.gigaTourActive) { upkeepNext.build = now + 60000; return Promise.resolve(); }
         var develop = !!window.autoDevelopHome;
-        return Promise.all([bridge.get(apiUrl('build/'), {}), fetchInventory(), develop ? homeBuildings(bridge) : null]).then(function (got) {
+        var residencesOn = !!window.buildResidences;
+        return Promise.all([bridge.get(apiUrl('build/'), {}), fetchInventory(), develop || residencesOn ? homeBuildings(bridge) : null]).then(function (got) {
             var hero = window.currentUser || {};
             var store = bridge.storyStore || {};
             var buildings = got[2];
             var built = {};
             (buildings || []).forEach(function (bd) { if (bd && bd.shop_type != null) built[bd.shop_type] = true; });
             var refused = {};
-            Object.keys(buildRefused).forEach(function (k) { if (Date.now() - buildRefused[k] < DEVELOP_REFUSED_MS) refused[k] = true; });
-            var item = pickBuildable(got[0] && got[0].result, store.metaHints, homeWallet(hero, got[1]),
-                { develop: develop && !!buildings, built: built, refused: refused, reserve: window.homeGoldReserve });
-            if (item) { buildTrip = { item: item, phase: 'enter', at: Date.now(), entered: false }; return; }
-            if (develop && buildings) return upgradeHomeBuildings(bridge, buildings);
+            Object.keys(buildRefused).forEach(function (k) {
+                if (Date.now() - buildRefused[k] < (Number(k) === 20 ? RESIDENCE_REFUSED_MS : DEVELOP_REFUSED_MS)) refused[k] = true;
+            });
+            var catalog = got[0] && got[0].result;
+            var wallet = homeWallet(hero, got[1]);
+            var counted = residencesOn && buildings ? residenceCount(bridge, buildings) : Promise.resolve(null);
+            return counted.then(function (rc) {
+                var left = rc ? Math.max(0, rc.max - rc.count) : 0;
+                var resItem = (catalog || []).filter(function (c) { return c && c.type === 'building' && c.shop_type === 20; })[0];
+                residenceNeedCache = left && resItem ? residenceMaterialNeed({ residences: rc.count, max: rc.max, price: resItem.price }, wallet) : null;
+                var item = pickBuildable(catalog, store.metaHints, wallet,
+                    { develop: develop && !!buildings, built: built, refused: refused, reserve: window.homeGoldReserve, residences: left });
+                if (item) { buildTrip = { item: item, phase: 'enter', at: Date.now(), entered: false }; return; }
+                if (develop && buildings) return upgradeHomeBuildings(bridge, buildings);
+            });
         });
+    }
+
+    // Build Residences: how many the town has, and how many the Town Hall allows (residences_max,
+    // seen live 20; 20 when the Town Hall cannot be read).
+    var RESIDENCE_MAX_DEFAULT = 20;
+    var RESIDENCE_REFUSED_MS = 60 * 60000;
+    var residenceNeedCache = null; // { wood, stone, shortWood, shortStone }: for the Market trip
+    function residenceCount(bridge, buildings) {
+        var count = buildings.filter(function (bd) { return bd && bd.shop_type === 20; }).length;
+        var hall = buildings.filter(function (bd) { return bd && bd.shop_type === 15 && bd.uuid; })[0];
+        if (!hall || !bridge.endpoints || !bridge.endpoints.shopkeeper) return Promise.resolve({ count: count, max: RESIDENCE_MAX_DEFAULT });
+        return bridge.get(bridge.endpoints.shopkeeper, { uuid: hall.uuid }).then(function (r) {
+            var s = r && r.result;
+            var max = s && Number(s.residences_max) > 0 ? Number(s.residences_max) : RESIDENCE_MAX_DEFAULT;
+            return { count: s && Number(s.residences) >= 0 && s.residences != null ? Math.max(count, Number(s.residences)) : count, max: max };
+        }, function () { return { count: count, max: RESIDENCE_MAX_DEFAULT }; });
+    }
+
+    // The Wood and Stone the remaining Residences need, and how much of it is missing.
+    function residenceMaterialNeed(rc, wallet) {
+        var left = Math.max(0, (Number(rc.max) || 0) - (Number(rc.residences) || 0));
+        var price = rc.price || {};
+        var wood = left * (Number(price.wood) || 0), stone = left * (Number(price.stone) || 0);
+        return { wood: wood, stone: stone, shortWood: Math.max(0, wood - (Number(wallet.wood) || 0)), shortStone: Math.max(0, stone - (Number(wallet.stone) || 0)) };
     }
 
     function performBuildTrip(now) {
@@ -3157,7 +3199,7 @@
             townApi.build(trip.item.id, trip.item.type, function (ok, data) {
                 notify(ok ? 'Built ' + trip.item.name + ' in Origin Town' : 'Could not build ' + trip.item.name + ((data && data.message) ? ': ' + data.message : ''));
                 if (!ok) {
-                    upkeepNext.build = Date.now() + (window.autoDevelopHome ? 60000 : UPKEEP_REFUSED_MS);
+                    upkeepNext.build = Date.now() + (window.autoDevelopHome || window.buildResidences ? 60000 : UPKEEP_REFUSED_MS);
                     buildRefused[trip.item.shop_type] = Date.now(); // Develop tries the next building
                 }
                 trip.ok = ok;
@@ -3171,7 +3213,7 @@
             if (trip.entered && townApi && typeof townApi.leave === 'function') townApi.leave();
             buildTrip = null;
             // Develop builds the next one soon after a success instead of in 10 minutes.
-            upkeepNext.build = trip.ok && window.autoDevelopHome ? now + 60000 : Math.max(upkeepNext.build, now + 5000);
+            upkeepNext.build = trip.ok && (window.autoDevelopHome || window.buildResidences) ? now + 60000 : Math.max(upkeepNext.build, now + 5000);
         }
     }
 
@@ -3404,7 +3446,7 @@
     function upkeepTick() {
         upkeepTimer = null;
         var astral = window.astralBranch && window.astralBranch !== 'off';
-        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoDevelopHome && !window.autoGuildQuests && !window.autoEventHouses) return;
+        if (!astral && !window.autoClaimRewards && !window.autoClassUpgrade && !window.autoBuildHome && !window.autoDevelopHome && !window.buildResidences && !window.autoGuildQuests && !window.autoEventHouses) return;
         var bridge = window.gigaQuestBridge;
         var now = Date.now();
         // A request that never answered (seen live: upkeep stood still for hours) is given up.
@@ -3415,7 +3457,7 @@
             if (astral && now >= upkeepNext.astral) job = upkeepAstral;
             else if (window.autoClaimRewards && now >= upkeepNext.claim) job = upkeepClaim;
             else if (window.autoClassUpgrade && now >= upkeepNext.job) job = upkeepJob;
-            else if ((window.autoBuildHome || window.autoDevelopHome) && now >= upkeepNext.build) job = upkeepBuild;
+            else if ((window.autoBuildHome || window.autoDevelopHome || window.buildResidences) && now >= upkeepNext.build) job = upkeepBuild;
             else if (window.autoGuildQuests && now >= upkeepNext.guild) job = upkeepGuild;
             else if (window.autoEventHouses && now >= upkeepNext.houses) job = upkeepHouses;
             if (job) {
@@ -3429,7 +3471,7 @@
     }
 
     function syncUpkeep() {
-        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoDevelopHome || window.autoGuildQuests || window.autoEventHouses;
+        var on = (window.astralBranch && window.astralBranch !== 'off') || window.autoClaimRewards || window.autoClassUpgrade || window.autoBuildHome || window.autoDevelopHome || window.buildResidences || window.autoGuildQuests || window.autoEventHouses;
         if (on && !upkeepTimer) upkeepTick();
         if (!on && upkeepTimer) { clearTimeout(upkeepTimer); upkeepTimer = null; }
     }
@@ -4713,13 +4755,28 @@
     }
 
     function marketBuyerGoals() {
-        if (!window.marketBuyer) return [];
-        var goals = [{
+        var goals = [];
+        // Build Residences: the Wood and Stone the remaining Residences need (from the builder's
+        // last check); bought whether or not Market Buyer is on, and worth one restock per trip.
+        if (window.buildResidences && residenceNeedCache) {
+            [['wood', residenceNeedCache.wood], ['stone', residenceNeedCache.stone]].forEach(function (m) {
+                if (!(m[1] > 0)) return;
+                var icon = 'materials/' + m[0] + '.png';
+                goals.push({
+                    key: 'market:res-' + m[0], name: m[0] === 'wood' ? 'Wood' : 'Stone', keep: m[1], optional: true, reserve: true,
+                    maxPrice: MARKET_MAT_MAX_PRICE, residence: true,
+                    match: function (item) { return item.type === 'material' && iconEndsWith(item, icon); },
+                    held: function (inv) { return heldWhere(inv, function (o) { return o.type === 'material' && iconEndsWith(o, icon); }); }
+                });
+            });
+        }
+        if (!window.marketBuyer) return goals;
+        goals.push({
             key: 'market:remains', name: 'Monster Remains', keep: MARKET_REMAINS_KEEP, optional: true, reserve: true,
             maxPrice: MARKET_REMAINS_MAX_PRICE,
             match: function (item) { return iconEndsWith(item, MARKET_REMAINS_ICON); },
             held: function (inv) { return heldWhere(inv, function (o) { return iconEndsWith(o, MARKET_REMAINS_ICON); }); }
-        }];
+        });
         var need = wornMaterialNeeds();
         Object.keys(need).forEach(function (id) {
             goals.push({
@@ -4732,12 +4789,51 @@
         return goals;
     }
 
-    function marketBuyerDue(now) {
-        return !!window.marketBuyer && now >= marketState.nextAt && !window.gigaTourActive && !window.gigaDungeonActive;
+    function marketBuyerDue(now, inventory) {
+        if (now < marketState.nextAt || window.gigaTourActive || window.gigaDungeonActive) return false;
+        return !!window.marketBuyer || residenceMaterialsShort(inventory);
+    }
+
+    // Build Residences is short of Wood or Stone (held now, against the builder's last check).
+    function residenceMaterialsShort(inventory) {
+        if (!window.buildResidences || !residenceNeedCache) return false;
+        var inv = inventory || [];
+        var held = function (name) { return heldWhere(inv, function (o) { return o.type === 'material' && iconEndsWith(o, 'materials/' + name + '.png'); }); };
+        return held('wood') < residenceNeedCache.wood || held('stone') < residenceNeedCache.stone;
     }
 
     function refillOn() {
-        return !!(window.autoPotionRefill || window.marketBuyer);
+        return !!(window.autoPotionRefill || window.marketBuyer || window.buildResidences);
+    }
+
+    // Still short of the Residences' Wood or Stone after buying the Great Market's stock: pay for
+    // one restock (the game's "Hold to restock", shop.restock_cost, 2.5M on the player's Market)
+    // above the gold reserve, reopen the Market and buy again. Once per trip.
+    function residenceRestockStarted() {
+        if (!refill || refill.restocked || refill.preferType !== 40 || refill.town !== 'home') return false;
+        var mkt = window.gigaMarket, shop = mkt && mkt.shop;
+        if (!shop || !shop.uuid) return false;
+        var bought = {};
+        for (var b = 0; b < refill.bought.length; b++) bought[refill.bought[b].key] = (bought[refill.bought[b].key] || 0) + refill.bought[b].qty;
+        var sells = function (g) { return (shop.inventory || []).some(function (i) { return i && g.match(i); }); };
+        var short = refill.queue.some(function (g) { return g.residence && (refill.heldAtStart[g.key] || 0) + (bought[g.key] || 0) < g.keep && sells(g); });
+        if (!short) return false;
+        var cost = Number(shop.restock_cost) || 0;
+        var bridge = window.gigaQuestBridge;
+        if (!(cost > 0) || spendableGold(potionGold(), window.homeGoldReserve) < cost || !bridge || typeof bridge.post !== 'function') return false;
+        refill.restocked = true;
+        refill.waiting = true;
+        var done = function (ok) {
+            if (!refill) return;
+            refill.waiting = false;
+            if (!ok) { setRefillPhase('close'); return; }
+            battleLogAdd({ type: 'market', ts: Date.now(), name: 'Great Market restock', qty: 1, gold: cost });
+            try { if (typeof mkt.closeShop === 'function') mkt.closeShop(); } catch (e) { /* ignore */ }
+            refill.index = 0;
+            setRefillPhase('find-market'); // reopened: the fresh stock
+        };
+        bridge.post(apiUrl('shops/'), { uuid: shop.uuid, action: 'restock' }).then(function (res) { done(!!res && res.success !== false); }, function () { done(false); });
+        return true;
     }
 
     // Potions are sold by the Shop (type 0): the player's Shop building in Origin Town
@@ -4768,7 +4864,7 @@
             if (goal.optional) market = true;
             if (count < goal.keep) {
                 queue.push({ key: goal.key, name: goal.name, keep: goal.keep, held: goal.held, match: goal.match,
-                    optional: !!goal.optional, maxPrice: goal.maxPrice, reserve: !!goal.reserve });
+                    optional: !!goal.optional, maxPrice: goal.maxPrice, reserve: !!goal.reserve, residence: !!goal.residence });
             }
         }
         refill = {
@@ -4787,7 +4883,7 @@
             townName: 'Origin Town',
             fallbackUsed: false,
             // Market Buyer: the Great Market (shop_type 40) sells the remains and materials too
-            preferType: window.marketBuyer ? 40 : null,
+            preferType: window.marketBuyer || window.buildResidences ? 40 : null,
             marketTrip: market,
             restockAt: 0
         };
@@ -5026,7 +5122,11 @@
                 if (refill.waiting) break;
                 if (!window.gigaMarket) { finalizeRefill('Market closed'); break; }
                 if (window.gigaMarket.loading) break;
-                if (refill.index >= refill.queue.length) { setRefillPhase('close'); break; }
+                if (refill.index >= refill.queue.length) {
+                    if (residenceRestockStarted()) break;
+                    setRefillPhase('close');
+                    break;
+                }
                 {
                     var goal = refill.queue[refill.index];
                     var held = goal.held ? goal.held(potionInventory() || []) : heldPotionCount(potionInventory(), goal.key);
@@ -5118,7 +5218,7 @@
                 break;
             }
         }
-        var market = marketBuyerDue(now);
+        var market = marketBuyerDue(now, inventory);
         if (!low && !market) return;
         // A potion trip buys at the Great Market too (and tops the potions up on a Market trip).
         startRefillTrip(goals.concat(marketBuyerGoals()));
@@ -9136,6 +9236,13 @@
             window.autoDevelopHome = checked;
             upkeepNext.build = 0;
             syncUpkeep();
+            saveSettings();
+        }));
+        wrap.appendChild(makeToggle('Build Residences', 'Build Residences in Origin Town one after another until the Town Hall\'s maximum (20), never spending the Gold Reserve; missing Wood and Stone are bought at the Great Market (restocking it once per trip when its stock is not enough)', window.buildResidences, function (checked) {
+            window.buildResidences = checked;
+            upkeepNext.build = 0;
+            syncUpkeep();
+            syncAutoRefill();
             saveSettings();
         }));
         wrap.appendChild(makeCycle('Gold Reserve', 'Gold Develop Origin Town never spends', [

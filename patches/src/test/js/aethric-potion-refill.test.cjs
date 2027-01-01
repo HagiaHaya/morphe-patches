@@ -20,7 +20,7 @@ const HOOKS = `window.gigaRefillTest = {
     qty: purchaseQuantity, tick: autoRefillTick, sync: syncAutoRefill,
     battle: doStartBattle, walk: performWalk, gather: performGather,
     fish: performAutoFish, heal: performAutoHeal,
-    state: function () { return refill; }, market: function () { return marketState; }
+    state: function () { return refill; }, market: function () { return marketState; }, setResidenceNeed: function (n) { residenceNeedCache = n; }
 }; if (document.readyState ===`;
 
 function element() {
@@ -94,10 +94,10 @@ function refillWorld(options = {}) {
         }
     };
     window.gigaMarket = market;
-    const marketShop = {
+    const marketShop = Object.assign({
         uuid: 'market-1',
         inventory: options.marketInventory || []
-    };
+    }, options.marketShop || {});
     let townUuid = options.startTown || null;
     let townLoaded = options.townLoaded !== undefined ? options.townLoaded : true;
     const shops = options.shops || [{ uuid: 'market-1', name: 'Market', shop_type: 0, type: 'building' }];
@@ -952,4 +952,36 @@ test('a potion that reached its target by the end of the trip is not reported sh
     const trips = () => w.calls.filter(c => c[0] === 'goToTown').length;
     w.runTicks(330, 1000);
     assert.equal(trips(), 1, 'no retry trip');
+});
+
+// Build Residences: short of Wood, the trip buys the Great Market's Wood and, still short, pays
+// for one restock (the game's "Hold to restock", 2.5M) and buys again.
+test('short of Wood for the Residences: buy the Market stock, restock once, buy again', async () => {
+    const WOOD = { id: 'wood', name: 'Drewno', type: 'material', icon: 'img/materials/wood.png', price: 50, quantity: 54 };
+    const w = marketWorld({ marketInventory: [WOOD], marketShop: { restock_cost: 2500000 },
+        inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 700 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 1080, stone: 0 });
+    let restocks = 0;
+    w.window.gigaQuestBridge = { post(url, body) {
+        if (body.action === 'restock') { restocks++; w.market.shop.inventory.forEach(i => { i.quantity = 54; }); }
+        return Promise.resolve({ success: true });
+    } };
+    w.hooks.sync();
+    for (let i = 0; i < 80; i++) { w.runTicks(1); await Promise.resolve(); await Promise.resolve(); }
+    assert.equal(restocks, 1);
+    assert.deepEqual(buys(w).filter(([id]) => id === 'wood').map(([, q]) => q), [54, 54]);
+    assert.equal(w.window.gigaRefillActive, false);
+});
+
+test('enough Wood and Stone for the Residences: no Market trip for them', () => {
+    const w = marketWorld({ inventory: [{ id: 'wood', type: 'material', icon: 'img/materials/wood.png', count: 1279 },
+        { id: 'stone', type: 'material', icon: 'img/materials/stone.png', count: 1657 }] });
+    w.window.marketBuyer = false;
+    w.window.buildResidences = true;
+    w.hooks.setResidenceNeed({ wood: 1080, stone: 216 });
+    w.hooks.sync();
+    w.runTicks(40);
+    assert.equal(w.calls.filter(c => c[0] === 'goToTown').length, 0);
 });
