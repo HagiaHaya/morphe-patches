@@ -934,3 +934,22 @@ test('Market Buyer is off by default and saved with the profile', () => {
     window.saveProfile();
     assert.equal(game(storage).window.marketBuyer, true);
 });
+
+// Seen live: "Bought 371 Large Health Potion ...; Short on Large Health Potion (2 short)" with 999
+// held: 2 potions dropped between the trip's start and the buy, the summary counted from the start,
+// and the "short" retried the whole trip 5 minutes later.
+test('a potion that reached its target by the end of the trip is not reported short or retried', () => {
+    const w = refillWorld({
+        healthTier: 'large', healthLow: 20, healthKeep: 60, gold: 100000,
+        inventory: [{ id: 'hp', type: 'useable', icon: 'img/useables/large_health_potion.png', count: 10 }],
+        marketInventory: [{ id: 'hp', type: 'useable', icon: 'img/useables/large_health_potion.png', price: 500 }],
+        updateInventory(inv, item, qty) { inv[0].count += qty; }
+    });
+    w.hooks.sync();
+    w.player.inventory[0].count += 2; // a drop after the trip started
+    w.runTicks(40);
+    assert.doesNotMatch(w.toast.textContent, /short/i, w.toast.textContent);
+    const trips = () => w.calls.filter(c => c[0] === 'goToTown').length;
+    w.runTicks(330, 1000);
+    assert.equal(trips(), 1, 'no retry trip');
+});

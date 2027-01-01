@@ -4841,10 +4841,14 @@
             boughtTotals[bought.key] = (boughtTotals[bought.key] || 0) + bought.qty;
         }
         var stillShort = [];
+        var heldNow = potionInventory();
         for (var q = 0; q < refill.queue.length; q++) {
             var goal = refill.queue[q];
             if (goal.optional) continue; // Market Buyer goals: bought when the Market has them
-            var after = (refill.heldAtStart[goal.key] || 0) + (boughtTotals[goal.key] || 0);
+            // What the trip bought, or what is held now when more arrived meanwhile (a drop
+            // between the trip's start and the buy made it report "2 short" and retry the trip).
+            var after = Math.max((refill.heldAtStart[goal.key] || 0) + (boughtTotals[goal.key] || 0),
+                heldNow ? (goal.held ? goal.held(heldNow) : heldPotionCount(heldNow, goal.key)) : 0);
             if (after < goal.keep) {
                 stillShort.push({ key: goal.key, name: goal.name, missing: goal.keep - after });
             }
